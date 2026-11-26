@@ -11,7 +11,7 @@ import Skeleton from './Skeleton'
 import TrendMark from './TrendMark'
 import TradingViewChart from './TradingViewChart'
 import { AUTO_LOGOUT_MS, AUTO_LOGOUT_WARN_MS, FALLBACK_USD_THB_RATE } from '@/lib/constants'
-import { getMarketStatus, MarketStatus } from '@/lib/market-status'
+import { getMarketStatus, MarketStatus, staleBarNotice } from '@/lib/market-status'
 import { changelog, CURRENT_VERSION } from '@/config/changelog'
 import { getAthState } from '@/lib/ath'
 import { peKindHint, peKindLabel } from '@/lib/pe-kind'
@@ -770,6 +770,7 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
   function AnalysisCard({ analysis }: { analysis: DetailedAnalysisResult }) {
     const action = analysis.recommendation.action
     const t = analysis.technical
+    const staleBarNoticeText = staleBarNotice(t)
 
     if (analysis.error) {
       return (
@@ -870,6 +871,10 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
             {analysis.sector && <span className="rounded-md border border-gray-800 bg-gray-900/60 px-2 py-1">Sector: <span className="text-gray-300">{analysis.sector}</span></span>}
             {analysis.business && <span className="rounded-md border border-gray-800 bg-gray-900/60 px-2 py-1">Business: <span className="text-gray-300">{analysis.business}</span></span>}
           </div>
+        )}
+
+        {staleBarNoticeText && (
+          <p role="note" className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-200">⚠️ {staleBarNoticeText}</p>
         )}
 
         {analysis.technicalSummary && (
