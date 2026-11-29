@@ -100,9 +100,10 @@ Before a release, run `npm run ci`. It executes ESLint, TypeScript checking, cri
 
 `vercel.json` schedules:
 
-`15 1 * * *`
+- Post-close analysis: `15 6 * * 2-6` — **06:15 UTC Tuesday–Saturday ≈ 13:15 ICT (Asia/Bangkok)**; Hobby may run it up to about an hour later (06:00–07:59 UTC). Moved from 01:15 UTC in v1.41.57.
+- Pre-market analysis: `45 12 * * 1-5` and `45 13 * * 1-5` (only inside the 08:45–09:44 ET window).
 
-That is **01:15 UTC ≈ 08:15 ICT (Asia/Bangkok)** each day. Keep `CRON_SECRET` configured in Vercel; the cron endpoint rejects requests without the matching Bearer secret.
+Keep `CRON_SECRET` configured in Vercel; the cron endpoints reject requests without the matching Bearer secret.
 
 ## Release workflow
 
