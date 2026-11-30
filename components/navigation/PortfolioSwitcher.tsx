@@ -36,6 +36,7 @@ export default function PortfolioSwitcher({ actions }: { actions?: ReactNode }) 
   const [creating, setCreating] = useState(false)
   const [newName, setNewName] = useState('')
   const addButtonRef = useRef<HTMLButtonElement>(null)
+  const restoreFocusRef = useRef(false)
 
   useEffect(() => {
     let cancelled = false
@@ -93,8 +94,15 @@ export default function PortfolioSwitcher({ actions }: { actions?: ReactNode }) 
     setCreating(false)
     setNewName('')
     setError(null)
-    addButtonRef.current?.focus()
+    // v1.41.58: ปุ่มเพิ่มพอร์ตยัง disabled ขณะฟอร์มเปิด (creating=true) จึงโฟกัสทันทีไม่ได้ ต้องรอ render ที่ creating=false แล้วค่อยโฟกัส
+    restoreFocusRef.current = true
   }
+
+  useEffect(() => {
+    if (creating || !restoreFocusRef.current) return
+    restoreFocusRef.current = false
+    addButtonRef.current?.focus()
+  }, [creating])
 
   async function createPortfolio() {
     if (busy) return

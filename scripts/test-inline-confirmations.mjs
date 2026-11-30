@@ -81,6 +81,8 @@ assert.ok(notes.includes('setConfirmClear(false)') && notes.indexOf('setConfirmC
 const switcher = read('components/navigation/PortfolioSwitcher.tsx')
 assert.ok(switcher.includes('data-testid="portfolio-create-form"') && switcher.includes('autoFocus'), 'new portfolio name is typed in the page')
 assert.ok(switcher.includes("event.key === 'Escape'") && switcher.includes('addButtonRef.current?.focus()'), 'Escape closes the form and returns focus')
+assert.ok(!/function closeCreateForm\(\) \{[^}]*addButtonRef\.current\?\.focus\(\)/.test(switcher), 'focus must not be requested while the add button is still disabled (creating=true)')
+assert.ok(/restoreFocusRef\.current = true/.test(switcher) && /useEffect\(\(\) => \{\s*if \(creating \|\| !restoreFocusRef\.current\) return[\s\S]*?addButtonRef\.current\?\.focus\(\)[\s\S]*?\}, \[creating\]\)/.test(switcher), 'focus returns to the add button after the form has closed (v1.41.58)')
 assert.equal(count(switcher, 'void createPortfolio()'), 1, 'createPortfolio runs from the form submit only')
 assert.ok(switcher.includes('maxLength={40}'), 'name length matches the API limit of 40')
 
