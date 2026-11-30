@@ -1,5 +1,6 @@
 import { analyzeHoldingDetailed as analyzeHoldingDetailedBase } from './groq'
 import { applyPositionSizing } from './position-sizing'
+import { evaluateBuyRuleChecklist } from './buy-rule-checklist'
 
 // รักษา exports เดิมทั้งหมดให้ callers อื่นใช้งานต่อได้เหมือนเดิม
 export * from './groq'
@@ -15,7 +16,7 @@ export async function analyzeHoldingDetailed(
     ? null
     : Math.max(0, totalPortfolioValue) + Math.max(0, cashBalance)
 
-  return applyPositionSizing(
+  const sized = applyPositionSizing(
     result,
     holding,
     technical,
@@ -25,4 +26,6 @@ export async function analyzeHoldingDetailed(
     cashBalance,
     investablePortfolioValue,
   ).result
+  // v1.41.59: เช็กลิสต์เงื่อนไข BUY ที่ระบบคำนวณเอง (แสดงผลอย่างเดียว ไม่เปลี่ยน action)
+  return sized.error ? sized : { ...sized, buyRuleCheck: evaluateBuyRuleChecklist(holding, technical, earnings, cashBalance) }
 }

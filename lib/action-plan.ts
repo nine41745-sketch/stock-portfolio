@@ -1,6 +1,6 @@
 // v1.41.51: สรุป "คำแนะนำวันนี้" ต่อหุ้นที่ถืออยู่ จากผลวิเคราะห์ล่าสุดที่บันทึกไว้แล้ว (ไม่เรียก AI)
 // ฟังก์ชันบริสุทธิ์ ไม่มี runtime import (มีเฉพาะ import type) เพื่อให้เทสต์โหลดตรงด้วย strip-types
-import type { AnalysisAction, DecisionTraceStep, DetailedAnalysisResult } from '@/types'
+import type { AnalysisAction, BuyRuleCheck, DecisionTraceStep, DetailedAnalysisResult } from '@/types'
 
 export type PlanGroup = 'SELL_ALL' | 'SELL_PARTIAL' | 'BUY' | 'HOLD' | 'NO_RESULT'
 
@@ -36,6 +36,8 @@ export interface ActionPlanRow {
   planText: string
   aiProposedAction: AnalysisAction | null
   guardSteps: DecisionTraceStep[]
+  // v1.41.59: ผล HOLD ที่เข้าเงื่อนไข BUY ตามเช็กลิสต์ของระบบ (null = ไม่ใช่ HOLD, ไม่เข้าเงื่อนไข หรือผลเก่าที่ไม่มีเช็กลิสต์)
+  holdDespiteBuyRule: { met: string[]; buyingPower: number; holdReason: string } | null
   stale: boolean
 }
 
@@ -120,7 +122,30 @@ function emptyRow(symbol: string, stale: boolean): ActionPlanRow {
     planText: '',
     aiProposedAction: null,
     guardSteps: [],
+    holdDespiteBuyRule: null,
     stale,
+  }
+}
+
+// ข้อความเงื่อนไข BUY ที่เข้า (เรียงตามลำดับใน prompt) — เกณฑ์อ่านจากเช็กลิสต์ที่บันทึกไว้ ไม่ฮาร์ดโค้ดซ้ำ
+export function describeMetBuyConditions(check: BuyRuleCheck): string[] {
+  const met: string[] = []
+  const c = check.conditions ?? { uptrend: false, rsiBelowMax: false, nearSupport: false }
+  if (c.uptrend === true) met.push('แนวโน้ม UPTREND')
+  if (c.rsiBelowMax === true && typeof check.rsi === 'number') met.push(`RSI รายวัน ${check.rsi} < ${check.rsiMax}`)
+  if (c.nearSupport === true && typeof check.support === 'number') met.push(`ราคาใกล้แนวรับ $${check.support} (ระบบตีความว่าไม่เกิน +${check.nearSupportPct}%)`)
+  return met
+}
+
+function holdDespiteBuyRule(result: DetailedAnalysisResult): ActionPlanRow['holdDespiteBuyRule'] {
+  const check = result.buyRuleCheck
+  if (result.recommendation.action !== 'HOLD' || !check || check.eligible !== true) return null
+  const met = describeMetBuyConditions(check)
+  if (!met.length) return null
+  return {
+    met,
+    buyingPower: typeof check.buyingPower === 'number' && Number.isFinite(check.buyingPower) ? check.buyingPower : 0,
+    holdReason: typeof result.holdReason === 'string' ? result.holdReason.replace(/\s+/g, ' ').trim().slice(0, REASON_MAX_CHARS) : '',
   }
 }
 
@@ -149,6 +174,7 @@ export function buildActionRow(
     planText: typeof planText === 'string' ? planText : '',
     aiProposedAction: result.decisionTrace?.aiProposedAction ?? null,
     guardSteps: Array.isArray(result.decisionTrace?.steps) ? result.decisionTrace.steps : [],
+    holdDespiteBuyRule: holdDespiteBuyRule(result),
   }
   if (action === 'HOLD') return base
 

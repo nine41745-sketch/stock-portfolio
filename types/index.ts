@@ -128,6 +128,27 @@ export interface DetailedAnalysisResult {
   // v1.41.51 (daily actions): ตัวเลขแผนซื้อ/ขายที่ position sizing คำนวณแบบ deterministic อยู่แล้ว เก็บเป็นฟิลด์
   // (เดิมมีแค่ข้อความใน buyConditions/sellConditions) — optional เพราะผลเก่าไม่มี และไม่มีเมื่อ action = HOLD
   sizing?: ActionSizing
+  // v1.41.59: เช็กลิสต์เงื่อนไข BUY ตามกฎใน prompt ที่ระบบคำนวณเอง (ไม่ผ่าน AI และไม่เปลี่ยน action) — optional เพราะผลเก่าไม่มี
+  buyRuleCheck?: BuyRuleCheck
+  // v1.41.59: เหตุผลที่ AI ไม่เลือก BUY เมื่อตอบ HOLD (ข้อความจาก AI ไม่ใช่ข้อเท็จจริงที่ระบบตรวจแล้ว)
+  holdReason?: string
+}
+
+export interface BuyRuleCheck {
+  // เงื่อนไขซื้อ (เข้าข้อใดข้อหนึ่ง)
+  conditions: { uptrend: boolean; rsiBelowMax: boolean; nearSupport: boolean }
+  // ตัวบล็อกที่ระบบตรวจได้เอง (ข่าวลบรุนแรงตรวจไม่ได้ เป็นส่วนที่ AI ตัดสิน)
+  blockers: { earningsSoon: boolean; sellPartialRule: boolean }
+  // เข้าเงื่อนไขอย่างน้อย 1 ข้อ และไม่มีตัวบล็อกที่ตรวจได้
+  eligible: boolean
+  rsi: number | null
+  price: number | null
+  support: number | null
+  // เกณฑ์ที่ใช้ตอนคำนวณ (เก็บไว้กับผล เผื่อเกณฑ์เปลี่ยนภายหลัง)
+  rsiMax: number
+  nearSupportPct: number
+  // งบซื้อ (เงินสด DIME + เงินในธนาคาร) ณ ตอนวิเคราะห์
+  buyingPower: number
 }
 
 export type AnalysisAction = 'BUY' | 'HOLD' | 'SELL_PARTIAL' | 'SELL_ALL'
