@@ -60,6 +60,7 @@ interface BatchAIItem {
   summary?: unknown
   buyConditions?: unknown
   sellConditions?: unknown
+  holdReason?: unknown
   newsImpact?: unknown
   caution?: unknown
   opportunity?: unknown
@@ -141,6 +142,7 @@ function normalizeBatchItem(value: unknown): BatchAIItem | null {
     summary: obj.sm ?? obj.summary,
     buyConditions: obj.bc ?? obj.buyConditions,
     sellConditions: obj.sc ?? obj.sellConditions,
+    holdReason: obj.hr ?? obj.holdReason,
     newsImpact: obj.ni ?? obj.newsImpact,
     caution: obj.c ?? obj.caution,
     opportunity: obj.o ?? obj.opportunity,
@@ -356,13 +358,14 @@ ${UNTRUSTED_NEWS_RULE}
 
 สำคัญมาก: ตอบเป็น JSONL เท่านั้น = 1 JSON object ต่อ 1 บรรทัด, ไม่มี markdown, ไม่มี code fence, ไม่มี outer array/object, ต้องตอบหุ้นทุกตัว exactly once และแต่ละบรรทัดต้อง parse ได้เอง
 ใช้ key แบบย่อเท่านั้น:
-{"s":"META","a":"BUY|HOLD|SELL_PARTIAL|SELL_ALL","tb":false,"et":[],"ev":[],"sm":"สรุปไทย <=140 ตัวอักษร","bc":"เงื่อนไขซื้อ <=90 ตัวอักษร","sc":"เงื่อนไขขาย <=90 ตัวอักษร","ni":["ผลข่าว <=80 ตัวอักษร"],"c":"ข้อควรระวัง <=90 ตัวอักษร","o":"โอกาส <=90 ตัวอักษร","r":["ความเสี่ยง <=80 ตัวอักษร"],"n":[{"headlineTh":"แปลข่าว <=80 ตัวอักษร","impact":"NEGATIVE|POSITIVE|NEUTRAL|LOW"}]}
+{"s":"META","a":"BUY|HOLD|SELL_PARTIAL|SELL_ALL","tb":false,"et":[],"ev":[],"sm":"สรุปไทย <=140 ตัวอักษร","bc":"เงื่อนไขซื้อ <=90 ตัวอักษร","sc":"เงื่อนไขขาย <=90 ตัวอักษร","hr":"ถ้า a=HOLD: เหตุผลหลักที่ไม่เลือก BUY อ้างจาก INPUT <=90 ตัวอักษร (action อื่นใส่สตริงว่าง)","ni":["ผลข่าว <=80 ตัวอักษร"],"c":"ข้อควรระวัง <=90 ตัวอักษร","o":"โอกาส <=90 ตัวอักษร","r":["ความเสี่ยง <=80 ตัวอักษร"],"n":[{"headlineTh":"แปลข่าว <=80 ตัวอักษร","impact":"NEGATIVE|POSITIVE|NEUTRAL|LOW"}]}
 จำกัด ni/r อย่างละไม่เกิน 1 รายการ และ n ไม่เกินจำนวนข่าว input (สูงสุด 2) ถ้า a ไม่ใช่ SELL_ALL ต้อง tb=false,et=[],ev=[]
 
 INPUT=${JSON.stringify(payload)}`
 
   // v1.13.1: compact JSONL ลด output size; budget พอสำหรับ 8 หุ้นแต่ยังรักษา TPM headroom.
-  const maxTokens = Math.min(2200, 600 + inputs.length * 160)
+  // v1.41.59: +30 ต่อหุ้นสำหรับ key "hr" (เหตุผลเมื่อ HOLD); เพดาน 2200 เดิมเพื่อ TPM headroom
+  const maxTokens = Math.min(2200, 600 + inputs.length * 190)
   const { text, rateLimited, usedModel } = await callGroqBatch(prompt, maxTokens)
 
   if (!text) {
@@ -448,6 +451,7 @@ INPUT=${JSON.stringify(payload)}`
         buyConditions: trimText(item.buyConditions, 240),
         sellConditions: trimText(item.sellConditions, 240),
       },
+      holdReason: finalAction === 'HOLD' ? trimText(item.holdReason, 200) || undefined : undefined,
       risks: stringArray(item.risks, 1, 180),
       summary,
       analysedAt: new Date().toISOString(),

@@ -343,6 +343,7 @@ sellAllEvidenceTypes (enum ที่อนุญาต) เป็นตัวต
   "summary": "สรุปมุมมองรวม 3-5 ประโยค ครอบคลุม: พื้นฐาน, valuation (ระบุ confidence ถ้าข้อมูลไม่พอ), ผลกระทบต่อพอร์ต (position weight/concentration/เงินสด), เหตุผลที่ action นี้เหมาะกับพอร์ตนี้ ถ้าเทคนิคัลขัดแย้งกับพื้นฐาน/valuation ต้องพูดถึงตรงๆ ห้ามสรุปด้านเดียว",
   "buyConditions": "ระบุเงื่อนไข/ราคาที่จะเข้าซื้อ อ้างอิงจาก Support/EMA/BB ที่ให้มาเท่านั้น รวมถึงข้อจำกัดเรื่องเงินสด/ขนาดโพซิชันถ้ามี (ใส่ 'N/A' หาก action เป็น SELL_PARTIAL หรือ SELL_ALL)",
   "sellConditions": "ระบุเงื่อนไข/ราคา/Stop Loss ที่ควรขายออก อ้างอิงจาก Resistance/EMA/BB ที่ให้มาเท่านั้น (ใส่ 'N/A' หาก action เป็น BUY)",
+  "holdReason": "ถ้า action เป็น HOLD: เหตุผลหลักที่ไม่เลือก BUY 1 ประโยค อ้างจากข้อมูลที่ให้มาเท่านั้น (action อื่นใส่สตริงว่าง)",
   "newsImpact": ["สรุปผลกระทบข่าวข้อ 1 (ระบุด้วยว่าเป็นข่าวเฉพาะบริษัทหรือข่าวภาพรวมตลาด)", "สรุปผลกระทบข่าวข้อ 2"],
   "risksAndOpportunities": {
     "caution": "ข้อควรระวังหรือจุดเสี่ยงเชิงเทคนิค/พื้นฐาน/พอร์ต (รวมเตือน earnings ถ้าใกล้ภายใน 7 วัน และเตือน concentration risk ถ้ามี)",
@@ -556,6 +557,10 @@ ${dataAvailability}
         buyConditions: parsed.buyConditions ?? '',
         sellConditions: parsed.sellConditions ?? '',
       },
+      // v1.41.59: เหตุผลที่ AI ไม่เลือก BUY (เก็บเฉพาะเมื่อ action สุดท้ายเป็น HOLD)
+      holdReason: finalAction === 'HOLD' && typeof parsed.holdReason === 'string' && parsed.holdReason.trim()
+        ? parsed.holdReason.trim().slice(0, 200)
+        : undefined,
       risks: Array.isArray(parsed.risks) ? parsed.risks : [],
       summary,
       analysedAt: new Date().toISOString(),

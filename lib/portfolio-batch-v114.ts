@@ -3,6 +3,7 @@ import {
   PortfolioBatchHoldingInput,
 } from './portfolio-batch'
 import { applyPositionSizing } from './position-sizing'
+import { evaluateBuyRuleChecklist } from './buy-rule-checklist'
 
 export * from './portfolio-batch'
 
@@ -36,7 +37,11 @@ export async function analyzePortfolioBatch(
       remainingCash,
       investablePortfolioValue,
     )
-    sizedResults[symbol] = sized.result
+    // v1.41.59: เช็กลิสต์เงื่อนไข BUY ที่ระบบคำนวณเอง (แสดงผลอย่างเดียว ไม่เปลี่ยน action) ใช้งบซื้อทั้งก้อน ไม่ใช่ remainingCash
+    sizedResults[symbol] = {
+      ...sized.result,
+      buyRuleCheck: evaluateBuyRuleChecklist(input.holding, input.technical, input.earnings, cashBalance),
+    }
     remainingCash = Math.max(0, remainingCash - sized.buyCashUsed)
   }
 
