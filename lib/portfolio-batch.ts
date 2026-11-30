@@ -365,8 +365,8 @@ INPUT=${JSON.stringify(payload)}`
 
   // v1.13.1: compact JSONL ลด output size; budget พอสำหรับ 8 หุ้นแต่ยังรักษา TPM headroom.
   // v1.41.59: +30 ต่อหุ้นสำหรับ key "hr" (เหตุผลเมื่อ HOLD); เพดาน 2200 เดิมเพื่อ TPM headroom
-  const maxTokens = Math.min(2200, 600 + inputs.length * 190)
-  const { text, rateLimited, usedModel } = await callGroqBatch(prompt, maxTokens)
+  const completionBudget = Math.min(2200, 600 + inputs.length * 190)
+  const { text, rateLimited, usedModel } = await callGroqBatch(prompt, completionBudget)
 
   if (!text) {
     return {
