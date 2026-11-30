@@ -8,6 +8,7 @@ export const BUY_RULE_RSI_MAX = 45
 export const NEAR_SUPPORT_PCT = 3
 export const EARNINGS_BLOCK_DAYS = 7
 // เกณฑ์ SELL_PARTIAL ใน prompt: P&L>20%, RSI Day>70, หรือทะลุ Resistance/52W High/BB Upper พร้อม P&L>15%
+// (lib/groq.ts เขียน "เกิน +20% ขึ้นไป" ซึ่งอ่านเป็น >=20 ได้ ใช้ >20 ตาม batch prompt และ downgrade SELL_ALL ที่ใช้ pnl_pct > 20; ต่างกันเฉพาะ P&L = 20.0 พอดี)
 const SELL_PARTIAL_PNL = 20
 const SELL_PARTIAL_RSI = 70
 const SELL_PARTIAL_BREAKOUT_PNL = 15

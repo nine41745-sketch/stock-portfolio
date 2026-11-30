@@ -91,7 +91,11 @@ assert.ok(/"holdReason": "ถ้า action เป็น HOLD/.test(groq) && /hol
 assert.ok(/buyRuleCheck: evaluateBuyRuleChecklist\(input\.holding, input\.technical, input\.earnings, cashBalance\)/.test(batchWrapper), 'batch wrapper attaches the checklist with the full buying power')
 assert.ok(/buyRuleCheck: evaluateBuyRuleChecklist\(holding, technical, earnings, cashBalance\)/.test(groqWrapper), 'manual wrapper attaches the checklist')
 assert.ok(!/evaluateBuyRuleChecklist|buyRuleCheck/.test(batch) && !/evaluateBuyRuleChecklist|buyRuleCheck/.test(groq), 'the checklist is not part of the AI prompt')
-assert.ok(/Math\.min\(2200, 600 \+ inputs\.length \* 190\)/.test(batch), 'token cap unchanged at 2200')
+assert.ok(/Math\.min\(2200, 600 \+ inputs\.length \* 220\)/.test(batch), 'token cap unchanged at 2200')
+assert.ok(/\(row\.aiProposedAction === null \|\| row\.aiProposedAction === 'HOLD'\) && \(/.test(workspace), 'no "AI gave no reason" line when a guard turned another AI action into HOLD')
+const guardFlip = buildActionRow('X', result('HOLD', { buyRuleCheck: eligibleCheck, decisionTrace: { aiProposedAction: 'BUY', steps: [{ guard: 'BUY_CASH', from: 'BUY', to: 'HOLD', note: '' }] } }), null, false)
+assert.equal(guardFlip.aiProposedAction, 'BUY')
+assert.equal(guardFlip.holdDespiteBuyRule.holdReason, '', 'no AI reason when the AI did not choose HOLD')
 assert.ok(/data-testid="daily-action-buy-rule"/.test(workspace) && /ไม่ใช่คำแนะนำให้ซื้อ/.test(workspace), 'card shows the checklist with a disclaimer')
 
 console.log('buy rule checklist tests passed')
