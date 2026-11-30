@@ -3,7 +3,7 @@
 ## Prepared, not merged — v1.41.58
 
 - Scope: **แก้โฟกัสหลังกด Esc ในช่องชื่อพอร์ตใหม่ (`components/navigation/PortfolioSwitcher.tsx`)**. สาเหตุ (อ่านโค้ด ยังไม่ได้ทดสอบในเบราว์เซอร์จริง): `closeCreateForm` เรียก `addButtonRef.current?.focus()` ทันทีหลัง `setCreating(false)` แต่ปุ่ม "＋ เพิ่มพอร์ต" ยัง `disabled={... || creating}` ใน render ปัจจุบัน `focus()` บนปุ่ม disabled ไม่ทำงาน โฟกัสจึงไปที่ body. แก้โดยตั้ง `restoreFocusRef` แล้วโฟกัสใน `useEffect` ที่รอ `creating === false`. ไม่เปลี่ยนการสร้างพอร์ต API ข้อมูล หรือฐานข้อมูล ไม่มี SQL
-- Development/Feature History: `Development History — Feature commit 2026-11-30 19:00:00 +07:00 (ไม่ใช่ Production)` (เวลาตั้งชั่วคราว จะปรับเป็นเวลา commit จริงใน commit เอกสารถัดไป)
+- Development/Feature History: `Development History — Feature commit 2026-11-30 19:04:50 +07:00 (ไม่ใช่ Production)` (เวลา commit `b929cb8`)
 - Release state: ยังไม่ merge ยังไม่ Stage ยังไม่ Promote. Production เป็น v1.41.57 (`dpl_J3jLw5TSkkNUPKkZB1tjbEStStTQ`). Security Gate และ Production Release Gate remain HOLD for v1.41.58.
 - Tests: `scripts/test-inline-confirmations.mjs` เพิ่ม 2 assertion (ห้ามเรียก `focus()` ใน `closeCreateForm` ขณะปุ่มยัง disabled; ต้องโฟกัสใน effect ที่ขึ้นกับ `[creating]`). ทดสอบ mutation แล้ว: ย้าย `focus()` กลับเข้า `closeCreateForm` (โค้ดเดิมที่มีบั๊ก) เทสต์ล้ม. เทสต์เป็นการตรวจโครงสร้างโค้ดแบบ static ไม่ได้พิสูจน์พฤติกรรมโฟกัสในเบราว์เซอร์. `npm run ci` ผ่านในเครื่อง (lint, typecheck, build, test:critical) และ `npm audit` 0 vulnerabilities
 - Rollback: revert PR (ไม่มี SQL)
