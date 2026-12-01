@@ -1,5 +1,14 @@
 # Production Release Status
 
+## In review — v1.41.60
+
+- Scope: **อัปเดตความปลอดภัยของ dependency (cross-spawn)**. advisory GHSA-ghv9-86vm-4v8m (critical, ประกาศ 2026-12-01T02:58Z: command injection บน Windows เมื่อ spawn ไฟล์ batch, กระทบ `>= 7.0.0, < 7.1.0`, แก้ใน 7.1.0) ทำให้ security-audit ล้มทุก PR (พบครั้งแรกใน PR #239). `cross-spawn@7.0.6` มาจาก `yahoo-finance2@4.0.6` → `@modelcontextprotocol/sdk@1.32.1`. เพิ่ม `overrides` `"cross-spawn": "^7.1.0"` ใน `package.json` → lockfile ได้ `7.1.2` (dependency ของแพ็กเกจเหมือนเดิม: `path-key`, `shebang-command`, `which`). ไม่เปลี่ยนโค้ดแอป ไม่มี SQL. หมายเหตุ: Production (Linux บน Vercel) มี 7.0.6 อยู่แล้วก่อนรุ่นนี้ ช่องโหว่ระบุเฉพาะ Windows ผู้เขียนยังไม่ได้ตรวจว่าแอปเรียก spawn ผ่านเส้นทางนี้หรือไม่; รุ่น 7.1.x เพิ่งออก 2026-11-28/29
+- Development/Feature History: `Development History — Feature commit 2026-12-01 16:25:39 +07:00 (ไม่ใช่ Production)` (เวลา commit `1d7de76`)
+- Release state: Draft PR ยังไม่ merge. Production เป็น v1.41.59 (`dpl_C1DiC8fpNMfD8n4Cdxw1Zusoqq8W`)
+- Tests: `scripts/test-critical.mjs` ตรึง override `cross-spawn` เป็น `^7.1.0`. ในเครื่อง (Node 24.18.0 ไม่ใช่ 22 ของ CI): `npm ci`, `npm audit --omit=dev --audit-level=high` และ `npm audit` 0 vulnerabilities, `npm run ci` ผ่าน (lint, typecheck, build, test:critical)
+- Rollback: revert PR (ไม่มี SQL)
+- Not verified: พฤติกรรมของ cross-spawn 7.1.x บน Production (แอปไม่ได้เรียกโดยตรง)
+
 ## Merged, not staged — v1.41.59
 
 - Scope: **เช็กลิสต์เงื่อนไข BUY และเหตุผลเมื่อ AI ให้ถือต่อ** (เจ้าของสั่งหลังเห็นผลถือต่อทุกตัวทั้งที่มีงบซื้อ). สาเหตุที่พบ (อ่านโค้ด): งบซื้อรวมเงินในธนาคารอยู่แล้วตั้งแต่ v1.41.47 แต่ prompt รอบ cron ให้ BUY เมื่อ "UPTREND หรือ RSI Day<45 หรือใกล้แนวรับ" และให้ HOLD เมื่อ "technical อ่อนแต่ thesis ยังไม่เสีย" หุ้นขาลงที่ RSI<45 จึงเข้าได้ทั้งสองข้อ และระบบไม่เก็บเหตุผลว่า AI เลือก HOLD เพราะอะไร. สิ่งที่เปลี่ยน: `lib/buy-rule-checklist.ts` (ใหม่, ฟังก์ชันบริสุทธิ์) คำนวณเงื่อนไขซื้อ/ตัวบล็อกที่ระบบตรวจได้ (งบใน 7 วัน, เกณฑ์ SELL_PARTIAL) และงบซื้อ แนบเป็น `buyRuleCheck` ใน wrapper `lib/portfolio-batch-v114.ts` และ `lib/groq-v114.ts` (ไม่ส่งให้ AI); prompt ทั้งสองแบบขอเหตุผลที่ไม่เลือก BUY เมื่อ HOLD (`hr` / `holdReason`) และเก็บเฉพาะเมื่อ action สุดท้ายเป็น HOLD; เพิ่มงบ token รอบ cron 60 ต่อหุ้น (เพดาน 2200 เดิม ชนเพดานตั้งแต่ 8 หุ้น); `holdReason` ผ่าน `applyPortfolioAiClaimGuard` (`lib/portfolio-ai-claim-guard.ts`) เหมือนข้อความ AI ช่องอื่น; ถ้า guard เปลี่ยน action อื่นเป็น HOLD การ์ดไม่แสดงบรรทัดเหตุผลของ AI; `lib/action-plan.ts` + `components/portfolio/DailyActionsWorkspace.tsx` แสดงกล่องเมื่อผลเป็น HOLD แต่เช็กลิสต์ระบุว่าเข้าเงื่อนไข. "ใกล้แนวรับ" ใน prompt ไม่มีนิยาม ระบบตีความเป็นไม่เกิน +3% และระบุในการ์ด. ข่าวลบรุนแรงตรวจไม่ได้ ระบุว่าเป็นส่วนที่ AI ตัดสิน. ไม่เปลี่ยน action, กติกา BUY/SELL, guard, SQL หรือ cron
