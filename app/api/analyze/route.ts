@@ -185,7 +185,7 @@ export async function POST(request: NextRequest) {
       serviceClient.rpc('get_decrypted_holdings', holdingArgs),
       supabase
         .from('user_settings')
-        .select('dime_balance, cash_balance')
+        .select('dime_balance')
         .match(portfolio.mode === 'portfolio'
           ? { user_id: user.id, portfolio_id: portfolio.portfolioId }
           : { user_id: user.id })
@@ -210,7 +210,7 @@ export async function POST(request: NextRequest) {
 
     const allSymbols = (allHoldings ?? []).map((h: { symbol: string }) => h.symbol)
     const otherSymbols = allSymbols.filter((s: string) => s !== symbol)
-    const buyingPower = resolveBuyingPower(settings?.dime_balance, settings?.cash_balance)
+    const buyingPower = resolveBuyingPower(settings?.dime_balance)
 
     const quoteData = await getMultipleQuotesWithMetrics([symbol])
     const q = quoteData[symbol]

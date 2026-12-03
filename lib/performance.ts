@@ -92,6 +92,30 @@ export interface PerformanceCurvePoint {
   return_on_gross_invested_pct: number | null
 }
 
+export interface PeakPnl {
+  date: string
+  pnl: number
+  return_on_gross_invested_pct: number | null
+}
+
+// v1.41.61: กำไรสูงสุดตั้งแต่เริ่มพอร์ต = วันที่ P/L สะสม (รับรู้ + ยังไม่รับรู้ + ปันผล) สูงสุดบนกราฟรายวัน
+// ต้องเรียกกับกราฟเต็มก่อน downsample ไม่อย่างนั้นจุดสูงสุดอาจหลุด; ถ้าไม่เคยมีกำไร (> 0) คืน null
+// ถ้า P/L เท่ากัน ใช้วันแรกที่ทำได้
+export function findPeakPnl(points: PerformanceCurvePoint[]): PeakPnl | null {
+  let peak: PerformanceCurvePoint | null = null
+  for (const point of points) {
+    if (!Number.isFinite(point.pnl) || point.pnl <= 0) continue
+    if (!peak || point.pnl > peak.pnl) peak = point
+  }
+  if (!peak) return null
+  const pct = peak.return_on_gross_invested_pct
+  return {
+    date: peak.date,
+    pnl: peak.pnl,
+    return_on_gross_invested_pct: typeof pct === 'number' && Number.isFinite(pct) ? pct : null,
+  }
+}
+
 interface Lot {
   shares: number
   unit_cost: number
