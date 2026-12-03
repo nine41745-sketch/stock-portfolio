@@ -3,7 +3,7 @@
 ## In review — v1.41.61
 
 - Scope: **การ์ดกำไรสูงสุดตั้งแต่เริ่มพอร์ต + งบซื้อ AI ใช้ Dime อย่างเดียว** (PR-1 จากรายงานวิเคราะห์ 5 หัวข้อ; เจ้าของเลือกแนวทาง B: ทุนคำนวณจากประวัติเติมทุน ส่วน SQL จะแยก PR). `findPeakPnl` หาจุด P/L สะสมสูงสุดจากกราฟรายวันเต็มก่อน downsample และส่งเป็น `history.peak` (null เมื่อข้อมูลไม่ครบหรือไม่เคยมีกำไร). `resolveBuyingPower` รับเฉพาะ `dime_balance` ทั้ง `/api/analyze`, cron daily และ cron premarket ไม่อ่าน `cash_balance` แล้ว (ย้อนกฎของ v1.41.47). ปรับป้ายการ์ดเงินลงทุนสะสมและเงินในธนาคาร. ไม่มี SQL
-- Development/Feature History: `Development History — Feature commit 2026-12-04 00:00:00 +07:00 (ไม่ใช่ Production)` (จะตั้งเป็นเวลา commit)
+- Development/Feature History: `Development History — Feature commit 2026-12-04 02:12:45 +07:00 (ไม่ใช่ Production)` (เวลา commit `0db1550`)
 - Release state: Draft PR ยังไม่ merge. Production เป็น v1.41.60 (`dpl_4ZxkTC47BWXjci3wNNwdMGQvLhg5`)
 - Rollback: revert PR (ไม่มี SQL)
 - Not verified: การ์ด Peak บนข้อมูลจริงหลังล็อกอิน (ต้องมี ledger และราคาย้อนหลังครบ); ผลของงบซื้อที่ลดลงต่อคำแนะนำ BUY ของ AI
