@@ -25,7 +25,7 @@ globalThis.__testProviderSymbol = await importTsModule('lib/provider-symbol.ts')
 globalThis.__testYahoo = { chart: undefined }
 const historyModule = await importTsModule('lib/performance-history.ts', source => source
   .replace(/import YahooFinance from 'yahoo-finance2'\r?\n/, '')
-  .replace(/import \{[\s\S]*?\} from '@\/lib\/performance'\r?\n/, 'const { buildPerformanceCurve } = globalThis.__testPerformance\n')
+  .replace(/import \{[\s\S]*?\} from '@\/lib\/performance'\r?\n/, 'const { buildPerformanceCurve, findPeakPnl } = globalThis.__testPerformance\n')
   .replace(/import \{ toHistorySymbol \} from '@\/lib\/provider-symbol'\r?\n/, 'const { toHistorySymbol } = globalThis.__testProviderSymbol\n')
   .replace('const yahooFinance = new YahooFinance()', 'const yahooFinance = globalThis.__testYahoo'))
 
@@ -165,6 +165,22 @@ assert.equal(maximumHistoryConcurrency, 2, 'the history loader should use its bo
 const normalHistory = await historyModule.getPerformanceHistory(historyTransactions.slice(0, 1))
 assert.equal(normalHistory.complete, true)
 assert.equal(normalHistory.points.length, 2)
+assert.ok(normalHistory.peak && normalHistory.peak.pnl > 0, 'A complete history with a gain must report the peak P/L')
+assert.equal(normalHistory.peak.date, normalHistory.points.reduce((best, point) => point.pnl > best.pnl ? point : best).date, 'The peak must be the highest P/L day')
+
+// v1.41.61: Peak P/L
+const peakPoint = (date, pnl, pct) => ({ date, pnl, realized_pnl: 0, unrealized_pnl: pnl, dividends: 0, gross_invested: 100, return_on_gross_invested_pct: pct })
+assert.equal(perf.findPeakPnl([]), null, 'No points means no peak')
+assert.equal(perf.findPeakPnl([peakPoint('2026-01-01', 0, 0), peakPoint('2026-01-02', -5, -5)]), null, 'A portfolio that never gained has no peak')
+assert.deepEqual(
+  perf.findPeakPnl([peakPoint('2026-01-01', 3, 3), peakPoint('2026-01-02', 9, 9), peakPoint('2026-01-03', 9, 8), peakPoint('2026-01-04', -2, -2)]),
+  { date: '2026-01-02', pnl: 9, return_on_gross_invested_pct: 9 },
+  'The peak is the highest P/L and the first day it was reached',
+)
+assert.equal(perf.findPeakPnl([peakPoint('2026-01-01', 4, null)]).return_on_gross_invested_pct, null, 'A missing percent stays null')
+assert.equal(perf.findPeakPnl([peakPoint('2026-01-01', Number.NaN, 1), peakPoint('2026-01-02', 2, 2)]).date, '2026-01-02', 'Non-finite P/L is ignored')
+const historySource = fs.readFileSync('lib/performance-history.ts', 'utf8')
+assert.match(historySource, /peak: complete \? findPeakPnl\(points\) : null/, 'The peak must come from the full curve before downsampling and only when complete')
 globalThis.__testYahoo.chart = async symbol => symbol === 'SPY'
   ? { quotes: [] }
   : { quotes: [{ date: new Date('2026-01-01T00:00:00Z'), close: 10 }, { date: new Date('2026-01-02T00:00:00Z'), close: 11 }] }

@@ -1,7 +1,9 @@
 import YahooFinance from 'yahoo-finance2'
 import {
   buildPerformanceCurve,
+  findPeakPnl,
   type HistoricalPricePoint,
+  type PeakPnl,
   type PerformanceCurvePoint,
   type PerformanceTransaction,
 } from '@/lib/performance'
@@ -22,6 +24,8 @@ export interface PerformanceHistory {
   truncated: boolean
   missing_symbols: string[]
   complete: boolean
+  // v1.41.61: กำไรสูงสุดในกราฟ คำนวณจากกราฟเต็มก่อน downsample; null เมื่อข้อมูลไม่ครบหรือไม่เคยมีกำไร
+  peak: PeakPnl | null
 }
 
 function dateKey(value: Date | string): string {
@@ -93,6 +97,7 @@ export async function getPerformanceHistory(
       truncated: false,
       missing_symbols: [],
       complete: true,
+      peak: null,
     }
   }
 
@@ -155,6 +160,7 @@ export async function getPerformanceHistory(
       truncated,
       missing_symbols: uniqueMissingSymbols,
       complete: false,
+      peak: null,
     }
   }
 
@@ -169,5 +175,6 @@ export async function getPerformanceHistory(
     truncated,
     missing_symbols: uniqueMissingSymbols,
     complete,
+    peak: complete ? findPeakPnl(points) : null,
   }
 }

@@ -133,6 +133,7 @@ export async function GET(request: NextRequest) {
       truncated: false,
       missing_symbols: [],
       complete: false,
+      peak: null,
     }
   }
 

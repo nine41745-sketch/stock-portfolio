@@ -1,5 +1,13 @@
 # Production Release Status
 
+## In review — v1.41.61
+
+- Scope: **การ์ดกำไรสูงสุดตั้งแต่เริ่มพอร์ต + งบซื้อ AI ใช้ Dime อย่างเดียว** (PR-1 จากรายงานวิเคราะห์ 5 หัวข้อ; เจ้าของเลือกแนวทาง B: ทุนคำนวณจากประวัติเติมทุน ส่วน SQL จะแยก PR). `findPeakPnl` หาจุด P/L สะสมสูงสุดจากกราฟรายวันเต็มก่อน downsample และส่งเป็น `history.peak` (null เมื่อข้อมูลไม่ครบหรือไม่เคยมีกำไร). `resolveBuyingPower` รับเฉพาะ `dime_balance` ทั้ง `/api/analyze`, cron daily และ cron premarket ไม่อ่าน `cash_balance` แล้ว (ย้อนกฎของ v1.41.47). ปรับป้ายการ์ดเงินลงทุนสะสมและเงินในธนาคาร. ไม่มี SQL
+- Development/Feature History: `Development History — Feature commit 2026-12-04 02:12:45 +07:00 (ไม่ใช่ Production)` (เวลา commit `0db1550`)
+- Release state: Draft PR ยังไม่ merge. Production เป็น v1.41.60 (`dpl_4ZxkTC47BWXjci3wNNwdMGQvLhg5`)
+- Rollback: revert PR (ไม่มี SQL)
+- Not verified: การ์ด Peak บนข้อมูลจริงหลังล็อกอิน (ต้องมี ledger และราคาย้อนหลังครบ); ผลของงบซื้อที่ลดลงต่อคำแนะนำ BUY ของ AI
+
 ## Released — v1.41.60 (Production; migration `analysis_cron_runs` ยังไม่รัน)
 
 - Scope: **อัปเดตความปลอดภัยของ dependency (cross-spawn)**. advisory GHSA-ghv9-86vm-4v8m (critical, ประกาศ 2026-12-01T02:58Z: command injection บน Windows เมื่อ spawn ไฟล์ batch, กระทบ `>= 7.0.0, < 7.1.0`, แก้ใน 7.1.0) ทำให้ security-audit ล้มทุก PR (พบครั้งแรกใน PR #239). `cross-spawn@7.0.6` มาจาก `yahoo-finance2@4.0.6` → `@modelcontextprotocol/sdk@1.32.1`. เพิ่ม `overrides` `"cross-spawn": "^7.1.0"` ใน `package.json` → lockfile ได้ `7.1.2` (dependency ของแพ็กเกจเหมือนเดิม: `path-key`, `shebang-command`, `which`). ไม่เปลี่ยนโค้ดแอป ไม่มี SQL. หมายเหตุ: Production (Linux บน Vercel) มี 7.0.6 อยู่แล้วก่อนรุ่นนี้ ช่องโหว่ระบุเฉพาะ Windows ผู้เขียนยังไม่ได้ตรวจว่าแอปเรียก spawn ผ่านเส้นทางนี้หรือไม่; รุ่น 7.1.x เพิ่งออก 2026-11-28/29

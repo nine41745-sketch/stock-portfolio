@@ -111,6 +111,11 @@ interface PerformancePayload {
     truncated: boolean
     missing_symbols: string[]
     complete: boolean
+    peak?: {
+      date: string
+      pnl: number
+      return_on_gross_invested_pct: number | null
+    } | null
   }
   balances: {
     cash_balance: number
@@ -270,6 +275,7 @@ export default function PerformanceDashboard() {
   }, [])
 
   const points = data?.history.points ?? []
+  const peak = data?.history.peak ?? null
   const rangedPoints = useMemo(() => filterRange(points, range), [points, range])
   const periodStats = useMemo(() => ({
     today: periodDelta(points, 'TODAY'),
@@ -389,7 +395,17 @@ export default function PerformanceDashboard() {
         )}
       </section>
 
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <div className="col-span-2 lg:col-span-1" data-testid="peak-pnl-card">
+          <StatCard
+            label="กำไรสูงสุดตั้งแต่เริ่มพอร์ต"
+            value={peak ? money(peak.pnl) : '—'}
+            valueClass={peak ? 'text-green-400' : 'text-gray-300'}
+            sub={peak
+              ? `${percent(peak.return_on_gross_invested_pct)} ของเงินที่ซื้อสะสม ณ วันนั้น · ${dateLabel(peak.date)}${data.history.truncated ? ` (ใน ${data.methodology.history_limit_years} ปีล่าสุด)` : ''}`
+              : data.history.complete ? 'ยังไม่เคยมีกำไรสะสม' : 'ข้อมูลราคาย้อนหลังไม่ครบ ยังคำนวณไม่ได้'}
+          />
+        </div>
         <StatCard label="P/L ล่าสุด" value={money(periodStats.today)} valueClass={pnlClass(periodStats.today)} sub="เทียบวันตลาดก่อนหน้า" />
         <StatCard label="P/L เดือนนี้" value={money(periodStats.mtd)} valueClass={pnlClass(periodStats.mtd)} />
         <StatCard label="P/L YTD" value={money(periodStats.ytd)} valueClass={pnlClass(periodStats.ytd)} />

@@ -1097,7 +1097,7 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="relative min-h-[108px] rounded-xl border border-gray-800 bg-gray-900 p-4">
-          <p className="mb-1 text-xs uppercase tracking-wide text-gray-500">เงินในธนาคาร</p>
+          <p className="mb-1 text-xs uppercase tracking-wide text-gray-500">เงินในธนาคาร <span className="normal-case text-gray-600">(นอกพอร์ต · ไม่นับในงบซื้อ AI)</span></p>
           {!settingsLoaded ? (
             <Skeleton className="my-2 h-7 w-28" />
           ) : editingCash ? (
@@ -1172,7 +1172,7 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
           ) : (
             <>
               <p className="text-lg font-bold text-white">{fmtAmt(initialCapital)}</p>
-              <p className="text-xs text-gray-500">ใส่ครั้งเดียว ไม่เปลี่ยนตาม DCA</p>
+              <p className="text-xs text-gray-500">คีย์เองเมื่อโอนเงินเข้า Dime · ยอดซื้อหุ้นไม่นับเพิ่ม</p>
               {capitalUpdatedAt && <p className="mt-1 text-xs text-gray-600">🕐 แก้ไขล่าสุด {fmtDateTime(capitalUpdatedAt)}</p>}
               <button
                 onClick={() => { setEditingCapital(true); setCapitalInput(currency === 'thb' ? String(Math.round(initialCapital * exchangeRate)) : String(initialCapital)) }}
