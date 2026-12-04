@@ -91,6 +91,13 @@ assert.match(remove, /FOR UPDATE;/)
 assert.match(remove, /-public\.capital_movement_cash_effect\(/, 'Delete must reverse the cash effect')
 const totals = migration.match(/FUNCTION public\.apply_capital_totals\([\s\S]*?\$\$;/)[0]
 assert.match(totals, /RAISE EXCEPTION 'insufficient dime balance'/)
+// Local Postgres run showed the user_settings_dime_nonnegative CHECK fires first if the guard runs after UPDATE
+assert.ok(totals.indexOf("RAISE EXCEPTION 'insufficient dime balance'") < totals.indexOf('UPDATE public.user_settings'), 'The Dime guard must run before the UPDATE')
+// Re-running the migration must not add a second baseline to a portfolio that already has movements
+assert.match(migration, /AND NOT EXISTS \(\s*SELECT 1 FROM public\.portfolio_capital_movements m\s*WHERE m\.user_id = s\.user_id AND m\.portfolio_id = s\.portfolio_id\s*\)/)
+for (const file of ['test_capital_ledger_fixtures_v1.41.62.sql', 'test_capital_ledger_v1.41.62.sql']) {
+  assert.match(fs.readFileSync(`supabase/${file}`, 'utf8'), /^-- Disposable Local only/, `${file} must be marked Disposable Local only`)
+}
 assert.match(totals, /RAISE EXCEPTION 'capital cannot be negative'/)
 assert.match(totals, /CASE WHEN p_cash_delta <> 0 THEN v_now ELSE s\.dime_updated_at END/, 'A note-only edit must not touch dime_updated_at')
 assert.match(migration, /'OPENING', s\.initial_capital/, 'The current manual capital becomes the opening row')

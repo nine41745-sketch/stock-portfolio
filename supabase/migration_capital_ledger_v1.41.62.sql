@@ -103,6 +103,11 @@ SELECT s.user_id, s.portfolio_id, 'OPENING', s.initial_capital,
 FROM public.user_settings s
 JOIN public.portfolios p ON p.id = s.portfolio_id AND p.user_id = s.user_id
 WHERE s.initial_capital > 0
+  -- Re-run safe: once a portfolio has any movement, initial_capital is already derived from them.
+  AND NOT EXISTS (
+    SELECT 1 FROM public.portfolio_capital_movements m
+    WHERE m.user_id = s.user_id AND m.portfolio_id = s.portfolio_id
+  )
 ON CONFLICT DO NOTHING;
 
 -- 4. RPCs ---------------------------------------------------------------------------------------
@@ -139,20 +144,24 @@ BEGIN
     RAISE EXCEPTION 'capital cannot be negative';
   END IF;
 
-  UPDATE public.user_settings s
-  SET initial_capital = v_capital,
-      capital_updated_at = v_now,
-      dime_balance = s.dime_balance + p_cash_delta,
-      dime_updated_at = CASE WHEN p_cash_delta <> 0 THEN v_now ELSE s.dime_updated_at END
-  WHERE s.user_id = p_user_id AND s.portfolio_id = p_portfolio_id
-  RETURNING s.dime_balance INTO v_dime;
-
+  -- Check before UPDATE: the user_settings_dime_nonnegative constraint would otherwise fire first
+  -- with a generic message. The caller already holds this row lock.
+  SELECT s.dime_balance + p_cash_delta INTO v_dime
+  FROM public.user_settings s
+  WHERE s.user_id = p_user_id AND s.portfolio_id = p_portfolio_id;
   IF v_dime IS NULL THEN
     RAISE EXCEPTION 'portfolio settings not found';
   END IF;
   IF v_dime < 0 THEN
     RAISE EXCEPTION 'insufficient dime balance';
   END IF;
+
+  UPDATE public.user_settings s
+  SET initial_capital = v_capital,
+      capital_updated_at = v_now,
+      dime_balance = v_dime,
+      dime_updated_at = CASE WHEN p_cash_delta <> 0 THEN v_now ELSE s.dime_updated_at END
+  WHERE s.user_id = p_user_id AND s.portfolio_id = p_portfolio_id;
 
   RETURN jsonb_build_object('initial_capital', v_capital, 'dime_balance', v_dime, 'cash_delta', p_cash_delta);
 END;

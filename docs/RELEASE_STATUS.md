@@ -12,10 +12,17 @@
   - ไม่แก้ `portfolio_transactions` เพราะ `get_trade_correction_capability` เทียบ `to_jsonb(row)` กับ snapshot
   - ถ้ายังไม่ได้รัน migration แอปจะถอยไปทำงานแบบเดิม
 - Development/Feature History: `Development History — Feature commit 2026-12-04 09:21:47 +07:00 (ไม่ใช่ Production)` (เวลา commit `32324af`)
-- Release state: Draft PR ยังไม่ merge และต้องรอ v1.41.61 (#242) ก่อน; migration **ยังไม่ได้รันที่ไหนเลย** (การรันบน Production ต้องได้อนุมัติแยก)
+- Release state: Draft PR ยังไม่ merge และต้องรอ v1.41.61 (#242) ก่อน; migration ยังไม่ได้รันบน Cloud/Production (ต้องได้อนุมัติแยก)
+- Local DB (Disposable, `postgres:17` + `test_local_supabase_stub.sql`, ข้อมูลสังเคราะห์):
+  - รัน bootstrap ตามลำดับ + least privilege + atomic trade correction + analysis_cron_runs ผ่าน
+  - migration ผ่าน และ `verify_capital_ledger_v1.41.62.sql` ได้ true ทั้ง 11 ข้อ
+  - `test_capital_ledger_v1.41.62.sql` PASS 29/29: เติม/แก้/ถอน/ลบ, กันติดลบ, แยกเจ้าของ, RLS, สิทธิ์ของแต่ละ role, เวลาของรายการ และการแก้รายการซื้อขายล่าสุดยังใช้ได้
+  - รัน migration ซ้ำแล้วไม่สร้างรายการเพิ่ม
+  - rollback ลบตารางและฟังก์ชันใหม่ครบ โดยรายการเทรดและการแก้รายการซื้อขายล่าสุดยังใช้ได้
+  - บั๊กที่เจอระหว่างทดสอบและแก้แล้ว: (1) CHECK constraint `user_settings_dime_nonnegative` ทำงานก่อนการตรวจยอด Dime ทำให้ API ได้ข้อความ error ทั่วไป → ย้ายการตรวจไปก่อน UPDATE (2) รัน migration ซ้ำแล้วสร้าง OPENING ซ้ำให้พอร์ตที่มีประวัติแล้ว → ย้ายทุนตั้งต้นเฉพาะพอร์ตที่ยังไม่มีรายการทุน
 - Rollback: ใช้ `supabase/rollback_capital_ledger_v1.41.62.sql` แล้ว revert PR
   - ไฟล์นี้ไม่ย้อน `dime_balance` / `initial_capital` ที่ขยับไปแล้ว
-- Not verified: ยังไม่ได้รัน SQL บนฐานข้อมูลจริงหรือฐานข้อมูลในเครื่อง (Docker ไม่ได้เปิด และไม่มี Supabase CLI); พฤติกรรมหลังล็อกอิน
+- Not verified: บน Supabase จริง (PostgREST, ค่า default privileges ของ Supabase จริง) และพฤติกรรมหลังล็อกอิน
 
 ## In review — v1.41.61
 
