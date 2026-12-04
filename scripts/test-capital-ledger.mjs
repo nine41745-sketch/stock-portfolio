@@ -117,6 +117,18 @@ assert.match(capitalRoute, /rpc\('delete_capital_movement'/)
 assert.ok(!/from\('portfolio_capital_movements'\)\s*\.(insert|update|delete|upsert)/.test(capitalRoute), 'No direct writes; cash must stay atomic')
 const settingsRoute = fs.readFileSync('app/api/user-settings/route.ts', 'utf8')
 assert.match(settingsRoute, /status: 409/, 'Manual capital edits are refused once the ledger exists')
+// Review L1: only a missing table counts as "not installed"; other errors must not re-open manual edits
+assert.match(settingsRoute, /\['42P01', 'PGRST205'\]\.includes\(error\.code \?\? ''\) \? 'missing' : 'unknown'/, 'Ledger detection must fail closed')
+assert.match(settingsRoute, /ledger === 'unknown'[\s\S]{0,200}status: 503/, 'An unknown ledger state refuses manual capital edits')
+assert.ok(!/return !error/.test(settingsRoute), 'Any error must not mean "not installed"')
+// Review L2: the trade time is left blank instead of guessing the device clock
+const autoTradeEntry = fs.readFileSync('components/portfolio/AutoTradeEntry.tsx', 'utf8')
+assert.match(autoTradeEntry, /executed_time: '',/)
+assert.ok(!/localNowTime/.test(autoTradeEntry))
+// Review M2: back-dated deposits/withdrawals warn that Dime cash moves on the day of saving
+const capitalPanel = fs.readFileSync('components/portfolio/CapitalHistoryPanel.tsx', 'utf8')
+assert.match(capitalPanel, /form\.movement_type !== 'OPENING' && form\.date !== '' && form\.date < bangkokParts\(/)
+assert.match(capitalPanel, /วันที่ย้อนหลัง/)
 const tradesRoute = fs.readFileSync('app/api/trades/route.ts', 'utf8')
 assert.match(tradesRoute, /rpc\('record_synced_trade_at'/)
 const transactionsRoute = fs.readFileSync('app/api/transactions/route.ts', 'utf8')

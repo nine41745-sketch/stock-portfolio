@@ -219,6 +219,11 @@ export default function CapitalHistoryPanel({
                 className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-white" />
             </label>
             {thb && <p className="text-xs text-gray-500 sm:col-span-2">แปลงเป็น USD ด้วยเรต {exchangeRate.toFixed(2)} ตอนบันทึก</p>}
+            {!editingId && form.movement_type !== 'OPENING' && form.date !== '' && form.date < bangkokParts(new Date().toISOString()).date && (
+              <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200 sm:col-span-2" role="note">
+                วันที่ย้อนหลัง: ระบบจะ{form.movement_type === 'DEPOSIT' ? 'เพิ่ม' : 'ลด'}เงินสด Dime ตอนบันทึกวันนี้ ไม่ใช่ย้อนไปวันที่เลือก ถ้าเงินก้อนนี้อยู่ใน Dime แล้ว ให้รวมไว้ใน &quot;ทุนตั้งต้น&quot; แทน (ไม่ขยับเงินสด)
+              </p>
+            )}
             <p className="text-xs text-amber-400/90 sm:col-span-2">รายการที่ขยับเงินสด Dime จะทำให้แก้รายการซื้อ/ขายล่าสุดที่ Sync ไว้ไม่ได้อีก</p>
             <div className="flex gap-2 sm:col-span-2">
               <button type="submit" disabled={saving} className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50">{saving ? 'กำลังบันทึก…' : 'บันทึก'}</button>

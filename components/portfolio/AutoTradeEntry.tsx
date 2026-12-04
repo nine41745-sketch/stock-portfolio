@@ -21,12 +21,6 @@ function localToday() {
   return local.toISOString().slice(0, 10)
 }
 
-// v1.41.62: เวลาที่ทำรายการ (เวลาไทยตามเครื่อง) ค่าเริ่มต้นเป็นเวลาปัจจุบัน ลบออกได้ถ้าไม่ต้องการระบุ
-function localNowTime() {
-  const now = new Date()
-  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
-}
-
 function blankForm(): FormState {
   return {
     transaction_type: 'BUY',
@@ -35,7 +29,8 @@ function blankForm(): FormState {
     price: '',
     fee: '',
     trade_date: localToday(),
-    executed_time: localNowTime(),
+    // v1.41.62: เวลาที่ทำรายการ (เวลาไทย) เว้นว่างไว้ ไม่เดาเวลาปัจจุบันของเครื่องให้
+    executed_time: '',
     note: '',
   }
 }
