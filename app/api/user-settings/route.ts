@@ -30,7 +30,14 @@ export async function GET() {
     capital_updated_at:    data?.capital_updated_at    ?? null,
     cash_updated_at:       data?.cash_updated_at       ?? null,
     portfolio_updated_at:  data?.portfolio_updated_at  ?? null,
+    capital_ledger:        portfolio.mode === 'portfolio' && await capitalLedgerInstalled(supabase),
   }, { headers: { 'Cache-Control': 'no-store' } })
+}
+
+// v1.41.62: เมื่อติดตั้งประวัติเติมทุนแล้ว เงินลงทุนสะสมคำนวณจากประวัติเท่านั้น (แก้ตรงไม่ได้)
+async function capitalLedgerInstalled(supabase: Awaited<ReturnType<typeof createClient>>): Promise<boolean> {
+  const { error } = await supabase.from('portfolio_capital_movements').select('id', { head: true }).limit(1)
+  return !error
 }
 
 export async function PUT(request: NextRequest) {
@@ -61,6 +68,9 @@ export async function PUT(request: NextRequest) {
       update.dime_updated_at = now
     }
     if (body.initial_capital !== undefined) {
+      if (portfolio.mode === 'portfolio' && await capitalLedgerInstalled(supabase)) {
+        return NextResponse.json({ error: 'เงินลงทุนสะสมคำนวณจากประวัติเติมทุนแล้ว กรุณาใช้ปุ่ม "เติมทุน" หรือแก้รายการในประวัติ' }, { status: 409 })
+      }
       update.initial_capital = parseSettingAmount(body.initial_capital, 'เงินต้น')
       update.capital_updated_at = now
     }

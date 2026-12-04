@@ -40,6 +40,9 @@ function mappedTradeError(message: string): { message: string; status: number } 
   if (normalized.includes('sell fee exceeds proceeds')) {
     return { message: 'ค่าธรรมเนียมมากกว่ามูลค่าขาย', status: 400 }
   }
+  if (normalized.includes('execution time does not match trade date')) {
+    return { message: 'เวลาที่ทำรายการต้องอยู่ในวันที่ของรายการ (เวลาไทย)', status: 400 }
+  }
   if (normalized.includes('invalid') || normalized.includes('required')) {
     return { message: 'ข้อมูลซื้อ/ขายไม่ถูกต้อง', status: 400 }
   }
@@ -74,7 +77,7 @@ export async function POST(request: NextRequest) {
   }
 
   const serviceClient = await createServiceClient()
-  const { data, error } = await serviceClient.rpc('record_synced_trade', {
+  const tradeArgs = {
     p_user_id: user.id,
     p_portfolio_id: portfolio.portfolioId,
     p_type: input.transaction_type,
@@ -85,7 +88,16 @@ export async function POST(request: NextRequest) {
     p_trade_date: input.trade_date,
     p_note: input.note,
     p_enc_key: process.env.SUPABASE_ENCRYPTION_KEY!,
-  })
+  }
+  // v1.41.62: มีเวลา → บันทึกพร้อมเวลาในทรานแซกชันเดียว; ถ้ายังไม่ได้รัน migration ใช้ RPC เดิม (ไม่มีเวลา)
+  let executedAtSaved = false
+  let { data, error } = input.executed_at
+    ? await serviceClient.rpc('record_synced_trade_at', { ...tradeArgs, p_executed_at: input.executed_at })
+    : await serviceClient.rpc('record_synced_trade', tradeArgs)
+  if (input.executed_at && !error) executedAtSaved = true
+  if (input.executed_at && error && ['42883', 'PGRST202'].includes(String(error.code ?? ''))) {
+    ({ data, error } = await serviceClient.rpc('record_synced_trade', tradeArgs))
+  }
 
   if (error) {
     if (isMigrationMissing(error)) return migrationRequired()
@@ -98,5 +110,5 @@ export async function POST(request: NextRequest) {
     ? data as Record<string, unknown>
     : {}
 
-  return NextResponse.json({ ok: true, ...result })
+  return NextResponse.json({ ok: true, ...result, executed_at_saved: executedAtSaved })
 }

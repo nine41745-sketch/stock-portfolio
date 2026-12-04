@@ -1,5 +1,22 @@
 # Production Release Status
 
+## In review — v1.41.62 (มี SQL; ต่อจาก v1.41.61)
+
+- Scope: **ประวัติเติมทุน + เวลาของรายการซื้อ-ขาย** (PR-2 ตามทางเลือก B ที่เจ้าของเลือก)
+  - Migration `supabase/migration_capital_ledger_v1.41.62.sql` เพิ่มตาราง `portfolio_capital_movements` (OPENING/DEPOSIT/WITHDRAW) และ `portfolio_transaction_times`
+    - RLS: SELECT เฉพาะเจ้าของ และทุก role เขียนตารางตรงไม่ได้
+  - RPC ทั้งหมดเรียกได้เฉพาะ service_role:
+    - `save_capital_movement` / `delete_capital_movement`: ล็อกแถว `user_settings` แล้วปรับ `dime_balance` และคำนวณ `initial_capital` ใหม่ในทรานแซกชันเดียว ถ้าติดลบจะยกเลิกทั้งรายการ
+    - `record_synced_trade_at` / `save_portfolio_transaction_at`: ห่อ RPC เดิมแล้วบันทึกเวลาในทรานแซกชันเดียวกัน
+  - ข้อมูล: ย้าย `initial_capital > 0` ของแต่ละพอร์ตเป็นรายการ OPENING โดยไม่แตะ `dime_balance`
+  - ไม่แก้ `portfolio_transactions` เพราะ `get_trade_correction_capability` เทียบ `to_jsonb(row)` กับ snapshot
+  - ถ้ายังไม่ได้รัน migration แอปจะถอยไปทำงานแบบเดิม
+- Development/Feature History: `Development History — Feature commit 2026-12-04 00:00:00 +07:00 (ไม่ใช่ Production)` (จะตั้งเป็นเวลา commit)
+- Release state: Draft PR ยังไม่ merge และต้องรอ v1.41.61 (#242) ก่อน; migration **ยังไม่ได้รันที่ไหนเลย** (การรันบน Production ต้องได้อนุมัติแยก)
+- Rollback: ใช้ `supabase/rollback_capital_ledger_v1.41.62.sql` แล้ว revert PR
+  - ไฟล์นี้ไม่ย้อน `dime_balance` / `initial_capital` ที่ขยับไปแล้ว
+- Not verified: ยังไม่ได้รัน SQL บนฐานข้อมูลจริงหรือฐานข้อมูลในเครื่อง (Docker ไม่ได้เปิด และไม่มี Supabase CLI); พฤติกรรมหลังล็อกอิน
+
 ## In review — v1.41.61
 
 - Scope: **การ์ดกำไรสูงสุดตั้งแต่เริ่มพอร์ต + งบซื้อ AI ใช้ Dime อย่างเดียว** (PR-1 จากรายงานวิเคราะห์ 5 หัวข้อ; เจ้าของเลือกแนวทาง B: ทุนคำนวณจากประวัติเติมทุน ส่วน SQL จะแยก PR). `findPeakPnl` หาจุด P/L สะสมสูงสุดจากกราฟรายวันเต็มก่อน downsample และส่งเป็น `history.peak` (null เมื่อข้อมูลไม่ครบหรือไม่เคยมีกำไร). `resolveBuyingPower` รับเฉพาะ `dime_balance` ทั้ง `/api/analyze`, cron daily และ cron premarket ไม่อ่าน `cash_balance` แล้ว (ย้อนกฎของ v1.41.47). ปรับป้ายการ์ดเงินลงทุนสะสมและเงินในธนาคาร. ไม่มี SQL

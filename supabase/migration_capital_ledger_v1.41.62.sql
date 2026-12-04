@@ -66,7 +66,7 @@ USING (
   AND EXISTS (SELECT 1 FROM public.portfolios p WHERE p.id = portfolio_id AND p.user_id = auth.uid())
 );
 -- Owners can read; every write goes through the service-role RPCs below so cash stays atomic.
-REVOKE ALL ON TABLE public.portfolio_capital_movements FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE public.portfolio_capital_movements FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT ON TABLE public.portfolio_capital_movements TO authenticated;
 GRANT SELECT ON TABLE public.portfolio_capital_movements TO service_role;
 
@@ -91,7 +91,7 @@ USING (
   auth.uid() = user_id
   AND EXISTS (SELECT 1 FROM public.portfolios p WHERE p.id = portfolio_id AND p.user_id = auth.uid())
 );
-REVOKE ALL ON TABLE public.portfolio_transaction_times FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE public.portfolio_transaction_times FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT ON TABLE public.portfolio_transaction_times TO authenticated;
 GRANT SELECT ON TABLE public.portfolio_transaction_times TO service_role;
 

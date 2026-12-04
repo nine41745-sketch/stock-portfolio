@@ -24,6 +24,7 @@ interface TransactionRow {
   note: string | null
   created_at: string
   updated_at: string
+  executed_at: string | null
 }
 
 function isMigrationMissing(error: { code?: string; message?: string } | null): boolean {
@@ -60,6 +61,7 @@ function normalizeRows(data: any[] | null): TransactionRow[] {
     note: row.note === null ? null : String(row.note),
     created_at: String(row.created_at),
     updated_at: String(row.updated_at),
+    executed_at: null,
   }))
 }
 
@@ -170,6 +172,17 @@ export async function GET() {
       return NextResponse.json({ error: 'ตรวจสอบสิทธิ์แก้ไขธุรกรรมไม่สำเร็จ กรุณาโหลดใหม่' }, { status: 503 })
     }
   }
+  // v1.41.62: เวลาที่ทำรายการเก็บแยกตาราง (ไม่เพิ่มคอลัมน์ใน portfolio_transactions เพื่อไม่ให้ snapshot ของ correction เพี้ยน)
+  if (portfolio.mode === 'portfolio' && items.length) {
+    const { data: times, error: timesError } = await serviceClient
+      .from('portfolio_transaction_times')
+      .select('transaction_id, executed_at')
+      .eq('user_id', user.id)
+      .eq('portfolio_id', portfolio.portfolioId)
+    if (timesError && !isMigrationMissing(timesError)) console.error('[transactions:GET] time load failed:', timesError)
+    const timeById = new Map((times ?? []).map(row => [String(row.transaction_id), String(row.executed_at)]))
+    items = items.map(item => ({ ...item, executed_at: timeById.get(item.id) ?? null }))
+  }
   if (portfolio.mode === 'portfolio' && items.some(item => item.sync_portfolio)) {
     const { data: capabilities, error: capabilityError } = await serviceClient.rpc('get_trade_correction_capability', { p_user_id: user.id, p_portfolio_id: portfolio.portfolioId, p_enc_key: process.env.SUPABASE_ENCRYPTION_KEY! })
     // Optional, forward-compatible capability: legacy installations remain read-only.
@@ -233,7 +246,16 @@ async function saveTransaction(request: NextRequest, id: string | null) {
   const rpcArgs = portfolio.mode === 'portfolio'
     ? { ...baseArgs, p_portfolio_id: portfolio.portfolioId }
     : baseArgs
-  const { data, error } = await serviceClient.rpc('save_portfolio_transaction', rpcArgs)
+  // v1.41.62: พอร์ตแบบหลายพอร์ตบันทึกเวลา (หรือล้างเวลา) ไปพร้อมรายการ; ถ้ายังไม่ได้รัน migration ใช้ RPC เดิม
+  let { data, error } = portfolio.mode === 'portfolio'
+    ? await serviceClient.rpc('save_portfolio_transaction_at', { ...rpcArgs, p_executed_at: input.executed_at })
+    : await serviceClient.rpc('save_portfolio_transaction', rpcArgs)
+  if (portfolio.mode === 'portfolio' && error && ['42883', 'PGRST202'].includes(String(error.code ?? ''))) {
+    ({ data, error } = await serviceClient.rpc('save_portfolio_transaction', rpcArgs))
+  }
+  if (error?.code === 'P0001' && error.message === 'execution time does not match trade date') {
+    return NextResponse.json({ error: 'เวลาที่ทำรายการต้องอยู่ในวันที่ของรายการ (เวลาไทย)' }, { status: 400 })
+  }
 
   if (error) {
     if (error.code === 'P0001' && error.message === 'synced transaction is immutable') {

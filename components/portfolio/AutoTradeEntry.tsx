@@ -11,6 +11,7 @@ type FormState = {
   price: string
   fee: string
   trade_date: string
+  executed_time: string
   note: string
 }
 
@@ -18,6 +19,12 @@ function localToday() {
   const now = new Date()
   const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000)
   return local.toISOString().slice(0, 10)
+}
+
+// v1.41.62: เวลาที่ทำรายการ (เวลาไทยตามเครื่อง) ค่าเริ่มต้นเป็นเวลาปัจจุบัน ลบออกได้ถ้าไม่ต้องการระบุ
+function localNowTime() {
+  const now = new Date()
+  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
 }
 
 function blankForm(): FormState {
@@ -28,6 +35,7 @@ function blankForm(): FormState {
     price: '',
     fee: '',
     trade_date: localToday(),
+    executed_time: localNowTime(),
     note: '',
   }
 }
@@ -169,6 +177,16 @@ export default function AutoTradeEntry() {
             type="date"
             value={form.trade_date}
             onChange={event => setForm(current => ({ ...current, trade_date: event.target.value }))}
+            className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-2.5 text-white"
+          />
+        </label>
+
+        <label className="text-sm text-gray-300">
+          เวลา (เวลาไทย, ไม่บังคับ)
+          <input
+            type="time"
+            value={form.executed_time}
+            onChange={event => setForm(current => ({ ...current, executed_time: event.target.value }))}
             className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-2.5 text-white"
           />
         </label>

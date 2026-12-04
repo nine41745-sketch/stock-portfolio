@@ -21,6 +21,7 @@ interface TransactionItem {
   note: string | null
   created_at: string
   updated_at: string
+  executed_at?: string | null
 }
 
 interface Summary {
@@ -57,6 +58,7 @@ interface FormState {
   fee: string
   amount: string
   trade_date: string
+  executed_time: string
   note: string
 }
 
@@ -95,8 +97,16 @@ function blankForm(): FormState {
     fee: '',
     amount: '',
     trade_date: localToday(),
+    executed_time: '',
     note: '',
   }
+}
+
+// v1.41.62: แสดงเวลาที่ทำรายการเป็นเวลาไทย (HH:MM)
+function bangkokTime(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Bangkok' }).format(date)
 }
 
 function money(value: number | null | undefined) {
@@ -226,6 +236,7 @@ export default function TransactionLedger() {
       fee: item.fee === null ? '' : String(item.fee),
       amount: item.amount === null ? '' : String(item.amount),
       trade_date: item.trade_date,
+      executed_time: item.executed_at ? bangkokTime(item.executed_at) : '',
       note: item.note ?? '',
     })
     setShowForm(true)
@@ -375,6 +386,16 @@ export default function TransactionLedger() {
               />
             </label>
 
+            <label className="text-sm text-gray-300">
+              เวลา (เวลาไทย, ไม่บังคับ)
+              <input
+                type="time"
+                value={form.executed_time}
+                onChange={event => setForm(current => ({ ...current, executed_time: event.target.value }))}
+                className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-white"
+              />
+            </label>
+
             {needsSymbol && (
               <label className="text-sm text-gray-300">
                 Symbol
@@ -515,7 +536,7 @@ export default function TransactionLedger() {
               <tbody className="divide-y divide-gray-800">
                 {visibleItems.map(item => (
                   <tr key={item.id} className="text-gray-300">
-                    <td className="px-2 py-3 whitespace-nowrap">{item.trade_date}</td>
+                    <td className="px-2 py-3 whitespace-nowrap">{item.trade_date}{item.executed_at && <span className="block text-xs text-gray-500">{bangkokTime(item.executed_at)} น.</span>}</td>
                     <td className="px-2 py-3"><span className={`inline-flex rounded-full border px-2 py-0.5 text-xs font-semibold ${TYPE_BADGES[item.transaction_type]}`}>{TYPE_LABELS[item.transaction_type]}</span></td>
                     <td className="px-2 py-3 font-semibold text-white">{item.symbol ?? '—'}</td>
                     <td className="px-2 py-3 text-right">{shares(item.shares)}</td>
