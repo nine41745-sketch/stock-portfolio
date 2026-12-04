@@ -7,6 +7,7 @@ import { HoldingWithPrice, DetailedAnalysisResult, HoldingFormData, NewsItem } f
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import HoldingModal from './HoldingModal'
+import CapitalHistoryPanel from './CapitalHistoryPanel'
 import Skeleton from './Skeleton'
 import TrendMark from './TrendMark'
 import TradingViewChart from './TradingViewChart'
@@ -402,6 +403,9 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
   const [cashInput, setCashInput] = useState('0')
   const [dimeInput, setDimeInput] = useState('0')
   const [capitalInput, setCapitalInput] = useState('0')
+  // v1.41.62: true เมื่อติดตั้งประวัติเติมทุนแล้ว → ทุนแก้ผ่านประวัติเท่านั้น
+  const [capitalLedger, setCapitalLedger] = useState(false)
+  const [showCapitalHistory, setShowCapitalHistory] = useState(false)
   const [news, setNews] = useState<NewsItem[]>([])
   const [newsLoading, setNewsLoading] = useState(false)
   const [lastUpdate, setLastUpdate] = useState<string | null>(null)
@@ -532,6 +536,7 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
 
         setDimeUpdatedAt(d.dime_updated_at ?? null)
         setCapitalUpdatedAt(d.capital_updated_at ?? null)
+        setCapitalLedger(d.capital_ledger === true)
         setSettingsLoaded(true)
       })
       .catch(() => { if (!cancelled) setSettingsLoaded(false) })
@@ -1172,16 +1177,44 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
           ) : (
             <>
               <p className="text-lg font-bold text-white">{fmtAmt(initialCapital)}</p>
-              <p className="text-xs text-gray-500">คีย์เองเมื่อโอนเงินเข้า Dime · ยอดซื้อหุ้นไม่นับเพิ่ม</p>
-              {capitalUpdatedAt && <p className="mt-1 text-xs text-gray-600">🕐 แก้ไขล่าสุด {fmtDateTime(capitalUpdatedAt)}</p>}
-              <button
-                onClick={() => { setEditingCapital(true); setCapitalInput(currency === 'thb' ? String(Math.round(initialCapital * exchangeRate)) : String(initialCapital)) }}
-                className="absolute right-3 top-3 rounded-md p-1.5 text-xs text-gray-500 transition-colors hover:bg-gray-800 hover:text-white"
-                title="แก้ไขเงินลงทุนสะสม"
-              >✏️</button>
+              {capitalLedger ? (
+                <>
+                  <p className="text-xs text-gray-500">รวมจากประวัติเติมทุน · ยอดซื้อหุ้นไม่นับเพิ่ม</p>
+                  {capitalUpdatedAt && <p className="mt-1 text-xs text-gray-600">🕐 อัปเดตล่าสุด {fmtDateTime(capitalUpdatedAt)}</p>}
+                  <div className="mt-2 flex gap-1.5">
+                    <button onClick={() => setShowCapitalHistory(true)} className="rounded-md bg-green-600/90 px-2 py-1 text-xs font-semibold text-white hover:bg-green-500">+ เติมทุน</button>
+                    <button onClick={() => setShowCapitalHistory(true)} className="rounded-md bg-gray-800 px-2 py-1 text-xs text-gray-300 hover:bg-gray-700">ประวัติ</button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="text-xs text-gray-500">คีย์เองเมื่อโอนเงินเข้า Dime · ยอดซื้อหุ้นไม่นับเพิ่ม</p>
+                  {capitalUpdatedAt && <p className="mt-1 text-xs text-gray-600">🕐 แก้ไขล่าสุด {fmtDateTime(capitalUpdatedAt)}</p>}
+                  <button
+                    onClick={() => { setEditingCapital(true); setCapitalInput(currency === 'thb' ? String(Math.round(initialCapital * exchangeRate)) : String(initialCapital)) }}
+                    className="absolute right-3 top-3 rounded-md p-1.5 text-xs text-gray-500 transition-colors hover:bg-gray-800 hover:text-white"
+                    title="แก้ไขเงินลงทุนสะสม"
+                  >✏️</button>
+                </>
+              )}
             </>
           )}
         </div>
+
+        {showCapitalHistory && (
+          <CapitalHistoryPanel
+            currency={currency}
+            exchangeRate={exchangeRate}
+            onClose={() => setShowCapitalHistory(false)}
+            onTotalsChanged={totals => {
+              const now = new Date().toISOString()
+              setInitialCapital(totals.initial_capital)
+              setCapitalUpdatedAt(now)
+              setDimeBalanceUSD(totals.dime_balance)
+              setDimeUpdatedAt(now)
+            }}
+          />
+        )}
 
         {(() => {
           const totalAll = (totalValue ?? 0) + dimeBalanceUSD

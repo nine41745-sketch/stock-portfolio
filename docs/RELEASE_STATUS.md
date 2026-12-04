@@ -1,10 +1,38 @@
 # Production Release Status
 
-## In review — v1.41.61
+## In review — v1.41.62 (มี SQL; ต่อจาก v1.41.61)
+
+- Scope: **ประวัติเติมทุน + เวลาของรายการซื้อ-ขาย** (PR-2 ตามทางเลือก B ที่เจ้าของเลือก)
+  - Migration `supabase/migration_capital_ledger_v1.41.62.sql` เพิ่มตาราง `portfolio_capital_movements` (OPENING/DEPOSIT/WITHDRAW) และ `portfolio_transaction_times`
+    - RLS: SELECT เฉพาะเจ้าของ และทุก role เขียนตารางตรงไม่ได้
+  - RPC ทั้งหมดเรียกได้เฉพาะ service_role:
+    - `save_capital_movement` / `delete_capital_movement`: ล็อกแถว `user_settings` แล้วปรับ `dime_balance` และคำนวณ `initial_capital` ใหม่ในทรานแซกชันเดียว ถ้าติดลบจะยกเลิกทั้งรายการ
+    - `record_synced_trade_at` / `save_portfolio_transaction_at`: ห่อ RPC เดิมแล้วบันทึกเวลาในทรานแซกชันเดียวกัน
+  - ข้อมูล: ย้าย `initial_capital > 0` ของแต่ละพอร์ตเป็นรายการ OPENING โดยไม่แตะ `dime_balance`
+  - ไม่แก้ `portfolio_transactions` เพราะ `get_trade_correction_capability` เทียบ `to_jsonb(row)` กับ snapshot
+  - ถ้ายังไม่ได้รัน migration แอปจะถอยไปทำงานแบบเดิม
+- Development/Feature History: `Development History — Feature commit 2026-12-04 09:21:47 +07:00 (ไม่ใช่ Production)` (เวลา commit `32324af`)
+- Release state: Draft PR #243 ยังไม่ merge (v1.41.61 #242 merge แล้ว และ branch นี้รวม `origin/main` แล้ว); migration ยังไม่ได้รันบน Cloud/Production (ต้องได้อนุมัติแยก)
+- **ลำดับ deploy (บังคับ):** Promote โค้ด v1.41.62 ก่อน → แล้วจึงรัน migration → รัน `verify_capital_ledger_v1.41.62.sql` (ทุกแถว `true`)
+  - ห้ามรัน migration ขณะที่ Production ยังเป็นโค้ด v1.41.61 หรือเก่ากว่า: ปุ่ม ✏️ เดิมเขียน `initial_capital` ตรง ทำให้ยอดไม่ตรงกับประวัติ และการบันทึกเติมทุนครั้งถัดไปจะคำนวณทับค่านั้นโดยไม่แจ้ง
+  - โค้ด v1.41.62 ทำงานได้ก่อน migration (ถอยไปใช้ ✏️ และบันทึกรายการโดยไม่มีเวลา) จึงปลอดภัยที่จะ Promote ก่อน
+- รีวิวอิสระที่ `159bf3f`: ไม่พบ Critical/High; แก้ตามรีวิวแล้ว — ระบุลำดับ deploy (M1), คำเตือนเมื่อบันทึกเติม/ถอนทุนย้อนวัน เพราะเงินสด Dime ขยับวันที่บันทึก (M2, แก้ที่ UI ไม่แก้ SQL), `user-settings` ตรวจประวัติเติมทุนแบบ fail-closed (error อื่นที่ไม่ใช่ "ไม่มีตาราง" ตอบ 503) (L1), ช่องเวลาในฟอร์มซื้อ-ขายเว้นว่างแทนเวลาปัจจุบันของเครื่อง (L2), อัปเดตสถานะเอกสารนี้ (L5). ข้อ L3/L4/L6 (แสดงผล/คำอธิบาย) ยังไม่แก้
+- Local DB (Disposable, `postgres:17` + `test_local_supabase_stub.sql`, ข้อมูลสังเคราะห์):
+  - รัน bootstrap ตามลำดับ + least privilege + atomic trade correction + analysis_cron_runs ผ่าน
+  - migration ผ่าน และ `verify_capital_ledger_v1.41.62.sql` ได้ true ทั้ง 11 ข้อ
+  - `test_capital_ledger_v1.41.62.sql` PASS 29/29: เติม/แก้/ถอน/ลบ, กันติดลบ, แยกเจ้าของ, RLS, สิทธิ์ของแต่ละ role, เวลาของรายการ และการแก้รายการซื้อขายล่าสุดยังใช้ได้
+  - รัน migration ซ้ำแล้วไม่สร้างรายการเพิ่ม
+  - rollback ลบตารางและฟังก์ชันใหม่ครบ โดยรายการเทรดและการแก้รายการซื้อขายล่าสุดยังใช้ได้
+  - บั๊กที่เจอระหว่างทดสอบและแก้แล้ว: (1) CHECK constraint `user_settings_dime_nonnegative` ทำงานก่อนการตรวจยอด Dime ทำให้ API ได้ข้อความ error ทั่วไป → ย้ายการตรวจไปก่อน UPDATE (2) รัน migration ซ้ำแล้วสร้าง OPENING ซ้ำให้พอร์ตที่มีประวัติแล้ว → ย้ายทุนตั้งต้นเฉพาะพอร์ตที่ยังไม่มีรายการทุน
+- Rollback: ใช้ `supabase/rollback_capital_ledger_v1.41.62.sql` แล้ว revert PR
+  - ไฟล์นี้ไม่ย้อน `dime_balance` / `initial_capital` ที่ขยับไปแล้ว
+- Not verified: บน Supabase จริง (PostgREST, ค่า default privileges ของ Supabase จริง) และพฤติกรรมหลังล็อกอิน
+
+## Merged — v1.41.61 (ยังไม่ Stage/Promote)
 
 - Scope: **การ์ดกำไรสูงสุดตั้งแต่เริ่มพอร์ต + งบซื้อ AI ใช้ Dime อย่างเดียว** (PR-1 จากรายงานวิเคราะห์ 5 หัวข้อ; เจ้าของเลือกแนวทาง B: ทุนคำนวณจากประวัติเติมทุน ส่วน SQL จะแยก PR). `findPeakPnl` หาจุด P/L สะสมสูงสุดจากกราฟรายวันเต็มก่อน downsample และส่งเป็น `history.peak` (null เมื่อข้อมูลไม่ครบหรือไม่เคยมีกำไร). `resolveBuyingPower` รับเฉพาะ `dime_balance` ทั้ง `/api/analyze`, cron daily และ cron premarket ไม่อ่าน `cash_balance` แล้ว (ย้อนกฎของ v1.41.47). ปรับป้ายการ์ดเงินลงทุนสะสมและเงินในธนาคาร. ไม่มี SQL
 - Development/Feature History: `Development History — Feature commit 2026-12-04 02:12:45 +07:00 (ไม่ใช่ Production)` (เวลา commit `0db1550`)
-- Release state: Draft PR ยังไม่ merge. Production เป็น v1.41.60 (`dpl_4ZxkTC47BWXjci3wNNwdMGQvLhg5`)
+- Release state: merged to `main` as `6332b3fee39fd2bae093902dc5385bcf05b11e8c` (PR #242, squash, head `71484d5f5d291bd0931cd8fcafff475186ad00d4`, 2026-12-04; เจ้าของอนุมัติ merge ไม่ Stage ไม่ Promote). ก่อน merge required check `guard` ล้มแบบ startup_failure เพราะ GitHub บล็อก `pull_request_target` ใน public repo ตั้งแต่ 2026-12-02 เจ้าของสร้าง Actions policy อนุญาตเฉพาะ `.github/workflows/pr-guard.yml` แล้ว `guard` ผ่าน (run 47257328742). Production ยังเป็น v1.41.60 (`dpl_4ZxkTC47BWXjci3wNNwdMGQvLhg5`)
 - Rollback: revert PR (ไม่มี SQL)
 - Not verified: การ์ด Peak บนข้อมูลจริงหลังล็อกอิน (ต้องมี ledger และราคาย้อนหลังครบ); ผลของงบซื้อที่ลดลงต่อคำแนะนำ BUY ของ AI
 
