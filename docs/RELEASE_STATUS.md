@@ -11,7 +11,7 @@
   - ข้อมูล: ย้าย `initial_capital > 0` ของแต่ละพอร์ตเป็นรายการ OPENING โดยไม่แตะ `dime_balance`
   - ไม่แก้ `portfolio_transactions` เพราะ `get_trade_correction_capability` เทียบ `to_jsonb(row)` กับ snapshot
   - ถ้ายังไม่ได้รัน migration แอปจะถอยไปทำงานแบบเดิม
-- Development/Feature History: `Development History — Feature commit 2026-12-04 00:00:00 +07:00 (ไม่ใช่ Production)` (จะตั้งเป็นเวลา commit)
+- Development/Feature History: `Development History — Feature commit 2026-12-04 09:21:47 +07:00 (ไม่ใช่ Production)` (เวลา commit `32324af`)
 - Release state: Draft PR ยังไม่ merge และต้องรอ v1.41.61 (#242) ก่อน; migration **ยังไม่ได้รันที่ไหนเลย** (การรันบน Production ต้องได้อนุมัติแยก)
 - Rollback: ใช้ `supabase/rollback_capital_ledger_v1.41.62.sql` แล้ว revert PR
   - ไฟล์นี้ไม่ย้อน `dime_balance` / `initial_capital` ที่ขยับไปแล้ว
