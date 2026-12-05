@@ -1,6 +1,23 @@
 # Production Release Status
 
-## In review — v1.41.62 (มี SQL; ต่อจาก v1.41.61)
+## In review — v1.41.63 (มี SQL; ต่อจาก v1.41.62)
+
+- Scope: **จำนวนหุ้นทศนิยม 8 ตำแหน่ง** (ข้อ 3 จากคำสั่ง 5 หัวข้อ; Dime แสดงหุ้นเศษส่วน 8 ตำแหน่ง แต่ระบบเก็บได้ 6 หลักท้ายจึงหาย)
+  - Migration `supabase/migration_share_precision_v1.41.63.sql`: `holdings.shares` และ `portfolio_transactions.shares` จาก NUMERIC(15,6) เป็น NUMERIC(18,8) (จำนวนเต็มยัง 10 หลัก ค่าเดิมไม่เปลี่ยน รันซ้ำได้)
+  - แทนที่ `correct_latest_synced_trade` ด้วยฉบับเดิมที่ต่างแค่ `trunc(p_shares,8)` (ราคา/ค่าธรรมเนียมยัง 6 ตำแหน่ง; สิทธิ์ service_role เท่านั้นเหมือนเดิม) — `test-critical` ตรึงว่าต่างจากต้นฉบับแค่จุดนี้
+  - แอป: validation หุ้น (holding, ธุรกรรม, แผนเทรด, แก้รายการซื้อขาย) และช่องกรอกเป็น 8 ตำแหน่ง; FIFO/การเทียบ Ledger–Holdings ปัด 8 ตำแหน่ง; CSV preview รับ 8 ตำแหน่ง. ราคา ค่าธรรมเนียม ต้นทุนเฉลี่ยไม่เปลี่ยน. Smart DCA / Smart Dip ยังเสนอจำนวนหุ้นปัดลงทีละ 0.000001 (คำแนะนำเท่านั้น ไม่ได้แก้ในรุ่นนี้)
+- Release state: branch `feat/v1.41.63-share-precision` จาก main `4b875b8`; ยังไม่ push/ไม่มี PR; migration ยังไม่ได้รันบน Cloud/Production (ต้องได้อนุมัติแยก)
+- **ลำดับ deploy (บังคับ):** v1.41.61–62 ขึ้นก่อนตามลำดับของ v1.41.62 → Promote โค้ด v1.41.63 → รัน migration → รัน `verify_share_precision_v1.41.63.sql` (ทุกแถว `true`)
+  - ห้ามรัน migration ขณะ Production ยังเป็นโค้ดก่อน v1.41.63: `get_trade_correction_capability` จะคืน `shares_exact` 8 ตำแหน่ง (เช่น `1.50000000`) ซึ่งโค้ดเก่าปฏิเสธ จึงแก้รายการซื้อขายล่าสุดไม่ได้
+  - โค้ด v1.41.63 ก่อน migration: รับ 8 ตำแหน่งแต่ DB ปัดเหลือ 6 (เหมือนพฤติกรรมเดิม) และการแก้รายการซื้อขายที่ใส่หลัก 7–8 จะถูก RPC เดิมปฏิเสธ จึงควรรัน migration ต่อทันทีหลัง Promote
+- Local DB (Disposable, PostgreSQL 17.12 บน Windows (ไม่ใช่ container), `test_local_supabase_stub.sql` + bootstrap ตาม BOOTSTRAP.md (ข้าม `test_portfolio_watchlist_fixtures_v1.35.0.sql` เพราะ stub ของ auth.users ไม่มีคอลัมน์ที่ fixture ใช้) + least privilege + atomic trade correction + analysis_cron_runs + capital ledger, ข้อมูลสังเคราะห์):
+  - `test_share_precision_v1.41.63.sql` PASS 12/12: ก่อน migration หลักที่ 7–8 ถูกปัด; snapshot การแก้รายการที่บันทึกก่อน migration ยังใช้ได้ (jsonb เทียบตัวเลขตามค่า); แก้รายการรับ 8 ตำแหน่ง ปฏิเสธ 9; ราคา 7 ตำแหน่งยังถูกปฏิเสธ; ซื้อ 0.00000001 แล้วขายบางส่วนเหลือ 1 พอดี; รันซ้ำไม่เปลี่ยนข้อมูล
+  - `verify_share_precision_v1.41.63.sql` true ทั้ง 8 ข้อ; `test_capital_ledger_v1.41.62.sql` หลัง migration ยัง 29/29
+  - rollback: ปฏิเสธเมื่อมีแถวใช้หลัก 7–8 (ไม่ปัดข้อมูลทิ้ง); บน DB ที่ไม่มีข้อมูลแบบนั้นคืนเป็น NUMERIC(15,6) และคืนฟังก์ชันเดิมพร้อมสิทธิ์เดิม
+- Rollback: รัน `supabase/rollback_share_precision_v1.41.63.sql` ก่อน แล้วจึง revert PR. ถ้ามีหุ้นทศนิยมหลัก 7–8 แล้ว rollback จะหยุด ต้องให้เจ้าของตัดสินใจเรื่องข้อมูล
+- Not verified: บน Supabase จริง (PostgREST หลัง `NOTIFY pgrst`, เวลาที่ `ALTER COLUMN TYPE` ล็อกตาราง), พฤติกรรมหลังล็อกอิน, ช่องกรอก `step=0.00000001` บนเบราว์เซอร์มือถือ
+
+## Merged — v1.41.62 (มี SQL; ยังไม่ Stage/Promote)
 
 - Scope: **ประวัติเติมทุน + เวลาของรายการซื้อ-ขาย** (PR-2 ตามทางเลือก B ที่เจ้าของเลือก)
   - Migration `supabase/migration_capital_ledger_v1.41.62.sql` เพิ่มตาราง `portfolio_capital_movements` (OPENING/DEPOSIT/WITHDRAW) และ `portfolio_transaction_times`
@@ -12,7 +29,7 @@
   - ไม่แก้ `portfolio_transactions` เพราะ `get_trade_correction_capability` เทียบ `to_jsonb(row)` กับ snapshot
   - ถ้ายังไม่ได้รัน migration แอปจะถอยไปทำงานแบบเดิม
 - Development/Feature History: `Development History — Feature commit 2026-12-04 09:21:47 +07:00 (ไม่ใช่ Production)` (เวลา commit `32324af`)
-- Release state: Draft PR #243 ยังไม่ merge (v1.41.61 #242 merge แล้ว และ branch นี้รวม `origin/main` แล้ว); migration ยังไม่ได้รันบน Cloud/Production (ต้องได้อนุมัติแยก)
+- Release state: merged to `main` as `4b875b8a3b2f47423959144c7a83ae8fbb0f2a2e` (PR #243, 2026-12-04 10:33 +07:00; บันทึกย้อนหลังใน v1.41.63 จาก git log — ก่อนหน้านี้เอกสารยังเขียนว่า Draft); ยังไม่ Stage/Promote; migration ยังไม่ได้รันบน Cloud/Production (ต้องได้อนุมัติแยก)
 - **ลำดับ deploy (บังคับ):** Promote โค้ด v1.41.62 ก่อน → แล้วจึงรัน migration → รัน `verify_capital_ledger_v1.41.62.sql` (ทุกแถว `true`)
   - ห้ามรัน migration ขณะที่ Production ยังเป็นโค้ด v1.41.61 หรือเก่ากว่า: ปุ่ม ✏️ เดิมเขียน `initial_capital` ตรง ทำให้ยอดไม่ตรงกับประวัติ และการบันทึกเติมทุนครั้งถัดไปจะคำนวณทับค่านั้นโดยไม่แจ้ง
   - โค้ด v1.41.62 ทำงานได้ก่อน migration (ถอยไปใช้ ✏️ และบันทึกรายการโดยไม่มีเวลา) จึงปลอดภัยที่จะ Promote ก่อน

@@ -74,6 +74,17 @@ const mismatch = perf.calculatePerformance(baseTransactions, [
 assert.equal(mismatch.summary.ledger_complete, false)
 assert.match(mismatch.summary.warnings.join('\n'), /Ledger 6 หุ้น แต่ Holdings 7 หุ้น/)
 
+// v1.41.63: NUMERIC(18,8) permits 0.00000001 share: FIFO must keep it, not round it to zero.
+const nanoBuy = { id: 'nano-buy', transaction_type: 'BUY', symbol: 'NANO', shares: 0.00000001, price: 100000000, fee: 0, amount: null, trade_date: '2026-01-01' }
+const nanoSell = { ...nanoBuy, id: 'nano-sell', transaction_type: 'SELL', price: 200000000, trade_date: '2026-01-02' }
+const nanoClosed = perf.calculatePerformance([nanoBuy, nanoSell], [])
+assert.equal(nanoClosed.summary.ledger_complete, true, 'Selling 0.00000001 share must consume its lot')
+assert.equal(nanoClosed.closed_trades[0].cost, 1, 'A 1e-8 share SELL must retain its FIFO cost')
+assert.equal(nanoClosed.closed_trades[0].shares, 0.00000001)
+const eightBuy = { id: 'eight-buy', transaction_type: 'BUY', symbol: 'EIGHT', shares: 1.12345678, price: 10, fee: 0, amount: null, trade_date: '2026-01-01' }
+const eightOpen = perf.calculatePerformance([eightBuy], [{ symbol: 'EIGHT', shares: 1.12345678 }])
+assert.equal(eightOpen.summary.ledger_complete, true, '8-decimal ledger and holding must match exactly')
+
 // NUMERIC(15,6) permits one micro-share: it must never be treated as zero.
 const microBuy = { id: 'micro-buy', transaction_type: 'BUY', symbol: 'SYNTH', shares: 0.000001, price: 1000000, fee: 0, amount: null, trade_date: '2026-01-01' }
 const microSell = { ...microBuy, id: 'micro-sell', transaction_type: 'SELL', price: 2000000, trade_date: '2026-01-02' }

@@ -43,7 +43,8 @@ function asNumber(value: unknown): number | null {
 }
 
 function roundShares(value: number): number {
-  return Math.round((value + Number.EPSILON) * 1_000_000) / 1_000_000
+  // v1.41.63: จำนวนหุ้นทศนิยม 8 ตำแหน่ง
+  return Math.round((value + Number.EPSILON) * 100_000_000) / 100_000_000
 }
 
 function normalizeRows(data: any[] | null): TransactionRow[] {
@@ -105,7 +106,7 @@ function buildReconciliation(items: TransactionRow[], holdings: Array<{ symbol: 
       holding_shares: holdingShares,
       ledger_shares: ledgerShares,
       difference,
-      is_match: Math.abs(difference) < 0.000001,
+      is_match: Math.abs(difference) < 0.000000005, // v1.41.63: ครึ่งหน่วยของ 1e-8
     }
   })
 }

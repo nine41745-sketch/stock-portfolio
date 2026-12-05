@@ -71,7 +71,7 @@ export default function AutoTradeEntry() {
       const side = form.transaction_type === 'BUY' ? 'ซื้อ' : 'ขาย'
       const remaining = data.holding_deleted
         ? 'ขายหมดและนำหุ้นออกจาก Holdings แล้ว'
-        : `หุ้นคงเหลือ ${Number(data.holding_shares ?? 0).toLocaleString('en-US', { maximumFractionDigits: 6 })} หุ้น`
+        : `หุ้นคงเหลือ ${Number(data.holding_shares ?? 0).toLocaleString('en-US', { maximumFractionDigits: 8 })} หุ้น`
       const dime = Number(data.dime_balance ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
       // v1.41.55: แจ้งผลในหน้าแทน window.alert แล้วให้ผู้ใช้กดรีเฟรชเอง (บันทึกสำเร็จแล้ว ฟอร์มยังล็อกอยู่ ไม่ให้ส่งซ้ำ)
       setSuccessMessage(`${side} ${form.symbol.toUpperCase()} สำเร็จ · ${remaining} · เงินใน Dime: $${dime}`)
@@ -131,8 +131,8 @@ export default function AutoTradeEntry() {
           <input
             required
             type="number"
-            min="0.000001"
-            step="0.000001"
+            min="0.00000001"
+            step="0.00000001"
             value={form.shares}
             onChange={event => setForm(current => ({ ...current, shares: event.target.value }))}
             className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-2.5 text-white"
