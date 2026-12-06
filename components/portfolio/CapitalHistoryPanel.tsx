@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 
-type MovementType = 'OPENING' | 'DEPOSIT' | 'WITHDRAW'
+export type MovementType = 'OPENING' | 'DEPOSIT' | 'WITHDRAW'
 
 interface Movement {
   id: string
@@ -40,6 +40,18 @@ const TYPE_HINTS: Record<MovementType, string> = {
   WITHDRAW: 'ลดเงินสด Dime เท่ากัน',
 }
 
+// v1.41.65: ตอนแก้ไข SQL ขยับเงินสด Dime เฉพาะส่วนต่าง (ยอดใหม่ − ยอดเดิม) ไม่ใช่ทั้งก้อน
+const EDIT_HINTS: Record<MovementType, string> = {
+  OPENING: 'ไม่ขยับเงินสด Dime',
+  DEPOSIT: 'เงินสด Dime ขยับเฉพาะส่วนต่างจากยอดเดิม',
+  WITHDRAW: 'เงินสด Dime ขยับเฉพาะส่วนต่างจากยอดเดิม',
+}
+
+// ตรงกับ public.capital_movement_cash_effect: DEPOSIT เพิ่ม, WITHDRAW ลด, OPENING ไม่ขยับ
+function cashEffect(type: MovementType, usd: number): number {
+  return type === 'DEPOSIT' ? usd : type === 'WITHDRAW' ? -usd : 0
+}
+
 function bangkokParts(iso: string): { date: string; time: string } {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return { date: '', time: '' }
@@ -57,19 +69,25 @@ function blankForm(type: MovementType = 'DEPOSIT'): FormState {
 export default function CapitalHistoryPanel({
   currency,
   exchangeRate,
+  initialType,
   onClose,
   onTotalsChanged,
 }: {
   currency: 'usd' | 'thb'
   exchangeRate: number
+  // v1.41.65: ปุ่ม "+ เติมทุน" บนการ์ดเปิดฟอร์มเติมทุนทันที ส่วนปุ่ม "ประวัติ" ไม่ส่งค่านี้
+  initialType?: MovementType
   onClose: () => void
   onTotalsChanged: (totals: CapitalTotals) => void
 }) {
   const [items, setItems] = useState<Movement[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [form, setForm] = useState<FormState | null>(null)
+  const [form, setForm] = useState<FormState | null>(() => initialType ? blankForm(initialType) : null)
   const [editingId, setEditingId] = useState<string | null>(null)
+  // รายการเดิมและข้อความจำนวนเงินตอนเริ่มแก้ ใช้คำนวณส่วนต่างเงินสด Dime
+  const [editingOriginal, setEditingOriginal] = useState<{ item: Movement; amountText: string } | null>(null)
   const [pendingDelete, setPendingDelete] = useState<Movement | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -79,6 +97,27 @@ export default function CapitalHistoryPanel({
     : `$${usd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
   const hasOpening = items.some(item => item.movement_type === 'OPENING')
 
+  // แปลงข้อความในช่องจำนวนเงินเป็น USD 2 ตำแหน่ง (ตรงกับ dime_balance / initial_capital); null = ยังใช้ไม่ได้
+  // ถ้าแก้ไขแล้วไม่ได้เปลี่ยนตัวเลข ใช้ยอด USD เดิมตรงๆ เพื่อไม่ให้การแปลงบาทไปกลับทำให้เงินสด Dime ขยับ
+  function amountToUsd(text: string): number | null {
+    if (editingOriginal && text === editingOriginal.amountText) return editingOriginal.item.amount
+    const entered = Number(text)
+    if (text.trim() === '' || !Number.isFinite(entered) || entered <= 0) return null
+    if (thb && !(exchangeRate > 0)) return null
+    const usd = Math.round((thb ? entered / exchangeRate : entered) * 100) / 100
+    return usd > 0 ? usd : null
+  }
+
+  const formUsd = form ? amountToUsd(form.amount) : null
+  // ส่วนต่างเงินสด Dime ที่จะเกิดเมื่อบันทึก (null = ยังไม่รู้เพราะจำนวนเงินยังไม่ครบ)
+  const cashDelta = form && formUsd !== null
+    ? Math.round((cashEffect(form.movement_type, formUsd) - (editingOriginal ? cashEffect(editingOriginal.item.movement_type, editingOriginal.item.amount) : 0)) * 100) / 100
+    : null
+  // OPENING ไม่ขยับเงินสดเลย; รายการใหม่ DEPOSIT/WITHDRAW ขยับเสมอ; การแก้ไขขยับเฉพาะเมื่อส่วนต่างไม่เป็น 0
+  const movesCash = !!form && form.movement_type !== 'OPENING' && (cashDelta === null ? !editingId : cashDelta !== 0)
+  const backDated = !!form && form.date !== '' && form.date < bangkokParts(new Date().toISOString()).date
+  const cashDirection = cashDelta !== null ? (cashDelta > 0 ? 'เพิ่ม' : 'ลด') : form?.movement_type === 'DEPOSIT' ? 'เพิ่ม' : 'ลด'
+
   // ไม่ setState ก่อน await เพื่อให้เรียกจาก effect ได้ (สถานะ loading เริ่มต้นเป็น true อยู่แล้ว)
   const load = useCallback(async () => {
     try {
@@ -86,8 +125,11 @@ export default function CapitalHistoryPanel({
       const data = await response.json() as { items?: Movement[]; error?: string }
       if (!response.ok) throw new Error(data.error ?? 'โหลดประวัติเติมทุนไม่สำเร็จ')
       setItems(data.items ?? [])
+      setLoadFailed(false)
       setError(null)
     } catch (loadError) {
+      // v1.41.65: โหลดไม่สำเร็จต้องไม่แสดงเป็น "ยังไม่มีรายการทุน"
+      setLoadFailed(true)
       setError(loadError instanceof Error ? loadError.message : 'โหลดประวัติเติมทุนไม่สำเร็จ')
     } finally {
       setLoading(false)
@@ -108,10 +150,12 @@ export default function CapitalHistoryPanel({
   function startEdit(item: Movement) {
     const parts = bangkokParts(item.occurred_at)
     const usd = item.amount
+    const amountText = thb ? String(Math.round(usd * exchangeRate * 100) / 100) : String(usd)
     setEditingId(item.id)
+    setEditingOriginal({ item, amountText })
     setForm({
       movement_type: item.movement_type,
-      amount: thb ? String(Math.round(usd * exchangeRate * 100) / 100) : String(usd),
+      amount: amountText,
       date: parts.date,
       time: parts.time,
       note: item.note ?? '',
@@ -124,10 +168,9 @@ export default function CapitalHistoryPanel({
     if (!form) return
     const entered = Number(form.amount)
     if (!Number.isFinite(entered) || entered <= 0) { setError('กรุณาใส่จำนวนเงินมากกว่า 0'); return }
-    if (thb && !(exchangeRate > 0)) { setError('ยังไม่มีอัตราแลกเปลี่ยน สลับเป็น USD เพื่อบันทึก'); return }
-    // เก็บเป็น USD ทศนิยม 2 ตำแหน่ง (ตรงกับ dime_balance / initial_capital)
-    const usd = Math.round((thb ? entered / exchangeRate : entered) * 100) / 100
-    if (usd <= 0) { setError('จำนวนเงินน้อยเกินไป'); return }
+    const usd = amountToUsd(form.amount)
+    if (usd === null && thb && !(exchangeRate > 0)) { setError('ยังไม่มีอัตราแลกเปลี่ยน สลับเป็น USD เพื่อบันทึก'); return }
+    if (usd === null) { setError('จำนวนเงินน้อยเกินไป'); return }
     setSaving(true)
     setError(null)
     try {
@@ -141,7 +184,7 @@ export default function CapitalHistoryPanel({
       if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : 'บันทึกไม่สำเร็จ')
       applyTotals(data)
       setForm(null)
-      setEditingId(null)
+      setEditingId(null); setEditingOriginal(null)
       await load()
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'บันทึกไม่สำเร็จ')
@@ -181,10 +224,10 @@ export default function CapitalHistoryPanel({
 
         {!form && (
           <div className="mb-3 flex flex-wrap gap-2">
-            <button onClick={() => { setEditingId(null); setForm(blankForm('DEPOSIT')); setError(null) }} className="rounded-lg bg-green-600 px-3 py-2 text-sm font-semibold text-white hover:bg-green-500">+ เติมทุน</button>
-            <button onClick={() => { setEditingId(null); setForm(blankForm('WITHDRAW')); setError(null) }} className="rounded-lg bg-gray-800 px-3 py-2 text-sm text-gray-200 hover:bg-gray-700">− ถอนทุน</button>
-            {!hasOpening && !loading && (
-              <button onClick={() => { setEditingId(null); setForm(blankForm('OPENING')); setError(null) }} className="rounded-lg bg-gray-800 px-3 py-2 text-sm text-gray-200 hover:bg-gray-700">ตั้งทุนตั้งต้น</button>
+            <button onClick={() => { setEditingId(null); setEditingOriginal(null); setForm(blankForm('DEPOSIT')); setError(null) }} className="rounded-lg bg-green-600 px-3 py-2 text-sm font-semibold text-white hover:bg-green-500">+ เติมทุน</button>
+            <button onClick={() => { setEditingId(null); setEditingOriginal(null); setForm(blankForm('WITHDRAW')); setError(null) }} className="rounded-lg bg-gray-800 px-3 py-2 text-sm text-gray-200 hover:bg-gray-700">− ถอนทุน</button>
+            {!hasOpening && !loading && !loadFailed && (
+              <button onClick={() => { setEditingId(null); setEditingOriginal(null); setForm(blankForm('OPENING')); setError(null) }} className="rounded-lg bg-gray-800 px-3 py-2 text-sm text-gray-200 hover:bg-gray-700">ตั้งทุนตั้งต้น</button>
             )}
           </div>
         )}
@@ -192,7 +235,7 @@ export default function CapitalHistoryPanel({
         {form && (
           <form onSubmit={submit} className="mb-4 grid gap-3 rounded-xl border border-gray-800 bg-gray-900 p-3 sm:grid-cols-2">
             <p className="text-sm font-semibold text-white sm:col-span-2">
-              {editingId ? 'แก้ไข' : 'เพิ่ม'}{TYPE_LABELS[form.movement_type]} <span className="font-normal text-gray-500">({TYPE_HINTS[form.movement_type]})</span>
+              {editingId ? 'แก้ไข' : 'เพิ่ม'}{TYPE_LABELS[form.movement_type]} <span className="font-normal text-gray-500">({(editingId ? EDIT_HINTS : TYPE_HINTS)[form.movement_type]})</span>
             </p>
             <label className="text-sm text-gray-300">
               จำนวนเงิน ({thb ? 'บาท' : 'USD'})
@@ -219,15 +262,25 @@ export default function CapitalHistoryPanel({
                 className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-white" />
             </label>
             {thb && <p className="text-xs text-gray-500 sm:col-span-2">แปลงเป็น USD ด้วยเรต {exchangeRate.toFixed(2)} ตอนบันทึก</p>}
-            {!editingId && form.movement_type !== 'OPENING' && form.date !== '' && form.date < bangkokParts(new Date().toISOString()).date && (
-              <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200 sm:col-span-2" role="note">
-                วันที่ย้อนหลัง: ระบบจะ{form.movement_type === 'DEPOSIT' ? 'เพิ่ม' : 'ลด'}เงินสด Dime ตอนบันทึกวันนี้ ไม่ใช่ย้อนไปวันที่เลือก ถ้าเงินก้อนนี้อยู่ใน Dime แล้ว ให้รวมไว้ใน &quot;ทุนตั้งต้น&quot; แทน (ไม่ขยับเงินสด)
+            {form.movement_type !== 'OPENING' && cashDelta !== null && (
+              <p className="text-xs text-gray-400 sm:col-span-2">
+                {cashDelta === 0
+                  ? 'ยอดเท่าเดิม — บันทึกแล้วเงินสด Dime ไม่ขยับ'
+                  : `บันทึกแล้วเงินสด Dime จะ${cashDirection} ${fmt(Math.abs(cashDelta))}${editingId ? ' (ส่วนต่างจากยอดเดิม)' : ''}`}
               </p>
             )}
-            <p className="text-xs text-amber-400/90 sm:col-span-2">รายการที่ขยับเงินสด Dime จะทำให้แก้รายการซื้อ/ขายล่าสุดที่ Sync ไว้ไม่ได้อีก</p>
+            {/* v1.41.65: เตือนทั้งรายการใหม่และการแก้ไข เฉพาะเมื่อการบันทึกขยับเงินสด Dime จริง */}
+            {movesCash && backDated && (
+              <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200 sm:col-span-2" role="note">
+                วันที่ย้อนหลัง: ระบบจะ{cashDirection}เงินสด Dime ตอนบันทึกวันนี้ ไม่ใช่ย้อนไปวันที่เลือก ถ้าเงินก้อนนี้อยู่ใน Dime แล้ว ให้รวมไว้ใน &quot;ทุนตั้งต้น&quot; แทน (ไม่ขยับเงินสด)
+              </p>
+            )}
+            {movesCash && (
+              <p className="text-xs text-amber-400/90 sm:col-span-2">บันทึกรายการนี้จะขยับเงินสด Dime ทำให้แก้รายการซื้อ/ขายล่าสุดที่ Sync ไว้ไม่ได้อีก</p>
+            )}
             <div className="flex gap-2 sm:col-span-2">
               <button type="submit" disabled={saving} className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50">{saving ? 'กำลังบันทึก…' : 'บันทึก'}</button>
-              <button type="button" disabled={saving} onClick={() => { setForm(null); setEditingId(null) }} className="rounded-lg bg-gray-800 px-3 py-2 text-sm text-gray-300 hover:bg-gray-700">ยกเลิก</button>
+              <button type="button" disabled={saving} onClick={() => { setForm(null); setEditingId(null); setEditingOriginal(null) }} className="rounded-lg bg-gray-800 px-3 py-2 text-sm text-gray-300 hover:bg-gray-700">ยกเลิก</button>
             </div>
           </form>
         )}
@@ -247,6 +300,11 @@ export default function CapitalHistoryPanel({
 
         {loading ? (
           <p className="py-6 text-center text-sm text-gray-500">กำลังโหลด…</p>
+        ) : loadFailed && items.length === 0 ? (
+          <div className="py-6 text-center text-sm text-gray-400">
+            <p>โหลดประวัติเติมทุนไม่สำเร็จ ยังไม่รู้ว่ามีรายการหรือไม่</p>
+            <button onClick={() => { setLoading(true); setError(null); void load() }} className="mt-2 rounded-lg bg-gray-800 px-3 py-1.5 text-xs text-gray-200 hover:bg-gray-700">ลองโหลดใหม่</button>
+          </div>
         ) : items.length === 0 ? (
           <p className="py-6 text-center text-sm text-gray-500">ยังไม่มีรายการทุน</p>
         ) : (

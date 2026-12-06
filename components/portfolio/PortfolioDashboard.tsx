@@ -405,7 +405,8 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
   const [capitalInput, setCapitalInput] = useState('0')
   // v1.41.62: true เมื่อติดตั้งประวัติเติมทุนแล้ว → ทุนแก้ผ่านประวัติเท่านั้น
   const [capitalLedger, setCapitalLedger] = useState(false)
-  const [showCapitalHistory, setShowCapitalHistory] = useState(false)
+  // v1.41.65: 'deposit' = เปิดฟอร์มเติมทุนทันที, 'history' = เปิดรายการประวัติ
+  const [capitalPanel, setCapitalPanel] = useState<null | 'history' | 'deposit'>(null)
   const [news, setNews] = useState<NewsItem[]>([])
   const [newsLoading, setNewsLoading] = useState(false)
   const [lastUpdate, setLastUpdate] = useState<string | null>(null)
@@ -1182,8 +1183,8 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
                   <p className="text-xs text-gray-500">รวมจากประวัติเติมทุน · ยอดซื้อหุ้นไม่นับเพิ่ม</p>
                   {capitalUpdatedAt && <p className="mt-1 text-xs text-gray-600">🕐 อัปเดตล่าสุด {fmtDateTime(capitalUpdatedAt)}</p>}
                   <div className="mt-2 flex gap-1.5">
-                    <button onClick={() => setShowCapitalHistory(true)} className="rounded-md bg-green-600/90 px-2 py-1 text-xs font-semibold text-white hover:bg-green-500">+ เติมทุน</button>
-                    <button onClick={() => setShowCapitalHistory(true)} className="rounded-md bg-gray-800 px-2 py-1 text-xs text-gray-300 hover:bg-gray-700">ประวัติ</button>
+                    <button onClick={() => setCapitalPanel('deposit')} className="rounded-md bg-green-600/90 px-2 py-1 text-xs font-semibold text-white hover:bg-green-500">+ เติมทุน</button>
+                    <button onClick={() => setCapitalPanel('history')} className="rounded-md bg-gray-800 px-2 py-1 text-xs text-gray-300 hover:bg-gray-700">ประวัติ</button>
                   </div>
                 </>
               ) : (
@@ -1201,11 +1202,12 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
           )}
         </div>
 
-        {showCapitalHistory && (
+        {capitalPanel && (
           <CapitalHistoryPanel
             currency={currency}
             exchangeRate={exchangeRate}
-            onClose={() => setShowCapitalHistory(false)}
+            initialType={capitalPanel === 'deposit' ? 'DEPOSIT' : undefined}
+            onClose={() => setCapitalPanel(null)}
             onTotalsChanged={totals => {
               const now = new Date().toISOString()
               setInitialCapital(totals.initial_capital)
