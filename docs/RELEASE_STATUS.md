@@ -13,16 +13,26 @@
   - เปลี่ยน: `/api/risk`, `/api/portfolio-command`, `/api/performance`, น้ำหนักหุ้นในกฎ Watchlist, สัดส่วนเงินสดบน Dashboard, Tranche simulator ใน Stock Command Center
   - ข้อมูลไม่ถูกแก้: คอลัมน์ `cash_balance` ยังอยู่ API ยังส่งค่าเดิม, การ์ดธนาคารแสดงเฉพาะเมื่อยอด > 0 (แก้เป็น 0 ได้), กฎ `CASH_AT_OR_BELOW` เดิมยังประเมินจากยอดธนาคาร แต่สร้างใหม่จาก UI ไม่ได้
   - หลัง Promote: ถ้ายอดธนาคารเดิมเป็นเงินที่อยู่ใน Dime ต้องย้ายไปรวมในเงินสด Dime เอง (ไม่งั้นยอดรวมจะลดลง)
-- Release state: branch `fix/v1.41.65-capital-history-ui` จาก main `1e4e0fe`; ไม่มี SQL/ไม่แตะ API หรือ RPC. ต่อจาก v1.41.64 (PR #246) — ถ้า #246 merge ก่อนต้อง merge main แล้วต่อ changelog chain เป็น v14164
+- Release state: branch `fix/v1.41.65-capital-history-ui` จาก main `1e4e0fe`; ไม่มี SQL/ไม่แตะ API หรือ RPC. หลัง #246 merge (`2a3737e`) ได้ merge main เข้ามาแล้ว: ต่อ changelog chain จาก v1.41.64 (`config/changelog-v14165.ts` import `changelog-v14164`), `package.json`/lockfile ใช้ของ main (รวม dev-deps จาก #248) แล้ว bump เป็น 1.41.65
 - Not verified: พฤติกรรมหลังล็อกอินบนเบราว์เซอร์ (ตรวจด้วย `test-capital-ledger` แบบ source assertion และ `npm run ci` เท่านั้น)
 
-## In review — v1.41.63 (มี SQL; ต่อจาก v1.41.62)
+## Merged — v1.41.64 (ไม่มี SQL; ยังไม่ Stage/Promote)
+
+- Scope: **ลบข้อยกเว้น picomatch ออกจากตัวตรวจ security audit**. GitHub ถอน advisory GHSA-fc5q-39xc-vjpf แล้ว (`withdrawn_at` 2026-11-18T15:38:56Z จาก `gh api /advisories/GHSA-fc5q-39xc-vjpf`) และ `npm audit` บน main `1e4e0fe` ไม่พบ finding ทั้งที่ picomatch ยังเป็น 4.0.7 (ไม่มีรุ่นใหม่) ข้อยกเว้นแบบมีวันหมดอายุ 2026-12-17 จาก v1.41.44/v1.41.45 จึงไม่ได้ใช้แล้ว
+  - `scripts/qa/summarize-npm-audit.mjs` คืนเป็นเนื้อหาก่อน v1.41.44 (`e5d35c7^`) ทุกบรรทัด ซึ่งเป็นตัวตรวจที่ไม่ยอมรับข้อยกเว้นใดเลย; `scripts/test-npm-audit-summary.mjs` คืนเนื้อหาเดิมครบ บวกบล็อกเทสต์ picomatch ใหม่ต่อท้าย (แบบเดียวกับการลบข้อยกเว้น minimatch ใน v1.41.42) แล้วเพิ่มเทสต์ว่า report รูปแบบ picomatch ที่เคยยอมรับ (dev-only, high, `<=4.0.7`) ต้องเป็น `FINDINGS` ทั้ง Full/Production-only ทั้งก่อนและหลังวันหมดอายุเดิม
+  - เข้มขึ้นอย่างเดียว: ตัวตรวจไม่สร้างสถานะ `PASS_WITH_EXCEPTION` อีก. ไม่แก้ `.github/workflows/ci.yml` (เงื่อนไข `PASS_WITH_EXCEPTION` ที่เหลือเป็นทางที่ไม่มีวันเกิด และเทสต์เดิมตรึงไว้)
+  - ไม่แก้โค้ดแอป ไม่มี SQL ไม่เปลี่ยน dependency
+- Release state: branch `fix/v1.41.64-remove-picomatch-exception` จาก main `1e4e0fe` (head แรก `52efd1c`) แล้ว merge main `fd7a120` (#248 dev-deps) เข้ามาเพื่อให้ผ่าน strict required checks ได้ head `e255551a425b7cb28ef3800277740e263336ea88`. รีวิวอิสระที่ head นี้ (cloud session, Node 22): **Approve with nits** ไม่พบ Critical/High/Medium; Low = ข้อความ "ทุกบรรทัด" ของไฟล์เทสต์และ Release state ล้าสมัย (แก้ในบันทึกนี้), ทาง `PASS_WITH_EXCEPTION` ใน `ci.yml` เป็นโค้ดที่ไม่มีวันเกิดแต่ปลอดภัย (เก็บไว้ลบใน PR แยกที่มีผู้ตรวจอิสระ), พารามิเตอร์ `packageLock`/`now` ในเทสต์ใหม่ไม่มีผล. merged to `main` as `2a3737ecc4e1b8d299be6209dee3092c9111ac21` (PR #246, squash, 2026-12-06T21:03:03Z; เจ้าของอนุมัติ merge ไม่ Stage ไม่ Promote)
+- Rollback: revert PR (คืนข้อยกเว้นเดิมที่หมดอายุ 2026-12-17)
+- Not verified: ไม่มีข้อที่ต้องตรวจหลังล็อกอิน (ไม่แตะแอป)
+
+## Merged — v1.41.63 (มี SQL; ยังไม่ Stage/Promote)
 
 - Scope: **จำนวนหุ้นทศนิยม 8 ตำแหน่ง** (ข้อ 3 จากคำสั่ง 5 หัวข้อ; Dime แสดงหุ้นเศษส่วน 8 ตำแหน่ง แต่ระบบเก็บได้ 6 หลักท้ายจึงหาย)
   - Migration `supabase/migration_share_precision_v1.41.63.sql`: `holdings.shares` และ `portfolio_transactions.shares` จาก NUMERIC(15,6) เป็น NUMERIC(18,8) (จำนวนเต็มยัง 10 หลัก ค่าเดิมไม่เปลี่ยน รันซ้ำได้)
   - แทนที่ `correct_latest_synced_trade` ด้วยฉบับเดิมที่ต่างแค่ `trunc(p_shares,8)` (ราคา/ค่าธรรมเนียมยัง 6 ตำแหน่ง; สิทธิ์ service_role เท่านั้นเหมือนเดิม) — `test-critical` ตรึงว่าต่างจากต้นฉบับแค่จุดนี้
   - แอป: validation หุ้น (holding, ธุรกรรม, แผนเทรด, แก้รายการซื้อขาย) และช่องกรอกเป็น 8 ตำแหน่ง; FIFO/การเทียบ Ledger–Holdings ปัด 8 ตำแหน่ง; CSV preview รับ 8 ตำแหน่ง. ราคา ค่าธรรมเนียม ต้นทุนเฉลี่ยไม่เปลี่ยน. Smart DCA / Smart Dip ยังเสนอจำนวนหุ้นปัดลงทีละ 0.000001 (คำแนะนำเท่านั้น ไม่ได้แก้ในรุ่นนี้)
-- Release state: branch `feat/v1.41.63-share-precision` จาก main `4b875b8`; ยังไม่ push/ไม่มี PR; migration ยังไม่ได้รันบน Cloud/Production (ต้องได้อนุมัติแยก)
+- Release state: merged to `main` as `1e4e0febe8f7b744e2bf9d8476cd4dc585521f6d` (PR #244, squash, head `ac572bb63bb04dced6871caa54f2755c58dc7bde` ซึ่งรวม main หลัง #245 แล้ว, 2026-12-06T02:50:30Z; เจ้าของอนุมัติ merge ไม่ Stage ไม่ Promote; CI ทั้ง 6 checks ผ่านที่ head นั้น). ก่อนหน้านั้น security-audit ของ PR ล้มจาก advisory ใหม่ GHSA-3924-r96c-gp9w ของ minimatch 11.0.9 (dev-only) แก้ใน PR #245 (`35e1504`, lockfile อย่างเดียว ไม่ bump). Production ยังเป็น v1.41.60; migration ยังไม่ได้รันบน Cloud/Production (ต้องได้อนุมัติแยก)
 - **ลำดับ deploy (บังคับ):** v1.41.61–62 ขึ้นก่อนตามลำดับของ v1.41.62 → Promote โค้ด v1.41.63 → รัน migration → รัน `verify_share_precision_v1.41.63.sql` (ทุกแถว `true`)
   - ห้ามรัน migration ขณะ Production ยังเป็นโค้ดก่อน v1.41.63: `get_trade_correction_capability` จะคืน `shares_exact` 8 ตำแหน่ง (เช่น `1.50000000`) ซึ่งโค้ดเก่าปฏิเสธ จึงแก้รายการซื้อขายล่าสุดไม่ได้
   - โค้ด v1.41.63 ก่อน migration: รับ 8 ตำแหน่งแต่ DB ปัดเหลือ 6 (เหมือนพฤติกรรมเดิม) และการแก้รายการซื้อขายที่ใส่หลัก 7–8 จะถูก RPC เดิมปฏิเสธ จึงควรรัน migration ต่อทันทีหลัง Promote
