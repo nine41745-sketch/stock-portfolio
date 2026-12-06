@@ -1,5 +1,16 @@
 # Production Release Status
 
+## In review — v1.41.66 (มี SQL; แก้ไฟล์ migration ของ v1.41.62)
+
+- Scope: **migration v1.41.62 ล้มบน Cloud** (`apply_migration` 2026-12-06 ~22:2xZ หลังเจ้าของอนุมัติรัน v1.41.62 → v1.41.63): `ERROR 42703: column s.created_at does not exist` ในขั้นย้ายทุนตั้งต้นเป็นรายการ OPENING. `supabase/schema.sql` มี `user_settings.created_at` แต่ฐานข้อมูลจริงไม่มี (คอลัมน์เวลาที่มี: `capital_updated_at`, `cash_updated_at`, `dime_updated_at`, `portfolio_updated_at`, `updated_at`) Local DB ที่สร้างจาก `schema.sql` จึงไม่เจอ
+  - ทรานแซกชันย้อนกลับทั้งหมด: ตรวจ schema อย่างเดียวหลังล้ม ไม่มี `portfolio_capital_movements`, `portfolio_transaction_times`, ฟังก์ชันใหม่ และไม่มีแถวใน `supabase_migrations.schema_migrations`; v1.41.63 ยังไม่ได้รัน
+  - แก้: เวลา OPENING ใช้ `COALESCE(s.capital_updated_at, s.updated_at, NOW())` แทน `s.created_at` (ส่วนอื่นของ migration ไม่เปลี่ยน)
+  - `test_capital_ledger_fixtures_v1.41.62.sql` ลบ `user_settings.created_at` ก่อนรัน migration ให้ Local DB มีรูปแบบเดียวกับ Cloud; `scripts/test-capital-ledger.mjs` ตรึงว่า migration ไม่อ่าน `s.created_at` และ fixture ลบคอลัมน์นี้
+  - ไม่แก้โค้ดแอป; bump v1.41.66 + changelog
+- Release state: branch `fix/v1.41.66-capital-ledger-prod-schema` จาก main `3484953`. งานฐานข้อมูล → ต้องมีผู้ตรวจอิสระที่ head SHA ก่อน merge. หลัง merge ไม่จำเป็นต้อง Promote ก่อนรัน migration (โค้ดแอปเหมือน v1.41.65) แต่การรัน migration บน Cloud ต้องอนุมัติแยก
+- ยังไม่ได้ตรวจกับ Cloud สำหรับ v1.41.63: view/policy ที่อ้าง `holdings.shares` / `portfolio_transactions.shares` (อาจขวาง `ALTER COLUMN TYPE`) และว่า `correct_latest_synced_trade` บน Cloud ตรงกับต้นฉบับใน repo หรือไม่ (migration เขียนทับทั้งฟังก์ชัน) — ตรวจได้แบบอ่าน schema อย่างเดียว ต้องได้อนุมัติ
+- Rollback: revert PR (ไฟล์ SQL เท่านั้น); ถ้ารัน migration แล้ว ใช้ `supabase/rollback_capital_ledger_v1.41.62.sql`
+
 ## In review — v1.41.65 (ไม่มี SQL; UI ประวัติเติมทุน + ยอดรวมพอร์ตใช้ Dime อย่างเดียว)
 
 - Scope: แก้ 6 จุดจากรีวิว UI/ข้อความของประวัติเติมทุน v1.41.62 (`components/portfolio/CapitalHistoryPanel.tsx`, `PortfolioDashboard.tsx`, `config/changelog-v14162.ts`)
