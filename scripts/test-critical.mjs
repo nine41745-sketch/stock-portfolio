@@ -642,7 +642,7 @@ assert.equal(packageLock.packages?.['']?.dependencies?.react, '19.3.1', 'lockfil
 assert.equal(packageLock.packages?.['']?.dependencies?.['react-dom'], '19.3.1', 'lockfile root must pin patched ReactDOM')
 assert.equal(packageLock.packages?.['node_modules/react']?.version, '19.3.1', 'lockfile must resolve React 19.3.1')
 assert.equal(packageLock.packages?.['node_modules/react-dom']?.version, '19.3.1', 'lockfile must resolve ReactDOM 19.3.1')
-assert.equal(packageLock.packages?.['node_modules/@types/react']?.version, '19.3.0', 'lockfile must resolve React types 19.3.0')
+assert.equal(packageLock.packages?.['node_modules/@types/react']?.version, '19.3.3', 'lockfile must resolve React types 19.3.3')
 assert.equal(packageLock.packages?.['node_modules/@types/react-dom']?.version, '19.3.0', 'lockfile must resolve ReactDOM types 19.3.0')
 assert.equal(packageLock.packages?.['node_modules/autoprefixer']?.version, '10.7.0', 'lockfile must resolve Autoprefixer 10.7.0')
 assert.equal(packageLock.packages?.['']?.devDependencies?.['eslint-config-next'], '16.4.6', 'lockfile root must pin the matching Next.js ESLint config')
