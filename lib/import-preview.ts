@@ -225,7 +225,7 @@ export type ScreenshotPreviewRow = {
 export type ScreenshotPreview = { rows: ScreenshotPreviewRow[]; rejected: Array<{ line: number; reason: string; text: string }> }
 
 function parsePositiveNumber(value: string): number {
-  if (!/^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,6})?$/.test(value)) return Number.NaN
+  if (!/^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,8})?$/.test(value)) return Number.NaN
   const parsed = Number(value.replaceAll(',', ''))
   return Number.isFinite(parsed) && parsed > 0 ? parsed : Number.NaN
 }

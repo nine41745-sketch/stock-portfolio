@@ -104,7 +104,7 @@ export default function TradePlanExecutionPanel({ item, onExecuted }: {
 
       const remaining = data.holding_deleted
         ? 'ขายหมดและนำหุ้นออกจาก Holdings แล้ว'
-        : 'หุ้นคงเหลือ ' + Number(data.holding_shares ?? 0).toLocaleString('en-US', { maximumFractionDigits: 6 }) + ' หุ้น'
+        : 'หุ้นคงเหลือ ' + Number(data.holding_shares ?? 0).toLocaleString('en-US', { maximumFractionDigits: 8 }) + ' หุ้น'
       const dime = Number(data.dime_balance ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
       const planStatus = data.trade_plan_status === 'CLOSED' ? 'ปิดแผนแล้ว' : 'สถานะแผน: เข้าแล้ว'
       const message = side + ' ' + item.symbol + ' สำเร็จ · ' + remaining + ' · เงินใน Dime: $' + dime + ' · ' + planStatus
@@ -136,7 +136,7 @@ export default function TradePlanExecutionPanel({ item, onExecuted }: {
             <p className="text-xs font-semibold text-white">{tradeType === 'BUY' ? 'ซื้อจริง' : 'ขายจริง'} {item.symbol}</p>
             <button type="button" onClick={() => { if (!saving) { setConfirming(false); setTradeType(null) } }} disabled={saving} className="text-xs text-gray-500 hover:text-white disabled:opacity-50">ปิด</button>
           </div>
-          <label className="text-xs text-gray-400">จำนวนหุ้น<input disabled={confirming} required type="number" min="0.000001" step="0.000001" value={form.shares} onChange={e => setForm(v => ({ ...v, shares: e.target.value }))} className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-2.5 py-2 text-sm text-white" /></label>
+          <label className="text-xs text-gray-400">จำนวนหุ้น<input disabled={confirming} required type="number" min="0.00000001" step="0.00000001" value={form.shares} onChange={e => setForm(v => ({ ...v, shares: e.target.value }))} className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-2.5 py-2 text-sm text-white" /></label>
           <label className="text-xs text-gray-400">ราคาจริง/หุ้น<input disabled={confirming} required type="number" min="0.000001" step="0.000001" value={form.price} onChange={e => setForm(v => ({ ...v, price: e.target.value }))} className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-2.5 py-2 text-sm text-white" /></label>
           <label className="text-xs text-gray-400">Fee<input disabled={confirming} type="number" min="0" step="0.000001" value={form.fee} onChange={e => setForm(v => ({ ...v, fee: e.target.value }))} placeholder="0" className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-2.5 py-2 text-sm text-white" /></label>
           <label className="text-xs text-gray-400">วันที่<input disabled={confirming} required type="date" value={form.trade_date} onChange={e => setForm(v => ({ ...v, trade_date: e.target.value }))} className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-2.5 py-2 text-sm text-white" /></label>

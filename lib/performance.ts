@@ -137,9 +137,10 @@ interface LedgerState {
   warnings: string[]
 }
 
-// Floating-point tolerance must be smaller than one valid NUMERIC(15,6)
-// share unit; otherwise a micro-share lot or SELL is silently skipped.
+// Floating-point tolerance must be smaller than one valid share unit (NUMERIC(18,8) since v1.41.63, 1e-8);
+// otherwise a micro-share lot or SELL is silently skipped.
 const EPS = 0.000000001
+const SHARE_DECIMALS = 8
 
 function round(value: number, decimals = 6): number {
   const factor = 10 ** decimals
@@ -186,7 +187,7 @@ function addLot(state: LedgerState, symbol: string, shares: number, totalCost: n
 
 function consumeLots(state: LedgerState, symbol: string, requestedShares: number): { cost: number; complete: boolean } {
   const lots = state.lots.get(symbol) ?? []
-  const availableShares = round(lots.reduce((sum, lot) => sum + lot.shares, 0))
+  const availableShares = round(lots.reduce((sum, lot) => sum + lot.shares, 0), SHARE_DECIMALS)
 
   // Reject an over-sell before mutating FIFO lots. This keeps the rejected
   // transaction atomic: later valid SELL rows still see the original lots.
@@ -201,8 +202,8 @@ function consumeLots(state: LedgerState, symbol: string, requestedShares: number
     const lot = lots[0]
     const used = Math.min(remaining, lot.shares)
     cost += used * lot.unit_cost
-    lot.shares = round(lot.shares - used)
-    remaining = round(remaining - used)
+    lot.shares = round(lot.shares - used, SHARE_DECIMALS)
+    remaining = round(remaining - used, SHARE_DECIMALS)
     if (lot.shares <= EPS) lots.shift()
   }
 
@@ -257,7 +258,7 @@ function applyTransaction(state: LedgerState, item: PerformanceTransaction) {
     const trade: ClosedTrade = {
       symbol,
       trade_date: item.trade_date,
-      shares: round(shares),
+      shares: round(shares, SHARE_DECIMALS),
       proceeds: money(proceeds),
       cost: money(consumed.cost),
       pnl: money(pnl),
@@ -270,7 +271,7 @@ function applyTransaction(state: LedgerState, item: PerformanceTransaction) {
 }
 
 function ledgerShares(state: LedgerState, symbol: string): number {
-  return round((state.lots.get(symbol) ?? []).reduce((sum, lot) => sum + lot.shares, 0))
+  return round((state.lots.get(symbol) ?? []).reduce((sum, lot) => sum + lot.shares, 0), SHARE_DECIMALS)
 }
 
 function ledgerOpenCost(state: LedgerState, symbol: string): number {
@@ -302,9 +303,9 @@ export function calculatePerformance(
 
   const bySymbol: SymbolPerformance[] = symbols.map(symbol => {
     const holding = holdingMap.get(symbol)
-    const holdingShares = round(holding?.shares ?? 0)
+    const holdingShares = round(holding?.shares ?? 0, SHARE_DECIMALS)
     const ledgerQty = ledgerShares(state, symbol)
-    const difference = round(ledgerQty - holdingShares)
+    const difference = round(ledgerQty - holdingShares, SHARE_DECIMALS)
     const isMatch = Math.abs(difference) < EPS
     if (!isMatch) {
       ledgerComplete = false

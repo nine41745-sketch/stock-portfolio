@@ -103,7 +103,7 @@ export default function HoldingModal({ holding, onClose, onSave, onDelete }: Pro
               onChange={(e) => setForm({ ...form, shares: e.target.value })}
               placeholder="0"
               min="0"
-              step="0.000001"
+              step="0.00000001"
               className="input"
             />
           </Field>

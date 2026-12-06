@@ -114,7 +114,7 @@ export function parseTransactionInput(body: Record<string, unknown>): Transactio
     return {
       transaction_type,
       symbol: parseSymbol(body.symbol),
-      shares: parsePositive(body.shares, 'จำนวนหุ้น', MAX_SHARES),
+      shares: parsePositive(body.shares, 'จำนวนหุ้น', MAX_SHARES, 8), // v1.41.63: หุ้นเศษส่วน 8 ตำแหน่ง
       price: parsePositive(body.price, 'ราคาต่อหุ้น', MAX_MONEY),
       fee: transaction_type === 'OPENING_POSITION' ? null : parseOptionalFee(body.fee),
       amount: null,
