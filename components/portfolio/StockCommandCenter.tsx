@@ -113,7 +113,7 @@ export default function StockCommandCenter({
     if (!Number.isFinite(parsedBudget) || parsedBudget <= 0) return null
     return simulateTranches({
       budget: parsedBudget,
-      availableCash: data.cash_balance,
+      availableCash: data.dime_balance, // v1.41.65: เงินพร้อมซื้อ = เงินสด Dime
       trancheCount,
       decision,
       currentPrice,
@@ -151,7 +151,7 @@ export default function StockCommandCenter({
       {data && !loading && (
         <>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
-            <div className="rounded-lg bg-gray-950/70 p-3"><p className="text-[10px] text-gray-500">เงินสดพร้อมใช้</p><p className="font-bold text-green-400">{money(data.cash_balance)}</p></div>
+            <div className="rounded-lg bg-gray-950/70 p-3"><p className="text-[10px] text-gray-500">เงินสด Dime พร้อมใช้</p><p className="font-bold text-green-400">{money(data.dime_balance)}</p></div>
             <div className="rounded-lg bg-gray-950/70 p-3"><p className="text-[10px] text-gray-500">มูลค่าหุ้นในพอร์ต</p><p className="font-bold text-white">{money(data.holdings_market_value)}</p></div>
             <div className="rounded-lg bg-gray-950/70 p-3"><p className="text-[10px] text-gray-500">ถือ {symbol}</p><p className="font-bold text-white">{data.position ? `${data.position.shares.toLocaleString('en-US', { maximumFractionDigits: 6 })} หุ้น` : 'ยังไม่ได้ถือ'}</p></div>
             <div className="rounded-lg bg-gray-950/70 p-3"><p className="text-[10px] text-gray-500">น้ำหนัก {symbol}</p><p className="font-bold text-white">{pct(data.position?.weight_pct ?? null)}</p></div>

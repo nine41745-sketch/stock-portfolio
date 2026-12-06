@@ -1,12 +1,28 @@
 # Production Release Status
 
-## In review — v1.41.64 (ไม่มี SQL; ต่อจาก v1.41.63)
+## In review — v1.41.65 (ไม่มี SQL; UI ประวัติเติมทุน + ยอดรวมพอร์ตใช้ Dime อย่างเดียว)
+
+- Scope: แก้ 6 จุดจากรีวิว UI/ข้อความของประวัติเติมทุน v1.41.62 (`components/portfolio/CapitalHistoryPanel.tsx`, `PortfolioDashboard.tsx`, `config/changelog-v14162.ts`)
+  - ตอนแก้ไขรายการ คำอธิบายบอกว่าเงินสด Dime ขยับเฉพาะส่วนต่าง และแสดงยอดที่จะเพิ่ม/ลดจริง (ตรงกับ `save_capital_movement`: delta = ผลใหม่ − ผลเดิม); ยอดที่ไม่ได้แก้ส่งค่า USD เดิมเพื่อไม่ให้การแปลงบาทไปกลับทำให้เงินสดขยับ
+  - คำเตือน "แก้รายการซื้อ/ขายล่าสุดไม่ได้อีก" และคำเตือนวันที่ย้อนหลัง แสดงเฉพาะเมื่อบันทึกแล้วเงินสด Dime ขยับจริง (ไม่ขึ้นกับ OPENING และครอบคลุมการแก้ไขด้วย)
+  - โหลดประวัติไม่สำเร็จแสดงข้อผิดพลาด + ปุ่มโหลดใหม่ แทน "ยังไม่มีรายการทุน" และซ่อนปุ่มตั้งทุนตั้งต้นจนกว่าจะรู้รายการ
+  - ปุ่ม "+ เติมทุน" บน dashboard เปิดฟอร์มเติมทุนทันที ("ประวัติ" เปิดรายการ)
+  - changelog v1.41.62 แก้ข้อความลำดับติดตั้งเป็น Promote โค้ดก่อน แล้วจึงรัน migration
+- Scope เพิ่ม (ข้อ 4 จากคำสั่ง 5 หัวข้อ, เจ้าของเลือกทางเลือก A): ยอดรวมพอร์ต = หุ้น + `dime_balance` ทุกหน้า; `cash_balance` (เงินในธนาคาร) อยู่นอกพอร์ตและเลิกใช้ในการคำนวณ
+  - เดิม: Risk/Portfolio Command = หุ้น + ธนาคาร, Performance = หุ้น + ธนาคาร + Dime, Smart Dip/งบ AI = Dime
+  - เปลี่ยน: `/api/risk`, `/api/portfolio-command`, `/api/performance`, น้ำหนักหุ้นในกฎ Watchlist, สัดส่วนเงินสดบน Dashboard, Tranche simulator ใน Stock Command Center
+  - ข้อมูลไม่ถูกแก้: คอลัมน์ `cash_balance` ยังอยู่ API ยังส่งค่าเดิม, การ์ดธนาคารแสดงเฉพาะเมื่อยอด > 0 (แก้เป็น 0 ได้), กฎ `CASH_AT_OR_BELOW` เดิมยังประเมินจากยอดธนาคาร แต่สร้างใหม่จาก UI ไม่ได้
+  - หลัง Promote: ถ้ายอดธนาคารเดิมเป็นเงินที่อยู่ใน Dime ต้องย้ายไปรวมในเงินสด Dime เอง (ไม่งั้นยอดรวมจะลดลง)
+- Release state: branch `fix/v1.41.65-capital-history-ui` จาก main `1e4e0fe`; ไม่มี SQL/ไม่แตะ API หรือ RPC. หลัง #246 merge (`2a3737e`) ได้ merge main เข้ามาแล้ว: ต่อ changelog chain จาก v1.41.64 (`config/changelog-v14165.ts` import `changelog-v14164`), `package.json`/lockfile ใช้ของ main (รวม dev-deps จาก #248) แล้ว bump เป็น 1.41.65
+- Not verified: พฤติกรรมหลังล็อกอินบนเบราว์เซอร์ (ตรวจด้วย `test-capital-ledger` แบบ source assertion และ `npm run ci` เท่านั้น)
+
+## Merged — v1.41.64 (ไม่มี SQL; ยังไม่ Stage/Promote)
 
 - Scope: **ลบข้อยกเว้น picomatch ออกจากตัวตรวจ security audit**. GitHub ถอน advisory GHSA-fc5q-39xc-vjpf แล้ว (`withdrawn_at` 2026-11-18T15:38:56Z จาก `gh api /advisories/GHSA-fc5q-39xc-vjpf`) และ `npm audit` บน main `1e4e0fe` ไม่พบ finding ทั้งที่ picomatch ยังเป็น 4.0.7 (ไม่มีรุ่นใหม่) ข้อยกเว้นแบบมีวันหมดอายุ 2026-12-17 จาก v1.41.44/v1.41.45 จึงไม่ได้ใช้แล้ว
-  - `scripts/qa/summarize-npm-audit.mjs` และ `scripts/test-npm-audit-summary.mjs` คืนเป็นเนื้อหาก่อน v1.41.44 (`e5d35c7^`) ทุกบรรทัด ซึ่งเป็นตัวตรวจที่ไม่ยอมรับข้อยกเว้นใดเลย (แบบเดียวกับการลบข้อยกเว้น minimatch ใน v1.41.42) แล้วเพิ่มเทสต์ว่า report รูปแบบ picomatch ที่เคยยอมรับ (dev-only, high, `<=4.0.7`) ต้องเป็น `FINDINGS` ทั้ง Full/Production-only ทั้งก่อนและหลังวันหมดอายุเดิม
+  - `scripts/qa/summarize-npm-audit.mjs` คืนเป็นเนื้อหาก่อน v1.41.44 (`e5d35c7^`) ทุกบรรทัด ซึ่งเป็นตัวตรวจที่ไม่ยอมรับข้อยกเว้นใดเลย; `scripts/test-npm-audit-summary.mjs` คืนเนื้อหาเดิมครบ บวกบล็อกเทสต์ picomatch ใหม่ต่อท้าย (แบบเดียวกับการลบข้อยกเว้น minimatch ใน v1.41.42) แล้วเพิ่มเทสต์ว่า report รูปแบบ picomatch ที่เคยยอมรับ (dev-only, high, `<=4.0.7`) ต้องเป็น `FINDINGS` ทั้ง Full/Production-only ทั้งก่อนและหลังวันหมดอายุเดิม
   - เข้มขึ้นอย่างเดียว: ตัวตรวจไม่สร้างสถานะ `PASS_WITH_EXCEPTION` อีก. ไม่แก้ `.github/workflows/ci.yml` (เงื่อนไข `PASS_WITH_EXCEPTION` ที่เหลือเป็นทางที่ไม่มีวันเกิด และเทสต์เดิมตรึงไว้)
   - ไม่แก้โค้ดแอป ไม่มี SQL ไม่เปลี่ยน dependency
-- Release state: branch `fix/v1.41.64-remove-picomatch-exception` จาก main `1e4e0fe`. **แก้ security gate จึงต้องมีผู้ตรวจอิสระที่ head SHA ปัจจุบันก่อน merge**
+- Release state: branch `fix/v1.41.64-remove-picomatch-exception` จาก main `1e4e0fe` (head แรก `52efd1c`) แล้ว merge main `fd7a120` (#248 dev-deps) เข้ามาเพื่อให้ผ่าน strict required checks ได้ head `e255551a425b7cb28ef3800277740e263336ea88`. รีวิวอิสระที่ head นี้ (cloud session, Node 22): **Approve with nits** ไม่พบ Critical/High/Medium; Low = ข้อความ "ทุกบรรทัด" ของไฟล์เทสต์และ Release state ล้าสมัย (แก้ในบันทึกนี้), ทาง `PASS_WITH_EXCEPTION` ใน `ci.yml` เป็นโค้ดที่ไม่มีวันเกิดแต่ปลอดภัย (เก็บไว้ลบใน PR แยกที่มีผู้ตรวจอิสระ), พารามิเตอร์ `packageLock`/`now` ในเทสต์ใหม่ไม่มีผล. merged to `main` as `2a3737ecc4e1b8d299be6209dee3092c9111ac21` (PR #246, squash, 2026-12-06T21:03:03Z; เจ้าของอนุมัติ merge ไม่ Stage ไม่ Promote)
 - Rollback: revert PR (คืนข้อยกเว้นเดิมที่หมดอายุ 2026-12-17)
 - Not verified: ไม่มีข้อที่ต้องตรวจหลังล็อกอิน (ไม่แตะแอป)
 

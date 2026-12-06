@@ -405,7 +405,8 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
   const [capitalInput, setCapitalInput] = useState('0')
   // v1.41.62: true เมื่อติดตั้งประวัติเติมทุนแล้ว → ทุนแก้ผ่านประวัติเท่านั้น
   const [capitalLedger, setCapitalLedger] = useState(false)
-  const [showCapitalHistory, setShowCapitalHistory] = useState(false)
+  // v1.41.65: 'deposit' = เปิดฟอร์มเติมทุนทันที, 'history' = เปิดรายการประวัติ
+  const [capitalPanel, setCapitalPanel] = useState<null | 'history' | 'deposit'>(null)
   const [news, setNews] = useState<NewsItem[]>([])
   const [newsLoading, setNewsLoading] = useState(false)
   const [lastUpdate, setLastUpdate] = useState<string | null>(null)
@@ -629,8 +630,9 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
   const winners = holdings.filter(h => (h.pnl ?? 0) > 0).length
   const losers  = holdings.filter(h => (h.pnl ?? 0) < 0).length
   const winPct  = holdings.length > 0 ? (winners / holdings.length) * 100 : 0
-  const cashRatioPct = settingsLoaded && (totalValue + cashBalanceUSD) > 0
-    ? ((cashBalanceUSD / (totalValue + cashBalanceUSD)) * 100).toFixed(1)
+  // v1.41.65: เงินสดของพอร์ต = เงินสด Dime อย่างเดียว (สูตรเดียวกับ Risk/Performance); เงินในธนาคารอยู่นอกพอร์ต
+  const cashRatioPct = settingsLoaded && (totalValue + dimeBalanceUSD) > 0
+    ? ((dimeBalanceUSD / (totalValue + dimeBalanceUSD)) * 100).toFixed(1)
     : '—'
 
   // Refresh prices + metrics + exchange rate
@@ -922,8 +924,8 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
           </div>
         )}
 
-        {settingsLoaded && cashBalanceUSD > 0 && action === 'BUY' && (
-          <p className="mt-3 text-xs text-gray-600">💰 เงินในธนาคาร {fmtAmt(cashBalanceUSD)} · สัดส่วนเงินสด {cashRatioPct}%</p>
+        {settingsLoaded && dimeBalanceUSD > 0 && action === 'BUY' && (
+          <p className="mt-3 text-xs text-gray-600">💰 เงินสด Dime {fmtAmt(dimeBalanceUSD)} · สัดส่วนเงินสด {cashRatioPct}%</p>
         )}
 
         {analysis.newsImpact.length > 0 && (
@@ -1101,8 +1103,10 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="relative min-h-[108px] rounded-xl border border-gray-800 bg-gray-900 p-4">
-          <p className="mb-1 text-xs uppercase tracking-wide text-gray-500">เงินในธนาคาร <span className="normal-case text-gray-600">(นอกพอร์ต · ไม่นับในงบซื้อ AI)</span></p>
+        {/* v1.41.65: เลิกใช้เงินในธนาคาร — แสดงการ์ดเฉพาะเมื่อยังมียอดค้าง เพื่อให้ย้ายไปรวมในเงินสด Dime แล้วตั้งเป็น 0 */}
+        {settingsLoaded && (cashBalanceUSD > 0 || editingCash) && (
+        <div className="relative min-h-[108px] rounded-xl border border-amber-500/30 bg-gray-900 p-4">
+          <p className="mb-1 text-xs uppercase tracking-wide text-gray-500">เงินในธนาคาร <span className="normal-case text-amber-400/80">(เลิกใช้ · ไม่นับในพอร์ต)</span></p>
           {!settingsLoaded ? (
             <Skeleton className="my-2 h-7 w-28" />
           ) : editingCash ? (
@@ -1119,7 +1123,7 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
           ) : (
             <>
               <p className="text-lg font-bold text-white">{fmtAmt(cashBalanceUSD)}</p>
-              <p className="text-xs text-gray-500">สัดส่วน {cashRatioPct}% ของพอร์ตรวม</p>
+              <p className="text-xs text-amber-200/80">ยอดนี้ไม่ถูกนับแล้ว ถ้าเงินอยู่ใน Dime ให้รวมไว้ในเงินสด Dime แล้วแก้ช่องนี้เป็น 0 (การ์ดจะหายไป)</p>
               <button
                 onClick={() => { setEditingCash(true); setCashInput(currency === 'thb' ? String(Math.round(cashBalanceUSD * exchangeRate)) : String(cashBalanceUSD)) }}
                 className="absolute right-3 top-3 rounded-md p-1.5 text-xs text-gray-500 transition-colors hover:bg-gray-800 hover:text-white"
@@ -1128,6 +1132,7 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
             </>
           )}
         </div>
+        )}
 
         <div className="relative min-h-[108px] rounded-xl border border-gray-800 bg-gray-900 p-4">
           <p className="mb-1 text-xs uppercase tracking-wide text-gray-500">เงินสด DIME</p>
@@ -1182,8 +1187,8 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
                   <p className="text-xs text-gray-500">รวมจากประวัติเติมทุน · ยอดซื้อหุ้นไม่นับเพิ่ม</p>
                   {capitalUpdatedAt && <p className="mt-1 text-xs text-gray-600">🕐 อัปเดตล่าสุด {fmtDateTime(capitalUpdatedAt)}</p>}
                   <div className="mt-2 flex gap-1.5">
-                    <button onClick={() => setShowCapitalHistory(true)} className="rounded-md bg-green-600/90 px-2 py-1 text-xs font-semibold text-white hover:bg-green-500">+ เติมทุน</button>
-                    <button onClick={() => setShowCapitalHistory(true)} className="rounded-md bg-gray-800 px-2 py-1 text-xs text-gray-300 hover:bg-gray-700">ประวัติ</button>
+                    <button onClick={() => setCapitalPanel('deposit')} className="rounded-md bg-green-600/90 px-2 py-1 text-xs font-semibold text-white hover:bg-green-500">+ เติมทุน</button>
+                    <button onClick={() => setCapitalPanel('history')} className="rounded-md bg-gray-800 px-2 py-1 text-xs text-gray-300 hover:bg-gray-700">ประวัติ</button>
                   </div>
                 </>
               ) : (
@@ -1201,11 +1206,12 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
           )}
         </div>
 
-        {showCapitalHistory && (
+        {capitalPanel && (
           <CapitalHistoryPanel
             currency={currency}
             exchangeRate={exchangeRate}
-            onClose={() => setShowCapitalHistory(false)}
+            initialType={capitalPanel === 'deposit' ? 'DEPOSIT' : undefined}
+            onClose={() => setCapitalPanel(null)}
             onTotalsChanged={totals => {
               const now = new Date().toISOString()
               setInitialCapital(totals.initial_capital)
