@@ -87,10 +87,10 @@ export async function GET() {
     }
   })
 
-  const cashBalance = Number(settingsResult.data?.cash_balance ?? 0)
   const dimeBalance = Number(settingsResult.data?.dime_balance ?? 0)
   const initialCapital = Number(settingsResult.data?.initial_capital ?? 0)
-  const snapshot = calculateRiskSnapshot(holdings, cashBalance)
+  // v1.41.65: ยอดรวมพอร์ต = หุ้น + เงินสด Dime (สูตรเดียวทุกหน้า); เงินในธนาคาร (cash_balance) เลิกใช้คำนวณ
+  const snapshot = calculateRiskSnapshot(holdings, Number.isFinite(dimeBalance) ? dimeBalance : 0)
 
   const warnings = [...snapshot.warnings]
   if (!stopPlansAvailable) {
@@ -112,10 +112,10 @@ export async function GET() {
     balances: {
       dime_balance: Number.isFinite(dimeBalance) ? dimeBalance : 0,
       initial_capital: Number.isFinite(initialCapital) ? initialCapital : 0,
-      dime_included_in_risk_total: false,
+      dime_included_in_risk_total: true,
     },
     methodology: {
-      portfolio_total: 'Selected portfolio Current Holdings market value + cash_balance; dime_balance excluded to avoid possible double counting',
+      portfolio_total: 'Selected portfolio Current Holdings market value + dime_balance (summary.cash_balance carries the Dime cash); bank cash_balance is not part of the portfolio',
       position_concentration: 'Current market value / investable portfolio value',
       industry_concentration: 'Finnhub profile2 finnhubIndustry; not guaranteed to equal standardized GICS sector',
       stop_risk: 'Only ENTERED Trade Plan stop below current price is counted; missing or breached stops remain unquantified',

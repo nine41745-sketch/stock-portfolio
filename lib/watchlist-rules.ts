@@ -69,7 +69,7 @@ export function evaluateInvestmentRule(rule: InvestmentRule, context: Investment
     case 'CASH_AT_OR_BELOW':
       observedValue = finiteNonNegative(context.cashBalance)
       comparison = 'lte'
-      label = 'เงินสด'
+      label = 'เงินในธนาคาร' // v1.41.65: กฎเดิมที่สร้างไว้ยังประเมินจากยอดธนาคาร; สร้างใหม่ไม่ได้แล้ว
       break
     case 'ALLOCATION_AT_OR_BELOW':
       observedValue = symbol ? finiteNonNegative(context.allocationPct?.[symbol]) : null

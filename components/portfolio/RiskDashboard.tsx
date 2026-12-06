@@ -164,7 +164,7 @@ export default function RiskDashboard() {
         <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4">
           <p className="text-xs uppercase tracking-wider text-gray-500">พอร์ตลงทุน</p>
           <p className="mt-1 text-xl font-bold text-white">{money(data.summary.investable_portfolio_value)}</p>
-          <p className="mt-1 text-xs text-gray-500">หุ้น {money(data.summary.equity_market_value)} + เงินสด {money(data.summary.cash_balance)}</p>
+          <p className="mt-1 text-xs text-gray-500">หุ้น {money(data.summary.equity_market_value)} + เงินสด Dime {money(data.summary.cash_balance)}</p>
         </div>
         <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4">
           <p className="text-xs uppercase tracking-wider text-gray-500">สัดส่วนเงินสด</p>
