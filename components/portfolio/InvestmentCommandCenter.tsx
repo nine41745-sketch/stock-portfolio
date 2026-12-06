@@ -218,12 +218,11 @@ export default function InvestmentCommandCenter() {
       </section>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
-        <SectionCard title="เงินสดและ DIME" status={snapshot.sections.balances.status} source={snapshot.sections.balances.source} observedAt={snapshot.sections.balances.observedAt} fetchedAt={snapshot.sections.balances.fetchedAt} message={snapshot.sections.balances.message}>
+        <SectionCard title="เงินสดใน DIME" status={snapshot.sections.balances.status} source={snapshot.sections.balances.source} observedAt={snapshot.sections.balances.observedAt} fetchedAt={snapshot.sections.balances.fetchedAt} message={snapshot.sections.balances.message}>
           <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div><dt className="text-xs text-gray-400">เงินสด (ไม่รวมใน DIME)</dt><dd className="mt-1 break-words font-semibold text-white">{formatMoney(snapshot.overview.cashBalance)}</dd></div>
             <div><dt className="text-xs text-gray-400">DIME / Buying Power</dt><dd className="mt-1 break-words font-semibold text-white">{formatMoney(snapshot.overview.dimeBalance)}</dd></div>
           </dl>
-          <p className="mt-3 text-xs text-gray-400">แยกยอดเงินสดและ DIME ตามนิยามเดิม ไม่รวมเป็นยอดเดียว</p>
+          <p className="mt-3 text-xs text-gray-400">เงินสดของพอร์ตคือเงินใน Dime อย่างเดียว เงินในธนาคารอยู่นอกพอร์ตและไม่นับ</p>
         </SectionCard>
 
         <SectionCard title="Watchlist และ Target" status={snapshot.sections.watchlist.status} source={snapshot.sections.watchlist.source} observedAt={snapshot.sections.watchlist.observedAt} fetchedAt={snapshot.sections.watchlist.fetchedAt} message={snapshot.sections.watchlist.message}>

@@ -343,7 +343,7 @@ export default function PerformanceDashboard() {
         <StatCard label="ปันผล" value={money(summary.dividends)} valueClass={pnlClass(summary.dividends)} />
         <StatCard label="Win Rate" value={summary.win_rate_pct === null ? '—' : `${summary.win_rate_pct.toFixed(1)}%`} sub={`${summary.wins} ดีลกำไร ÷ ${summary.closed_trades} ดีลปิดทั้งหมด (รวมดีลเสมอ) · นับจาก SELL ที่ FIFO ยอมรับ`} />
         <StatCard label="กระแสเงินสุทธิ" value={money(summary.net_cash_flow)} sub={`ฝาก ${money(summary.deposits)} · ถอน ${money(summary.withdrawals)}`} />
-        <StatCard label="มูลค่ารวมตามระบบ" value={money(data.balances.configured_total_value)} sub={`หุ้น + เงินสด ${money(data.balances.cash_balance)} + Dime ${money(data.balances.dime_balance)}`} />
+        <StatCard label="มูลค่ารวมตามระบบ" value={money(data.balances.configured_total_value)} sub={`หุ้น + เงินสด Dime ${money(data.balances.dime_balance)}`} />
       </section>
 
       <section aria-labelledby="advanced-trade-stats-title" className="space-y-3 rounded-xl border border-gray-800 bg-gray-900/40 p-4 sm:p-5">
