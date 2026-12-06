@@ -98,7 +98,7 @@ GRANT SELECT ON TABLE public.portfolio_transaction_times TO service_role;
 -- 3. Opening capital from the current manual value (idempotent) -------------------------------
 INSERT INTO public.portfolio_capital_movements (user_id, portfolio_id, movement_type, amount, occurred_at, note)
 SELECT s.user_id, s.portfolio_id, 'OPENING', s.initial_capital,
-       COALESCE(s.capital_updated_at, s.created_at, NOW()),
+       COALESCE(s.capital_updated_at, s.updated_at, NOW()),
        'ยอดทุนตั้งต้นที่ย้ายมาจากช่องเงินลงทุนสะสม (v1.41.62)'
 FROM public.user_settings s
 JOIN public.portfolios p ON p.id = s.portfolio_id AND p.user_id = s.user_id

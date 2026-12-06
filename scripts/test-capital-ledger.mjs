@@ -102,6 +102,10 @@ assert.match(totals, /RAISE EXCEPTION 'capital cannot be negative'/)
 assert.match(totals, /CASE WHEN p_cash_delta <> 0 THEN v_now ELSE s\.dime_updated_at END/, 'A note-only edit must not touch dime_updated_at')
 assert.match(migration, /'OPENING', s\.initial_capital/, 'The current manual capital becomes the opening row')
 assert.match(migration, /AT TIME ZONE 'Asia\/Bangkok'\)::DATE <> p_trade_date/, 'Execution time must fall on the trade date')
+// v1.41.66: Cloud user_settings has no created_at (schema.sql does); the first Cloud apply failed on s.created_at
+assert.ok(!/\bs\.created_at\b/.test(migration), 'The OPENING backfill must not read user_settings.created_at (missing on Cloud)')
+assert.match(migration, /COALESCE\(s\.capital_updated_at, s\.updated_at, NOW\(\)\)/, 'The OPENING time falls back to user_settings.updated_at')
+assert.match(fs.readFileSync('supabase/test_capital_ledger_fixtures_v1.41.62.sql', 'utf8'), /ALTER TABLE public\.user_settings DROP COLUMN IF EXISTS created_at;/, 'Local fixtures must match the Cloud user_settings shape')
 
 const rollback = fs.readFileSync('supabase/rollback_capital_ledger_v1.41.62.sql', 'utf8')
 for (const [, name] of functionBlocks) assert.match(rollback, new RegExp(`DROP FUNCTION IF EXISTS public\\.${name}\\(`), `rollback must drop ${name}`)
