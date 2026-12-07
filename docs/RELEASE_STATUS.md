@@ -1,5 +1,12 @@
 # Production Release Status
 
+## In review — v1.41.71 (ไม่มี SQL; แก้เวลาในประวัติการอัปเดตระบบ)
+
+- Scope: changelog v1.41.63, v1.41.64–v1.41.70 ขึ้นแค่ `Feature commit (ไม่ใช่ Production)` ไม่มีเวลา (ผู้เขียนคัดลอกรูปแบบที่ไม่มีเวลามา; กฎใน `AGENTS.md` ต้องการเวลา commit จริง) → ใส่เวลาจริงรายรุ่นเป็นเวลา committer ของ squash-merge commit บน `main` (GitHub event, +07:00): v1.41.63 `1e4e0fe` 2026-12-06 09:50:29, v1.41.64 `2a3737e` 2026-12-07 04:03:02, v1.41.65 `3484953` 04:58:11, v1.41.66 `7f72dbc` 05:23:08, v1.41.67 `ca6a114` 22:10:12, v1.41.68 `1a6cff1` 22:32:54, v1.41.69 `4a99f63` 22:37:48, v1.41.70 `c433922` 23:46:48 (วันที่ 2026-12-07 ยกเว้น v1.41.63) — เป็นเวลาพัฒนา ไม่ใช่เวลา Production (เวลา Production อยู่ในหัวข้อ Released เท่านั้น)
+  - v1.41.61/62 มีเวลาอยู่แล้ว (ไม่แก้); เวลาของ v1.41.71 เองเป็นเวลาประมาณตอนเขียน commit
+  - `scripts/test-changelog-date.mjs` ตรึงว่าทุกรุ่นตั้งแต่ v1.41.61 ต้องเป็นรูปแบบ `Feature commit YYYY-MM-DD HH:MM:SS +07:00 (ไม่ใช่ Production)` และ `formatChangelogDate` แปลงได้; bump v1.41.71 + changelog; ไม่แตะโค้ดแอป
+- Rollback: revert PR; ต้อง Stage/Promote ถึงจะเห็นบนเว็บ
+
 ## Released — v1.41.70 (Production; ไม่มี SQL; การ์ด "มูลค่าพอร์ตสูงสุด")
 
 - Merged: PR #263 squash `c4339222501944c173ce08b622d5ce4bab2ff439` (head `fb9697b618d0f25a1c782ccfa59b8ac8d48fe95f`; CI `verify`/`security-audit`/`guard` ผ่าน) รายละเอียดงานดูหัวข้อ "In review — v1.41.70" ด้านล่าง
