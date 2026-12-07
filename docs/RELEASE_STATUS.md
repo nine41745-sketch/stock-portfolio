@@ -9,6 +9,18 @@
 - ยังไม่ได้ยืนยัน: cron รอบแรกหลังรัน (premarket 12:45/13:45 UTC) เขียนแถวลงตารางได้จริงและหน้าวิเคราะห์แสดงสถานะรอบ — ตรวจได้หลังรอบนั้นแบบอ่านอย่างเดียว (นับแถว ไม่อ่านเนื้อหา)
 - Rollback: `supabase/rollback_analysis_cron_runs_v1.41.50.sql`
 
+## In review — v1.41.67 (มี SQL; แก้สิทธิ์ `service_role` บน `analysis_cron_runs`)
+
+- Scope: Cloud ตาราง `analysis_cron_runs` ให้ `service_role` มี UPDATE/DELETE เกินที่ออกแบบ (ดูหัวข้อ Update ด้านบน) เพราะ migration v1.41.50 `REVOKE` ไม่รวม `service_role` และ Supabase ให้สิทธิ์เริ่มต้นกับตารางใหม่ใน `public`
+  - แก้ไฟล์ `migration_analysis_cron_runs_v1.41.50.sql`: `REVOKE ALL ... FROM PUBLIC, anon, authenticated, service_role` ก่อน GRANT (มีผลกับการติดตั้งใหม่เท่านั้น ไม่ได้รันซ้ำบน Cloud)
+  - ไฟล์แก้บน Cloud: `supabase/migration_analysis_cron_runs_privileges_v1.41.67.sql` (ทรานแซกชันเดียว, ตรวจว่ามีตาราง, REVOKE ทุกบทบาท แล้ว GRANT SELECT ให้ `authenticated` และ SELECT, INSERT ให้ `service_role`; ไม่แตะตาราง/แถว/policy; รันซ้ำได้) + `verify_analysis_cron_runs_privileges_v1.41.67.sql` (อ่านอย่างเดียว คืน true/false 4 แถว) + `rollback_analysis_cron_runs_privileges_v1.41.67.sql` (คืน UPDATE, DELETE ให้ `service_role`)
+  - `scripts/test-cron-run-status.mjs` ตรึงรูปแบบ REVOKE/GRANT ทั้งสองไฟล์ ห้าม GRANT UPDATE/DELETE/TRUNCATE และ verifier อ่านอย่างเดียว; bump v1.41.67 + changelog; ไม่แก้โค้ดแอป (cron เขียนด้วย INSERT เท่านั้น)
+- Release state: ต้องมีผู้ตรวจอิสระที่ head SHA ก่อน merge (งาน SQL) ซึ่งควรรัน migration + verify + rollback บน PostgreSQL แบบใช้ทิ้งด้วย; การรันบน Cloud ต้องอนุมัติแยกพร้อมยืนยัน backup. **ชนเวอร์ชัน:** PR #256 (Draft) อ้าง v1.41.67 เช่นกัน ตัวที่ merge ทีหลังต้องเปลี่ยนเลขเวอร์ชัน
+- ผู้เขียนไม่ได้รัน SQL ใหม่บน PostgreSQL ในเครื่อง (ไม่มี Docker/psql); เทสต์ที่ผู้เขียนรันคือการตรวจรูปแบบไฟล์ด้วย `scripts/test-cron-run-status.mjs`
+- Independent review (Claude cloud session, read-only, Node v22.23.5; บันทึกนี้ผู้เขียนสรุปจากรายงานที่เจ้าของวางให้ ผู้เขียนไม่ได้รันคำสั่งของผู้ตรวจซ้ำ) ที่ head `6d94a4f9f92209aae0fb81f1a19d74e4b98a0655`: **Approve with nits** ไม่พบ Blocker/High/Medium. รันบน PostgreSQL 16 จำลอง (ไม่ใช่ Supabase/PG17 จริง): main v1.41.50 reproduce service_role UPDATE/DELETE/TRUNCATE ได้; correction แล้ว verify 4/4 true; รันซ้ำได้; ไม่มีตารางแล้ว raise preflight ไม่เปลี่ยนอะไร; rollback คืน UPDATE/DELETE; v1.41.50 ที่แก้บน DB ใหม่ verify ผ่านโดยไม่ต้องรัน correction; หลัง correction service_role INSERT/SELECT ได้ UPDATE/DELETE/TRUNCATE ไม่ได้, authenticated เห็นเฉพาะแถวตัวเองผ่าน RLS, anon อ่านไม่ได้. diff ไม่แตะ `app/` `lib/` `components/`. `npm ci`/audit 0/`npm run ci` ผ่าน; mutation 4 แบบล้มตามคาด
+- ข้อสังเกตจากรีวิว: rollback คืนเฉพาะ UPDATE, DELETE (Cloud เดิมมี TRUNCATE, REFERENCES, TRIGGER ด้วย) ไม่ใช่ย้อนสถานะเดิมทุกประการ — ตั้งใจ ปลอดภัยกว่า. รีวิวไม่ได้พิสูจน์พฤติกรรมบน Cloud; ต้องรัน verify หลัง Apply
+- (หัวข้อ Update ด้านบนที่ระบุว่า "ยังไม่ได้แก้" ให้ดูหัวข้อนี้เป็นตัวติดตามการแก้)
+
 ## In review — v1.41.66 (มี SQL; แก้ไฟล์ migration ของ v1.41.62)
 
 - Scope: **migration v1.41.62 ล้มบน Cloud** (`apply_migration` 2026-12-06 ~22:2xZ หลังเจ้าของอนุมัติรัน v1.41.62 → v1.41.63): `ERROR 42703: column s.created_at does not exist` ในขั้นย้ายทุนตั้งต้นเป็นรายการ OPENING. `supabase/schema.sql` มี `user_settings.created_at` แต่ฐานข้อมูลจริงไม่มี (คอลัมน์เวลาที่มี: `capital_updated_at`, `cash_updated_at`, `dime_updated_at`, `portfolio_updated_at`, `updated_at`) Local DB ที่สร้างจาก `schema.sql` จึงไม่เจอ
