@@ -1,5 +1,14 @@
 # Production Release Status
 
+## Released — v1.41.70 (Production; ไม่มี SQL; การ์ด "มูลค่าพอร์ตสูงสุด")
+
+- Merged: PR #263 squash `c4339222501944c173ce08b622d5ce4bab2ff439` (head `fb9697b618d0f25a1c782ccfa59b8ac8d48fe95f`; CI `verify`/`security-audit`/`guard` ผ่าน) รายละเอียดงานดูหัวข้อ "In review — v1.41.70" ด้านล่าง
+- Staged: `dpl_8pBKv8YKRetmg8B5rdVeWBV7QJAK` สร้าง 2026-12-07T16:50:28Z (23:50:28 +07:00) ครั้งเดียวจาก worktree สะอาดที่ `c4339222…`; ตรวจ READY/STAGED, `meta.sourceGitSha` ตรงเต็ม 40 ตัว (label ไม่ใช่หลักฐาน byte-for-byte), build log `test:critical` `fail 0`, aliases ว่าง
+- เช็กก่อน Stage (อ่านอย่างเดียว): diff จาก Production เดิม `4a99f63` มี 14 ไฟล์ (performance route/lib/dashboard, changelog, test, docs, version) ไม่แตะ `vercel.json`, cron handler, secret check, `proxy.ts`, env และ dependency; ก่อน Stage ทั้งสองโดเมนชี้ `dpl_D2f3YLhz…` ตามที่คาด; Production DB read-only checks: NOT APPROVED → **Staged functional QA not performed**
+- Promoted: **2026-12-07T16:51:59Z (23:51:59 +07:00)** (จาก `updatedAt` ของ alias event ผ่าน `/v4/aliases`) เจ้าของอนุมัติ Stage+Promote รวมประโยคเดียวระบุ SHA/โดเมน; `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` ชี้ `dpl_8pBKv8YKRetmg8B5rdVeWBV7QJAK` (READY/PROMOTED, `/v2/deployments/<id>/aliases` ตรงกัน); ไม่เพิ่ม/ลบโดเมน ไม่แตะ env/DB; ไม่ได้เรียก route ใดและไม่ได้อ่าน Production DB; ทำนอกช่วง cron (16:50 UTC วันจันทร์)
+- Rollback target: `dpl_D2f3YLhzrR53vm1qTzyBd3Tt6R2J` (v1.41.69, Promote 2026-12-07T15:44:23Z) และถัดไป `dpl_89uGaAt1obveWDbHkWp7r8dpADQF` (v1.41.65)
+- ยังไม่ได้ตรวจ: ตัวเลขจริงบนการ์ด "มูลค่าพอร์ตสูงสุด" (เจ้าของตรวจหลังล็อกอิน; เป็นประมาณการ), cron registry/การรันของ deployment นี้ (รอบถัดไป 06:15 UTC อังคาร)
+
 ## In review — v1.41.70 (ไม่มี SQL; การ์ด "มูลค่าพอร์ตสูงสุด" ในหน้าผลงาน)
 
 - Scope: เจ้าของต้องการรู้ว่ามูลค่าพอร์ต (หุ้น + เงินสด Dime) เคยสูงสุดเท่าไหร่และวันไหน — การ์ดเดิม "กำไรสูงสุด" (v1.41.61) วัดกำไรสะสมสูงสุดซึ่งไม่นับเงินเติมทุน จึงคนละความหมาย (เจ้าของยืนยันนิยามแบบ หุ้น + เงินสด Dime)
