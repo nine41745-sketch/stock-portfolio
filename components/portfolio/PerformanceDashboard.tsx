@@ -116,6 +116,13 @@ interface PerformancePayload {
       pnl: number
       return_on_gross_invested_pct: number | null
     } | null
+    // v1.41.70: มูลค่าพอร์ตสูงสุด = หุ้น + เงินสด Dime (ประมาณการย้อนหลังจากธุรกรรมและประวัติเติมทุน)
+    peak_value?: {
+      date: string
+      value: number
+      stock_value: number
+      cash: number
+    } | null
   }
   balances: {
     cash_balance: number
@@ -276,6 +283,7 @@ export default function PerformanceDashboard() {
 
   const points = data?.history.points ?? []
   const peak = data?.history.peak ?? null
+  const peakValue = data?.history.peak_value ?? null
   const rangedPoints = useMemo(() => filterRange(points, range), [points, range])
   const periodStats = useMemo(() => ({
     today: periodDelta(points, 'TODAY'),
@@ -395,7 +403,17 @@ export default function PerformanceDashboard() {
         )}
       </section>
 
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-6">
+        <div className="col-span-2 lg:col-span-1" data-testid="peak-value-card">
+          <StatCard
+            label="มูลค่าพอร์ตสูงสุด"
+            value={peakValue ? money(peakValue.value) : '—'}
+            valueClass={peakValue ? 'text-blue-300' : 'text-gray-300'}
+            sub={peakValue
+              ? `หุ้น ${money(peakValue.stock_value)} + เงินสด Dime ${money(peakValue.cash)} · ${dateLabel(peakValue.date)} (ประมาณการ)`
+              : data.history.complete ? 'ยังคำนวณไม่ได้ (ไม่มีข้อมูลเงินสดย้อนหลัง)' : 'ข้อมูลราคาย้อนหลังไม่ครบ ยังคำนวณไม่ได้'}
+          />
+        </div>
         <div className="col-span-2 lg:col-span-1" data-testid="peak-pnl-card">
           <StatCard
             label="กำไรสูงสุดตั้งแต่เริ่มพอร์ต"

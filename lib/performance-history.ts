@@ -1,9 +1,13 @@
 import YahooFinance from 'yahoo-finance2'
 import {
+  buildCashEvents,
   buildPerformanceCurve,
   findPeakPnl,
+  findPeakPortfolioValue,
+  type CapitalCashMovement,
   type HistoricalPricePoint,
   type PeakPnl,
+  type PeakPortfolioValue,
   type PerformanceCurvePoint,
   type PerformanceTransaction,
 } from '@/lib/performance'
@@ -26,6 +30,13 @@ export interface PerformanceHistory {
   complete: boolean
   // v1.41.61: กำไรสูงสุดในกราฟ คำนวณจากกราฟเต็มก่อน downsample; null เมื่อข้อมูลไม่ครบหรือไม่เคยมีกำไร
   peak: PeakPnl | null
+  // v1.41.70: มูลค่าพอร์ตสูงสุด (หุ้น + เงินสด Dime); null เมื่อราคาไม่ครบ ไม่มีข้อมูลเงินสด หรืออ่านประวัติเติมทุนไม่ได้
+  peak_value: PeakPortfolioValue | null
+}
+
+export interface PerformanceCashContext {
+  currentCash: number
+  movements: CapitalCashMovement[]
 }
 
 function dateKey(value: Date | string): string {
@@ -84,6 +95,7 @@ function percentReturn(points: HistoricalPricePoint[], startDate: string): numbe
 export async function getPerformanceHistory(
   transactions: PerformanceTransaction[],
   requestSignal?: AbortSignal,
+  cashContext?: PerformanceCashContext | null,
 ): Promise<PerformanceHistory> {
   const stockTransactions = transactions.filter(item =>
     item.symbol && ['BUY', 'SELL', 'OPENING_POSITION'].includes(item.transaction_type)
@@ -98,6 +110,7 @@ export async function getPerformanceHistory(
       missing_symbols: [],
       complete: true,
       peak: null,
+      peak_value: null,
     }
   }
 
@@ -161,6 +174,7 @@ export async function getPerformanceHistory(
       missing_symbols: uniqueMissingSymbols,
       complete: false,
       peak: null,
+      peak_value: null,
     }
   }
 
@@ -176,5 +190,8 @@ export async function getPerformanceHistory(
     missing_symbols: uniqueMissingSymbols,
     complete,
     peak: complete ? findPeakPnl(points) : null,
+    peak_value: complete && cashContext
+      ? findPeakPortfolioValue(points, buildCashEvents(transactions, cashContext.movements), cashContext.currentCash)
+      : null,
   }
 }

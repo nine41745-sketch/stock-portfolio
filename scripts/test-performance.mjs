@@ -25,7 +25,7 @@ globalThis.__testProviderSymbol = await importTsModule('lib/provider-symbol.ts')
 globalThis.__testYahoo = { chart: undefined }
 const historyModule = await importTsModule('lib/performance-history.ts', source => source
   .replace(/import YahooFinance from 'yahoo-finance2'\r?\n/, '')
-  .replace(/import \{[\s\S]*?\} from '@\/lib\/performance'\r?\n/, 'const { buildPerformanceCurve, findPeakPnl } = globalThis.__testPerformance\n')
+  .replace(/import \{[\s\S]*?\} from '@\/lib\/performance'\r?\n/, 'const { buildCashEvents, buildPerformanceCurve, findPeakPnl, findPeakPortfolioValue } = globalThis.__testPerformance\n')
   .replace(/import \{ toHistorySymbol \} from '@\/lib\/provider-symbol'\r?\n/, 'const { toHistorySymbol } = globalThis.__testProviderSymbol\n')
   .replace('const yahooFinance = new YahooFinance()', 'const yahooFinance = globalThis.__testYahoo'))
 
@@ -192,6 +192,52 @@ assert.equal(perf.findPeakPnl([peakPoint('2026-01-01', 4, null)]).return_on_gros
 assert.equal(perf.findPeakPnl([peakPoint('2026-01-01', Number.NaN, 1), peakPoint('2026-01-02', 2, 2)]).date, '2026-01-02', 'Non-finite P/L is ignored')
 const historySource = fs.readFileSync('lib/performance-history.ts', 'utf8')
 assert.match(historySource, /peak: complete \? findPeakPnl\(points\) : null/, 'The peak must come from the full curve before downsampling and only when complete')
+
+// v1.41.70: peak portfolio value = stock value + Dime cash, cash rebuilt backwards from today's Dime balance
+const valueTransactions = [
+  { id: 'b1', transaction_type: 'BUY', symbol: 'AAA', shares: 10, price: 100, fee: 1, amount: null, trade_date: '2026-01-02' },
+  { id: 's1', transaction_type: 'SELL', symbol: 'AAA', shares: 4, price: 120, fee: 0, amount: null, trade_date: '2026-01-10' },
+  { id: 'd1', transaction_type: 'DIVIDEND', symbol: 'AAA', shares: null, price: null, fee: null, amount: 5, trade_date: '2026-01-12' },
+  { id: 'x1', transaction_type: 'DEPOSIT', symbol: null, shares: null, price: null, fee: null, amount: 9999, trade_date: '2026-01-03' },
+]
+const valueMovements = [
+  { movement_type: 'OPENING', amount: 2000, occurred_at: '2026-01-01T00:00:00.000Z' },
+  { movement_type: 'DEPOSIT', amount: 500, occurred_at: '2026-01-05T10:00:00.000Z' },
+  { movement_type: 'WITHDRAW', amount: 100, occurred_at: '2026-01-15T10:00:00.000Z' },
+]
+const valueEvents = perf.buildCashEvents(valueTransactions, valueMovements)
+assert.deepEqual(valueEvents.map(event => [event.date, event.amount]), [
+  ['2026-01-02', -1001], ['2026-01-05', 500], ['2026-01-10', 480], ['2026-01-12', 5], ['2026-01-15', -100],
+], 'Cash events: BUY incl. fee, SELL net of fee, dividends, Dime deposits/withdrawals; OPENING and legacy ledger DEPOSIT rows do not move Dime cash')
+const valuePoint = (date, marketValue) => ({ date, pnl: 0, realized_pnl: 0, unrealized_pnl: 0, dividends: 0, gross_invested: 1000, market_value: marketValue, return_on_gross_invested_pct: null })
+const valuePoints = [valuePoint('2026-01-02', 1000), valuePoint('2026-01-05', 1200), valuePoint('2026-01-10', 780), valuePoint('2026-01-12', 840), valuePoint('2026-01-15', 660)]
+assert.deepEqual(
+  perf.findPeakPortfolioValue(valuePoints, valueEvents, 1000),
+  { date: '2026-01-12', value: 1940, stock_value: 840, cash: 1100 },
+  'Peak value is stock value + Dime cash (cash walked back from the current balance); same-day events count in that day',
+)
+assert.equal(perf.findPeakPortfolioValue(valuePoints, valueEvents, 1000).cash - 1000, 100, 'A later withdrawal means more cash before it')
+assert.equal(perf.findPeakPortfolioValue([valuePoint('2026-01-03', 100), valuePoint('2026-01-04', 100)], [], 50).date, '2026-01-03', 'Equal values keep the first day')
+assert.equal(perf.findPeakPortfolioValue([], valueEvents, 1000), null, 'No points means no peak value')
+assert.equal(perf.findPeakPortfolioValue(valuePoints, valueEvents, Number.NaN), null, 'A non-finite current cash gives no peak value')
+assert.equal(perf.findPeakPortfolioValue([valuePoint('2025-12-31', 500)], valueEvents, 1000).cash, 1116, 'Before every event the cash is today minus the net of all events')
+const curveWithValue = perf.buildPerformanceCurve(
+  [{ id: 'c1', transaction_type: 'BUY', symbol: 'AAA', shares: 2, price: 10, fee: 0, amount: null, trade_date: '2026-01-02' }],
+  { AAA: [{ date: '2026-01-02', close: 10 }, { date: '2026-01-05', close: 15 }] },
+  ['2026-01-02', '2026-01-05'],
+)
+assert.deepEqual(curveWithValue.map(point => point.market_value), [20, 30], 'The curve carries the daily stock market value')
+assert.match(historySource, /peak_value: complete && cashContext/, 'Peak value needs complete prices and a cash context')
+assert.match(historySource, /findPeakPortfolioValue\(points, buildCashEvents/, 'Peak value comes from the full curve before downsampling')
+const performanceRoute = fs.readFileSync('app/api/performance/route.ts', 'utf8')
+assert.ok(performanceRoute.includes(".from('portfolio_capital_movements')") && performanceRoute.includes(".eq('user_id', user.id)"), 'The route reads capital movements scoped to the user')
+assert.ok(performanceRoute.includes("if (portfolio.mode === 'portfolio') movementsQuery = movementsQuery.eq('portfolio_id', portfolio.portfolioId)"), 'Capital movements are scoped to the active portfolio')
+assert.ok(performanceRoute.includes('getPerformanceHistory(transactions, request.signal, cashContext)'), 'The route passes the cash context to the history loader')
+assert.ok(!/\.(insert|update|delete|upsert)\(/.test(performanceRoute.slice(performanceRoute.indexOf('v1.41.70'), performanceRoute.indexOf('const performance = calculatePerformance'))), 'Reading capital movements never writes')
+const performanceDashboardSource = fs.readFileSync('components/portfolio/PerformanceDashboard.tsx', 'utf8')
+assert.ok(performanceDashboardSource.includes('data-testid="peak-value-card"') && performanceDashboardSource.includes('label="มูลค่าพอร์ตสูงสุด"'), 'The dashboard shows the peak portfolio value card')
+assert.ok(performanceDashboardSource.includes('data-testid="peak-pnl-card"'), 'The peak profit card stays')
+
 globalThis.__testYahoo.chart = async symbol => symbol === 'SPY'
   ? { quotes: [] }
   : { quotes: [{ date: new Date('2026-01-01T00:00:00Z'), close: 10 }, { date: new Date('2026-01-02T00:00:00Z'), close: 11 }] }
@@ -266,7 +312,7 @@ assert.match(history, /SPY/, 'Performance must include the SPY reference benchma
 assert.match(history, /MAX_HISTORY_SYMBOLS\s*=\s*12/)
 assert.match(history, /MAX_HISTORY_CONCURRENCY\s*=\s*2/)
 assert.match(history, /HISTORY_DEADLINE_MS\s*=\s*8_000/)
-assert.match(api, /getPerformanceHistory\(transactions, request\.signal\)/, 'client cancellation must reach the history adapter')
+assert.match(api, /getPerformanceHistory\(transactions, request\.signal, cashContext\)/, 'client cancellation must reach the history adapter')
 
 const ui = fs.readFileSync('components/portfolio/PerformanceDashboard.tsx', 'utf8')
 assert.match(ui, /กำไร\/ขาดทุนที่รับรู้/, 'UI must expose realized P/L')

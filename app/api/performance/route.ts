@@ -8,7 +8,7 @@ import {
   type PerformanceTransaction,
   type PerformanceTransactionType,
 } from '@/lib/performance'
-import { getPerformanceHistory } from '@/lib/performance-history'
+import { getPerformanceHistory, type PerformanceCashContext } from '@/lib/performance-history'
 import { summarizeTradeStatistics } from '@/lib/trade-statistics'
 
 export const maxDuration = 60
@@ -108,6 +108,33 @@ export async function GET(request: NextRequest) {
     current_price: quotes[String(row.symbol).toUpperCase()]?.price ?? null,
   }))
 
+  // v1.41.70: ประวัติเติมทุนใช้คำนวณเงินสด Dime ย้อนหลัง (best-effort: อ่านไม่ได้ก็แค่ไม่แสดงมูลค่าพอร์ตสูงสุด)
+  let cashContext: PerformanceCashContext | null = null
+  try {
+    let movementsQuery = serviceClient
+      .from('portfolio_capital_movements')
+      .select('movement_type, amount, occurred_at')
+      .eq('user_id', user.id)
+    if (portfolio.mode === 'portfolio') movementsQuery = movementsQuery.eq('portfolio_id', portfolio.portfolioId)
+    const movementsResult = await movementsQuery
+    const currentDime = asNumber(settingsResult.data?.dime_balance)
+    if (movementsResult.error) {
+      console.error('[performance] capital movements load failed:', movementsResult.error)
+    } else if (currentDime !== null) {
+      cashContext = {
+        currentCash: currentDime,
+        movements: (movementsResult.data ?? []).flatMap(row => {
+          const type = String(row.movement_type)
+          const amount = asNumber(row.amount)
+          if (!['OPENING', 'DEPOSIT', 'WITHDRAW'].includes(type) || amount === null || !row.occurred_at) return []
+          return [{ movement_type: type as 'OPENING' | 'DEPOSIT' | 'WITHDRAW', amount, occurred_at: String(row.occurred_at) }]
+        }),
+      }
+    }
+  } catch (error) {
+    console.error('[performance] capital movements load threw:', error)
+  }
+
   const performance = calculatePerformance(transactions, holdings)
   const totalRecordedFees = transactions.reduce((sum, item) => sum + Math.max(0, item.fee ?? 0), 0)
   const tradeStatistics = summarizeTradeStatistics(performance.closed_trades, totalRecordedFees)
@@ -122,7 +149,7 @@ export async function GET(request: NextRequest) {
   }))
   let history
   try {
-    history = await getPerformanceHistory(transactions, request.signal)
+    history = await getPerformanceHistory(transactions, request.signal, cashContext)
   } catch (error) {
     console.error('[performance] history load failed:', error)
     history = {
@@ -134,6 +161,7 @@ export async function GET(request: NextRequest) {
       missing_symbols: [],
       complete: false,
       peak: null,
+      peak_value: null,
     }
   }
 
