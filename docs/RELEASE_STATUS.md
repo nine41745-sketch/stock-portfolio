@@ -1,5 +1,15 @@
 # Production Release Status
 
+## Released — v1.41.69 (Production; รวม v1.41.66–v1.41.69; ไม่มี SQL ใหม่ในรอบ Stage นี้)
+
+- Merged (squash เข้า main, ไม่ deploy เอง): v1.41.66 `7f72dbc` (#255), v1.41.67 `ca6a114` (#258), v1.41.68 `1a6cff1` (#260, dev dependency: autoprefixer 10.7.1, postcss 8.5.34, playwright 1.65.2), v1.41.69 `4a99f63` (#261, `@supabase/supabase-js` 2.120.0). Dependabot #250–#253 ปิดแล้ว (แทนด้วย #260/#261); #249 (next-family) ยังค้าง
+- Staged: `dpl_D2f3YLhzrR53vm1qTzyBd3Tt6R2J` สร้าง 2026-12-07T15:38:57Z (22:38:57 +07:00) ครั้งเดียวด้วย `vercel deploy --prod --skip-domain --meta sourceGitSha=<SHA เต็ม>` จาก worktree สะอาด (`git status --porcelain --untracked-files=all` ว่าง) ที่ `4a99f6311aaa72da712c595134e7ee5efe81dff1`. ตรวจ: READY/STAGED, `meta.sourceGitSha` ตรงเต็ม 40 ตัว (เป็น label ไม่ใช่หลักฐาน byte-for-byte), build log `test:critical` ผ่าน (`fail 0`), aliases ว่าง, cron ที่ลงทะเบียนตรง `vercel.json` (ไม่เปลี่ยน)
+- ผลเช็กก่อน Stage (อ่านอย่างเดียว): diff จาก Production เดิม (`3484953`) ถึง `4a99f63` มี 21 ไฟล์ ไม่แตะ `vercel.json`, cron handler, secret check, `proxy.ts`, env หรือโค้ดแอป (`app/` `lib/` `components/`); สคริปต์ build ไม่เขียน DB. Production DB read-only checks: NOT APPROVED → **Staged functional QA not performed**
+- Promoted: **2026-12-07T15:44:23Z (22:44:23 +07:00)** (เวลาจาก `updatedAt` ของ alias event ผ่าน `/v4/aliases` ของโดเมนทั้งสอง) เจ้าของอนุมัติระบุ ID/SHA/โดเมน; `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` ชี้ `dpl_D2f3YLhzrR53vm1qTzyBd3Tt6R2J` (READY/PROMOTED); ไม่เพิ่ม/ลบโดเมน ไม่แตะ env/DB; ไม่ได้เรียก route ใดและไม่ได้อ่าน Production DB
+- Rollback target: `dpl_89uGaAt1obveWDbHkWp7r8dpADQF` (v1.41.65, Production ก่อนหน้า; Promote เมื่อ 2026-12-06T22:04:37Z) — `vercel promote dpl_89uGaAt1obveWDbHkWp7r8dpADQF` ย้อนกลับได้ทันที (migration ฐานข้อมูลที่รันแล้วเข้ากันได้กับโค้ดเดิม: v1.41.63 ต้องไม่ย้อนโค้ดไปก่อนหน้า v1.41.63)
+- ยังไม่ได้ตรวจ: ล็อกอินและหน้าหลังล็อกอินกับ supabase-js 2.120.0 (ผู้ตรวจจริงคือเจ้าของ), cron registry/การรันของ deployment ใหม่ (รอบถัดไป 06:15 UTC อังคาร ตรวจแบบอ่านอย่างเดียวหลัง 07:00 UTC), แถว `analysis_cron_runs` ของรอบถัดไป
+- ค้าง: PR #256 (Draft) ต้องเปลี่ยนเลขเวอร์ชันถ้าจะ merge (main ถึง v1.41.69); Dependabot #249 (Next 16.5.0); เจ้าของย้ายยอดช่องเงินธนาคารไป Dime แล้วตั้งเป็น 0 และตรวจหน้าประวัติเติมทุน
+
 ## In review — v1.41.68 (ไม่มี SQL; อัปเดต dev dependency 3 ตัวรวมเป็น PR เดียว)
 
 - Scope: รวมงานของ Dependabot #250 (autoprefixer 10.7.0 → 10.7.1), #252 (postcss 8.5.33 → 8.5.34; lockfile ยก source-map-js 1.2.2 → 1.3.0 ตาม) และ #251 (playwright 1.65.1 → 1.65.2, ตรึงเลขตรงใน `package.json`) — ทั้งหมดเป็น devDependencies ไม่แตะโค้ดแอปหรือ production dependency
