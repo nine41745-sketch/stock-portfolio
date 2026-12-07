@@ -7,6 +7,12 @@
 - Release state: ปิด PR Dependabot #250–#252 หลัง merge (ไม่ merge ซ้ำ). #249 (next-family) และ #253 (supabase-js) แตะ runtime ยังแยกไว้ ไม่รวมใน PR นี้
 - Rollback: revert PR
 
+## In review — v1.41.69 (ไม่มี SQL; @supabase/supabase-js 2.119.2 → 2.120.0)
+
+- Scope: Dependabot #253 — production dependency; release notes 2.120.0: เพิ่ม `global.clientInfo` (ต่อพารามิเตอร์ใน X-Client-Info; แอปนี้ไม่ได้ตั้ง) และแก้ข้อความ SIWS (แอปนี้ไม่ใช้ Sign-In with Solana). lockfile ยกแพ็กเกจย่อย `@supabase/*` อีก 5 ตัวเป็น 2.120.0 ตาม. ไม่แตะโค้ดแอป; แก้เลขที่ตรึงใน `scripts/test-critical.mjs`; bump v1.41.69 + changelog
+- Release state: ปิด PR Dependabot #253 หลัง merge. ผลของไลบรารีต่อการทำงานจริง (ล็อกอิน/อ่านเขียน DB) ผ่านเฉพาะ test + build ใน CI ยังไม่ได้ตรวจหลังล็อกอินบน Preview/Production
+- Rollback: revert PR
+
 ## Update — v1.41.67 merged และแก้สิทธิ์ `analysis_cron_runs` บน Cloud แล้ว (2026-12-07)
 
 - Merged: PR #258 squash `ca6a114a437967a7dfeb65337acaadbc4f593fa7` (head `3efbf1bfa044c6a21141301395f6f4d6c7b7bfbd`; CI `verify`/`security-audit`/`guard` ผ่าน; เจ้าของอนุมัติ merge ไม่ Stage ไม่ Promote เพราะโค้ดแอปไม่เปลี่ยน). Production ยังเป็น v1.41.65 (`dpl_89uGaAt1…`) ป้ายเวอร์ชันในแอปจะเป็น v1.41.67 เมื่อ Stage/Promote ครั้งถัดไป
