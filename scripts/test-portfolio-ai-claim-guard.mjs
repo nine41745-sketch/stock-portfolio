@@ -971,4 +971,17 @@ for (const path of ['app/api/cron/daily-analyze/route.ts', 'app/api/cron/premark
   )
 }
 
+// v1.41.59: the AI's HOLD reason goes through the same guard (it typically cites support/earnings/EMA).
+{
+  const bad = guard.guardPortfolioAnalysisText(makeResult({ holdReason: 'ราคาอยู่ที่แนวรับ 1.59 ดอลลาร์. รอสัญญาณกลับตัว' }))
+  assert.equal(bad.removed, 1, 'a false support claim in holdReason is counted')
+  assert.ok(!bad.result.holdReason.includes('แนวรับ') && bad.result.holdReason.includes('รอสัญญาณกลับตัว'), 'only the false sentence is removed from holdReason')
+  const allBad = guard.guardPortfolioAnalysisText(makeResult({ holdReason: 'ราคาอยู่ที่แนวรับ 1.59 ดอลลาร์' }))
+  assert.equal(allBad.result.holdReason, 'ระบบตัดเหตุผลของ AI ที่ขัดกับตัวเลขที่คำนวณแล้ว', 'an emptied holdReason says the system removed it')
+  const fine = makeResult({ holdReason: 'รอสัญญาณกลับตัวก่อน' })
+  assert.equal(guard.guardPortfolioAnalysisText(fine).result, fine, 'a clean holdReason leaves the result untouched')
+  const none = makeResult()
+  assert.equal(guard.guardPortfolioAnalysisText(none).result.holdReason, undefined, 'no holdReason stays absent')
+}
+
 console.log('✓ Portfolio AI claim guard drops contradicting sentences, adds a missing earnings warning, keeps system notes and never edits conditions')

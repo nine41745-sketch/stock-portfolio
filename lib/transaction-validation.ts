@@ -17,6 +17,8 @@ export interface TransactionInput {
   amount: number | null
   trade_date: string
   note: string | null
+  // v1.41.62: เวลาที่ทำรายการ (ISO +07:00) หรือ null ถ้าไม่ระบุ
+  executed_at: string | null
 }
 
 const SYMBOL_RE = /^[A-Z0-9][A-Z0-9.-]{0,14}$/
@@ -106,17 +108,19 @@ export function parseTransactionInput(body: Record<string, unknown>): Transactio
   const transaction_type = parseType(body.transaction_type)
   const trade_date = parseDate(body.trade_date)
   const note = parseNote(body.note)
+  const executed_at = parseExecutedTime(body.executed_time, trade_date)
 
   if (transaction_type === 'BUY' || transaction_type === 'SELL' || transaction_type === 'OPENING_POSITION') {
     return {
       transaction_type,
       symbol: parseSymbol(body.symbol),
-      shares: parsePositive(body.shares, 'จำนวนหุ้น', MAX_SHARES),
+      shares: parsePositive(body.shares, 'จำนวนหุ้น', MAX_SHARES, 8), // v1.41.63: หุ้นเศษส่วน 8 ตำแหน่ง
       price: parsePositive(body.price, 'ราคาต่อหุ้น', MAX_MONEY),
       fee: transaction_type === 'OPENING_POSITION' ? null : parseOptionalFee(body.fee),
       amount: null,
       trade_date,
       note,
+      executed_at,
     }
   }
 
@@ -130,6 +134,7 @@ export function parseTransactionInput(body: Record<string, unknown>): Transactio
       amount: parsePositive(body.amount, 'เงินปันผล', MAX_MONEY),
       trade_date,
       note,
+      executed_at,
     }
   }
 
@@ -142,5 +147,15 @@ export function parseTransactionInput(body: Record<string, unknown>): Transactio
     amount: parsePositive(body.amount, transaction_type === 'DEPOSIT' ? 'เงินฝากเข้า' : 'เงินถอนออก', MAX_MONEY),
     trade_date,
     note,
+    executed_at,
   }
+}
+
+// v1.41.62: เวลาที่ทำรายการ (HH:MM ตามเวลาไทย) รวมกับวันที่ของรายการ; ไม่ส่งหรือว่าง = ไม่ระบุเวลา
+export function parseExecutedTime(value: unknown, tradeDate: string): string | null {
+  if (value === undefined || value === null || value === '') return null
+  if (typeof value !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value.trim())) {
+    throw new TransactionValidationError('เวลาต้องอยู่ในรูปแบบ HH:MM')
+  }
+  return `${tradeDate}T${value.trim()}:00+07:00`
 }

@@ -234,7 +234,7 @@ export function applyRecentTradeExecutionGuard(
     if (!isRecentTradeGuardActive(trade, nowMs)) return result
     const sharesText = trade.shares == null
       ? ''
-      : ` ${Number(trade.shares).toLocaleString('en-US', { maximumFractionDigits: 6 })} หุ้น`
+      : ` ${Number(trade.shares).toLocaleString('en-US', { maximumFractionDigits: 8 })} หุ้น`
     return guardHold(
       result,
       `Execution Guard: เพิ่งขาย${sharesText}ผ่าน Auto Sync ภายใน 24 ชั่วโมง จึงพักคำแนะนำ SELL_PARTIAL ซ้ำในรอบนี้`,

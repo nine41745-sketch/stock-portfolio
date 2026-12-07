@@ -34,7 +34,7 @@ export default function SyncedTradeCorrection({ item, onClose, onSaved }: { item
     <p className="text-sm text-gray-300">แก้จำนวนหุ้น ราคา และค่าธรรมเนียมของรายการเดิม พร้อมคำนวณหุ้น ต้นทุน เงิน DIME และสถานะแผนที่เกี่ยวข้องใหม่ในครั้งเดียว ประวัติก่อน–หลังจะถูกเก็บไว้ หากตรวจไม่ผ่านจะไม่เปลี่ยนยอดทั้งชุด</p>
     <p className="text-xs text-gray-400">รองรับเฉพาะรายการล่าสุดที่มี snapshot และยอดยังตรงกัน เปลี่ยนหุ้น ประเภท หรือวันที่ไม่ได้ รายการเก่าหรือมีรายการถัดไปแล้วยังคงล็อกไว้</p>
     <fieldset disabled={saving} className="grid gap-3 sm:grid-cols-3">
-      <label className="min-w-0 text-sm">จำนวนหุ้นที่ถูกต้อง<input className={inputClass} type="number" required min="0.000001" step="0.000001" value={shares} onChange={event => setShares(event.target.value)} /></label>
+      <label className="min-w-0 text-sm">จำนวนหุ้นที่ถูกต้อง<input className={inputClass} type="number" required min="0.00000001" step="0.00000001" value={shares} onChange={event => setShares(event.target.value)} /></label>
       <label className="min-w-0 text-sm">ราคาที่ถูกต้อง (USD)<input className={inputClass} type="number" required min="0.000001" step="0.000001" value={price} onChange={event => setPrice(event.target.value)} /></label>
       <label className="min-w-0 text-sm">ค่าธรรมเนียมที่ถูกต้อง (USD)<input className={inputClass} type="number" required min="0" step="0.000001" value={fee} onChange={event => setFee(event.target.value)} /></label>
       <label className="text-sm sm:col-span-3">เหตุผลการแก้ไข<textarea className={inputClass} required minLength={8} maxLength={500} value={reason} onChange={event => setReason(event.target.value)} /></label>

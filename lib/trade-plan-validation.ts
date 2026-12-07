@@ -75,7 +75,7 @@ function positiveShares(value: unknown): number | null {
   if (value === undefined || value === null || value === '') return null
   const parsed = toNumber(value, 'จำนวนหุ้นที่วางแผน')
   if (parsed <= 0 || parsed > MAX_SHARES) throw new TradePlanValidationError('จำนวนหุ้นที่วางแผนต้องมากกว่า 0 และอยู่ในขอบเขตที่ระบบรองรับ')
-  assertScale(parsed, 6, 'จำนวนหุ้นที่วางแผน')
+  assertScale(parsed, 8, 'จำนวนหุ้นที่วางแผน')
   return parsed
 }
 

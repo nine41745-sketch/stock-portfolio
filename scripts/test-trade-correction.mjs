@@ -14,9 +14,15 @@ assert.equal(parseTradeCorrection({ ...valid, price: '1000000000000.123456' }).p
 assert.equal(parseTradeCorrection({ ...valid, shares: '999999999.999999', price: '9999999999999.999999' }).price, '9999999999999.999999')
 assert.equal(parseTradeCorrection({ ...valid, shares: '0001.120000' }).shares, '1.12')
 assert.throws(() => parseTradeCorrection({ ...valid, shares: '1000000000' }))
+// v1.41.63: shares accept 8 decimals (price/fee stay at 6); the upper bound is unchanged
+assert.equal(parseTradeCorrection({ ...valid, shares: '1.12345678' }).shares, '1.12345678')
+assert.equal(parseTradeCorrection({ ...valid, shares: '1.50000000' }).shares, '1.5', 'shares_exact read back at scale 8 must round-trip')
+assert.equal(parseTradeCorrection({ ...valid, shares: '999999999.999999' }).shares, '999999999.999999')
+assert.throws(() => parseTradeCorrection({ ...valid, shares: '999999999.99999901' }))
+assert.throws(() => parseTradeCorrection({ ...valid, price: '10.1234567' }))
 assert.throws(() => parseTradeCorrection({ ...valid, price: '10000000000000' }))
 for (const patch of [
-  { transaction_id: 'bad' }, { shares: 0 }, { shares: -1 }, { shares: 1.0000001 }, { shares: 1e10 },
+  { transaction_id: 'bad' }, { shares: 0 }, { shares: -1 }, { shares: 1.000000001 }, { shares: 1e10 },
   { price: 0 }, { price: Infinity }, { price: '' }, { price: '1000000000.1234567' }, { fee: -1 }, { fee: 0.0000001 },
   { reason: '' }, { reason: 'short' }, { reason: 'x'.repeat(501) },
   { expected_revision: -1 }, { expected_revision: 0.5 }, { expected_revision: '0' },

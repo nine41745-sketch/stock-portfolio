@@ -25,7 +25,7 @@ globalThis.__testProviderSymbol = await importTsModule('lib/provider-symbol.ts')
 globalThis.__testYahoo = { chart: undefined }
 const historyModule = await importTsModule('lib/performance-history.ts', source => source
   .replace(/import YahooFinance from 'yahoo-finance2'\r?\n/, '')
-  .replace(/import \{[\s\S]*?\} from '@\/lib\/performance'\r?\n/, 'const { buildPerformanceCurve } = globalThis.__testPerformance\n')
+  .replace(/import \{[\s\S]*?\} from '@\/lib\/performance'\r?\n/, 'const { buildPerformanceCurve, findPeakPnl } = globalThis.__testPerformance\n')
   .replace(/import \{ toHistorySymbol \} from '@\/lib\/provider-symbol'\r?\n/, 'const { toHistorySymbol } = globalThis.__testProviderSymbol\n')
   .replace('const yahooFinance = new YahooFinance()', 'const yahooFinance = globalThis.__testYahoo'))
 
@@ -73,6 +73,17 @@ const mismatch = perf.calculatePerformance(baseTransactions, [
 ])
 assert.equal(mismatch.summary.ledger_complete, false)
 assert.match(mismatch.summary.warnings.join('\n'), /Ledger 6 หุ้น แต่ Holdings 7 หุ้น/)
+
+// v1.41.63: NUMERIC(18,8) permits 0.00000001 share: FIFO must keep it, not round it to zero.
+const nanoBuy = { id: 'nano-buy', transaction_type: 'BUY', symbol: 'NANO', shares: 0.00000001, price: 100000000, fee: 0, amount: null, trade_date: '2026-01-01' }
+const nanoSell = { ...nanoBuy, id: 'nano-sell', transaction_type: 'SELL', price: 200000000, trade_date: '2026-01-02' }
+const nanoClosed = perf.calculatePerformance([nanoBuy, nanoSell], [])
+assert.equal(nanoClosed.summary.ledger_complete, true, 'Selling 0.00000001 share must consume its lot')
+assert.equal(nanoClosed.closed_trades[0].cost, 1, 'A 1e-8 share SELL must retain its FIFO cost')
+assert.equal(nanoClosed.closed_trades[0].shares, 0.00000001)
+const eightBuy = { id: 'eight-buy', transaction_type: 'BUY', symbol: 'EIGHT', shares: 1.12345678, price: 10, fee: 0, amount: null, trade_date: '2026-01-01' }
+const eightOpen = perf.calculatePerformance([eightBuy], [{ symbol: 'EIGHT', shares: 1.12345678 }])
+assert.equal(eightOpen.summary.ledger_complete, true, '8-decimal ledger and holding must match exactly')
 
 // NUMERIC(15,6) permits one micro-share: it must never be treated as zero.
 const microBuy = { id: 'micro-buy', transaction_type: 'BUY', symbol: 'SYNTH', shares: 0.000001, price: 1000000, fee: 0, amount: null, trade_date: '2026-01-01' }
@@ -165,6 +176,22 @@ assert.equal(maximumHistoryConcurrency, 2, 'the history loader should use its bo
 const normalHistory = await historyModule.getPerformanceHistory(historyTransactions.slice(0, 1))
 assert.equal(normalHistory.complete, true)
 assert.equal(normalHistory.points.length, 2)
+assert.ok(normalHistory.peak && normalHistory.peak.pnl > 0, 'A complete history with a gain must report the peak P/L')
+assert.equal(normalHistory.peak.date, normalHistory.points.reduce((best, point) => point.pnl > best.pnl ? point : best).date, 'The peak must be the highest P/L day')
+
+// v1.41.61: Peak P/L
+const peakPoint = (date, pnl, pct) => ({ date, pnl, realized_pnl: 0, unrealized_pnl: pnl, dividends: 0, gross_invested: 100, return_on_gross_invested_pct: pct })
+assert.equal(perf.findPeakPnl([]), null, 'No points means no peak')
+assert.equal(perf.findPeakPnl([peakPoint('2026-01-01', 0, 0), peakPoint('2026-01-02', -5, -5)]), null, 'A portfolio that never gained has no peak')
+assert.deepEqual(
+  perf.findPeakPnl([peakPoint('2026-01-01', 3, 3), peakPoint('2026-01-02', 9, 9), peakPoint('2026-01-03', 9, 8), peakPoint('2026-01-04', -2, -2)]),
+  { date: '2026-01-02', pnl: 9, return_on_gross_invested_pct: 9 },
+  'The peak is the highest P/L and the first day it was reached',
+)
+assert.equal(perf.findPeakPnl([peakPoint('2026-01-01', 4, null)]).return_on_gross_invested_pct, null, 'A missing percent stays null')
+assert.equal(perf.findPeakPnl([peakPoint('2026-01-01', Number.NaN, 1), peakPoint('2026-01-02', 2, 2)]).date, '2026-01-02', 'Non-finite P/L is ignored')
+const historySource = fs.readFileSync('lib/performance-history.ts', 'utf8')
+assert.match(historySource, /peak: complete \? findPeakPnl\(points\) : null/, 'The peak must come from the full curve before downsampling and only when complete')
 globalThis.__testYahoo.chart = async symbol => symbol === 'SPY'
   ? { quotes: [] }
   : { quotes: [{ date: new Date('2026-01-01T00:00:00Z'), close: 10 }, { date: new Date('2026-01-02T00:00:00Z'), close: 11 }] }

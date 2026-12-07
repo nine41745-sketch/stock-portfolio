@@ -92,6 +92,30 @@ export interface PerformanceCurvePoint {
   return_on_gross_invested_pct: number | null
 }
 
+export interface PeakPnl {
+  date: string
+  pnl: number
+  return_on_gross_invested_pct: number | null
+}
+
+// v1.41.61: กำไรสูงสุดตั้งแต่เริ่มพอร์ต = วันที่ P/L สะสม (รับรู้ + ยังไม่รับรู้ + ปันผล) สูงสุดบนกราฟรายวัน
+// ต้องเรียกกับกราฟเต็มก่อน downsample ไม่อย่างนั้นจุดสูงสุดอาจหลุด; ถ้าไม่เคยมีกำไร (> 0) คืน null
+// ถ้า P/L เท่ากัน ใช้วันแรกที่ทำได้
+export function findPeakPnl(points: PerformanceCurvePoint[]): PeakPnl | null {
+  let peak: PerformanceCurvePoint | null = null
+  for (const point of points) {
+    if (!Number.isFinite(point.pnl) || point.pnl <= 0) continue
+    if (!peak || point.pnl > peak.pnl) peak = point
+  }
+  if (!peak) return null
+  const pct = peak.return_on_gross_invested_pct
+  return {
+    date: peak.date,
+    pnl: peak.pnl,
+    return_on_gross_invested_pct: typeof pct === 'number' && Number.isFinite(pct) ? pct : null,
+  }
+}
+
 interface Lot {
   shares: number
   unit_cost: number
@@ -113,9 +137,10 @@ interface LedgerState {
   warnings: string[]
 }
 
-// Floating-point tolerance must be smaller than one valid NUMERIC(15,6)
-// share unit; otherwise a micro-share lot or SELL is silently skipped.
+// Floating-point tolerance must be smaller than one valid share unit (NUMERIC(18,8) since v1.41.63, 1e-8);
+// otherwise a micro-share lot or SELL is silently skipped.
 const EPS = 0.000000001
+const SHARE_DECIMALS = 8
 
 function round(value: number, decimals = 6): number {
   const factor = 10 ** decimals
@@ -162,7 +187,7 @@ function addLot(state: LedgerState, symbol: string, shares: number, totalCost: n
 
 function consumeLots(state: LedgerState, symbol: string, requestedShares: number): { cost: number; complete: boolean } {
   const lots = state.lots.get(symbol) ?? []
-  const availableShares = round(lots.reduce((sum, lot) => sum + lot.shares, 0))
+  const availableShares = round(lots.reduce((sum, lot) => sum + lot.shares, 0), SHARE_DECIMALS)
 
   // Reject an over-sell before mutating FIFO lots. This keeps the rejected
   // transaction atomic: later valid SELL rows still see the original lots.
@@ -177,8 +202,8 @@ function consumeLots(state: LedgerState, symbol: string, requestedShares: number
     const lot = lots[0]
     const used = Math.min(remaining, lot.shares)
     cost += used * lot.unit_cost
-    lot.shares = round(lot.shares - used)
-    remaining = round(remaining - used)
+    lot.shares = round(lot.shares - used, SHARE_DECIMALS)
+    remaining = round(remaining - used, SHARE_DECIMALS)
     if (lot.shares <= EPS) lots.shift()
   }
 
@@ -233,7 +258,7 @@ function applyTransaction(state: LedgerState, item: PerformanceTransaction) {
     const trade: ClosedTrade = {
       symbol,
       trade_date: item.trade_date,
-      shares: round(shares),
+      shares: round(shares, SHARE_DECIMALS),
       proceeds: money(proceeds),
       cost: money(consumed.cost),
       pnl: money(pnl),
@@ -246,7 +271,7 @@ function applyTransaction(state: LedgerState, item: PerformanceTransaction) {
 }
 
 function ledgerShares(state: LedgerState, symbol: string): number {
-  return round((state.lots.get(symbol) ?? []).reduce((sum, lot) => sum + lot.shares, 0))
+  return round((state.lots.get(symbol) ?? []).reduce((sum, lot) => sum + lot.shares, 0), SHARE_DECIMALS)
 }
 
 function ledgerOpenCost(state: LedgerState, symbol: string): number {
@@ -278,9 +303,9 @@ export function calculatePerformance(
 
   const bySymbol: SymbolPerformance[] = symbols.map(symbol => {
     const holding = holdingMap.get(symbol)
-    const holdingShares = round(holding?.shares ?? 0)
+    const holdingShares = round(holding?.shares ?? 0, SHARE_DECIMALS)
     const ledgerQty = ledgerShares(state, symbol)
-    const difference = round(ledgerQty - holdingShares)
+    const difference = round(ledgerQty - holdingShares, SHARE_DECIMALS)
     const isMatch = Math.abs(difference) < EPS
     if (!isMatch) {
       ledgerComplete = false

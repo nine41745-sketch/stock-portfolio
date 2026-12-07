@@ -94,8 +94,9 @@ export async function POST() {
       const allocation = calculateAllocationSnapshot(current, [])
       allocationPct = Object.fromEntries(allocation.rows.map(row => [row.asset_key, row.current_pct]))
     }
-    if (cashAvailable) {
-      const risk = calculateRiskSnapshot(holdings, cashBalance!)
+    // v1.41.65: น้ำหนักหุ้นคิดจากหุ้น + เงินสด Dime ให้ตรงกับหน้า Risk (เงินในธนาคารไม่นับ)
+    if (dimeAvailable) {
+      const risk = calculateRiskSnapshot(holdings, dimeBalance!)
       positionWeightPct = Object.fromEntries(risk.positions.map(position => [position.symbol, position.weight_pct]))
     }
   }
@@ -105,18 +106,18 @@ export async function POST() {
     dimeBalance,
     cashBalance,
     allocationPct: needsHoldings && fullPortfolioPrices && dimeAvailable ? allocationPct : {},
-    positionWeightPct: needsHoldings && fullPortfolioPrices && cashAvailable ? positionWeightPct : {},
+    positionWeightPct: needsHoldings && fullPortfolioPrices && dimeAvailable ? positionWeightPct : {},
   }
   const results = rules.map(rule => {
     const result = evaluateInvestmentRule(rule, ruleContext)
     if (overBudget && result.status === 'unavailable') {
       return { ...result, reason: `มี ${requestedSymbols.length} symbols เกินโควตาประเมิน ${QUOTE_BUDGET} symbols ต่อครั้ง` }
     }
-    if (!dimeAvailable && ['DIME_AT_OR_BELOW', 'ALLOCATION_AT_OR_BELOW'].includes(rule.rule_type)) {
+    if (!dimeAvailable && ['DIME_AT_OR_BELOW', 'ALLOCATION_AT_OR_BELOW', 'POSITION_WEIGHT_AT_OR_ABOVE'].includes(rule.rule_type)) {
       return { ...result, status: 'unavailable' as const, reason: 'อ่านยอด DIME ของพอร์ตที่เลือกไม่ได้' }
     }
-    if (!cashAvailable && ['CASH_AT_OR_BELOW', 'POSITION_WEIGHT_AT_OR_ABOVE'].includes(rule.rule_type)) {
-      return { ...result, status: 'unavailable' as const, reason: 'อ่านยอดเงินสดของพอร์ตที่เลือกไม่ได้' }
+    if (!cashAvailable && rule.rule_type === 'CASH_AT_OR_BELOW') {
+      return { ...result, status: 'unavailable' as const, reason: 'อ่านยอดเงินในธนาคารของพอร์ตที่เลือกไม่ได้' }
     }
     if (needsHoldings && !fullPortfolioPrices && ['ALLOCATION_AT_OR_BELOW', 'POSITION_WEIGHT_AT_OR_ABOVE'].includes(rule.rule_type)) {
       return { ...result, status: 'unavailable' as const, reason: 'ราคาของ Holdings บางตัวไม่มีหรือเก่าเกินไป จึงไม่คำนวณสัดส่วนจากข้อมูลไม่ครบ' }

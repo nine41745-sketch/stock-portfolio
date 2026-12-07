@@ -342,7 +342,9 @@ function runGuard(result: DetailedAnalysisResult): PortfolioGuardOutcome {
   const opportunity = guardText(rawRisksAndOpportunities?.opportunity, ctx)
   const newsImpact = guardList(result.newsImpact, ctx)
   const risks = guardList(result.risks, ctx)
-  const removed = summary.removed + technicalSummary.removed + caution.removed + opportunity.removed + newsImpact.removed + risks.removed
+  // v1.41.59: เหตุผลที่ AI ไม่เลือก BUY ผ่าน guard เดียวกัน (มักอ้างแนวรับ/วันประกาศงบ/EMA)
+  const holdReason = typeof result.holdReason === 'string' ? guardText(result.holdReason, ctx) : { text: result.holdReason, removed: 0 }
+  const removed = summary.removed + technicalSummary.removed + caution.removed + opportunity.removed + newsImpact.removed + risks.removed + holdReason.removed
 
   // Never leave the two fields the UI depends on empty after a removal.
   const summaryValue = summary.removed > 0 && summary.text === ''
@@ -381,6 +383,9 @@ function runGuard(result: DetailedAnalysisResult): PortfolioGuardOutcome {
         caution: cautionValue as string,
         opportunity: opportunity.text as string,
       },
+      ...(holdReason.removed > 0
+        ? { holdReason: asString(holdReason.text) || 'ระบบตัดเหตุผลของ AI ที่ขัดกับตัวเลขที่คำนวณแล้ว' }
+        : {}),
     },
     removed,
     noticeAdded,

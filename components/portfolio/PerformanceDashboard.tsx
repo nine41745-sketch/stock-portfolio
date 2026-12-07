@@ -111,6 +111,11 @@ interface PerformancePayload {
     truncated: boolean
     missing_symbols: string[]
     complete: boolean
+    peak?: {
+      date: string
+      pnl: number
+      return_on_gross_invested_pct: number | null
+    } | null
   }
   balances: {
     cash_balance: number
@@ -270,6 +275,7 @@ export default function PerformanceDashboard() {
   }, [])
 
   const points = data?.history.points ?? []
+  const peak = data?.history.peak ?? null
   const rangedPoints = useMemo(() => filterRange(points, range), [points, range])
   const periodStats = useMemo(() => ({
     today: periodDelta(points, 'TODAY'),
@@ -337,7 +343,7 @@ export default function PerformanceDashboard() {
         <StatCard label="ปันผล" value={money(summary.dividends)} valueClass={pnlClass(summary.dividends)} />
         <StatCard label="Win Rate" value={summary.win_rate_pct === null ? '—' : `${summary.win_rate_pct.toFixed(1)}%`} sub={`${summary.wins} ดีลกำไร ÷ ${summary.closed_trades} ดีลปิดทั้งหมด (รวมดีลเสมอ) · นับจาก SELL ที่ FIFO ยอมรับ`} />
         <StatCard label="กระแสเงินสุทธิ" value={money(summary.net_cash_flow)} sub={`ฝาก ${money(summary.deposits)} · ถอน ${money(summary.withdrawals)}`} />
-        <StatCard label="มูลค่ารวมตามระบบ" value={money(data.balances.configured_total_value)} sub={`หุ้น + เงินสด ${money(data.balances.cash_balance)} + Dime ${money(data.balances.dime_balance)}`} />
+        <StatCard label="มูลค่ารวมตามระบบ" value={money(data.balances.configured_total_value)} sub={`หุ้น + เงินสด Dime ${money(data.balances.dime_balance)}`} />
       </section>
 
       <section aria-labelledby="advanced-trade-stats-title" className="space-y-3 rounded-xl border border-gray-800 bg-gray-900/40 p-4 sm:p-5">
@@ -389,7 +395,17 @@ export default function PerformanceDashboard() {
         )}
       </section>
 
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <div className="col-span-2 lg:col-span-1" data-testid="peak-pnl-card">
+          <StatCard
+            label="กำไรสูงสุดตั้งแต่เริ่มพอร์ต"
+            value={peak ? money(peak.pnl) : '—'}
+            valueClass={peak ? 'text-green-400' : 'text-gray-300'}
+            sub={peak
+              ? `${percent(peak.return_on_gross_invested_pct)} ของเงินที่ซื้อสะสม ณ วันนั้น · ${dateLabel(peak.date)}${data.history.truncated ? ` (ใน ${data.methodology.history_limit_years} ปีล่าสุด)` : ''}`
+              : data.history.complete ? 'ยังไม่เคยมีกำไรสะสม' : 'ข้อมูลราคาย้อนหลังไม่ครบ ยังคำนวณไม่ได้'}
+          />
+        </div>
         <StatCard label="P/L ล่าสุด" value={money(periodStats.today)} valueClass={pnlClass(periodStats.today)} sub="เทียบวันตลาดก่อนหน้า" />
         <StatCard label="P/L เดือนนี้" value={money(periodStats.mtd)} valueClass={pnlClass(periodStats.mtd)} />
         <StatCard label="P/L YTD" value={money(periodStats.ytd)} valueClass={pnlClass(periodStats.ytd)} />

@@ -60,11 +60,12 @@ The v1.35.0 release candidate includes `supabase/migration_portfolio_watchlist_v
 
 ## Daily analysis Cron
 
-Vercel schedule in `vercel.json`:
+Vercel schedules in `vercel.json`:
 
-`15 1 * * *`
+- Post-close analysis (`/api/cron/daily-analyze`): `15 6 * * 2-6` — **06:15 UTC Tuesday–Saturday ≈ 13:15 ICT** (Hobby has hour precision and has run up to about an hour late, so expect 06:00–07:59 UTC). It analyses the most recent US session that closed within 18 hours and skips otherwise (holidays, weekends); since v1.41.57 the run gate uses the NYSE session calendar rather than the current New York date.
+- Pre-market analysis (`/api/cron/premarket-analyze`): `45 12 * * 1-5` and `45 13 * * 1-5` — runs only inside the 08:45–09:44 ET window.
 
-This runs at **01:15 UTC ≈ 08:15 ICT**. The cron request must include the `CRON_SECRET` Bearer token. Do not change the schedule as part of unrelated releases.
+Every cron request must include the `CRON_SECRET` Bearer token. Do not change the schedule as part of unrelated releases. Do not Stage or Promote during cron hours (see `CLAUDE.md`).
 
 ## Production smoke checklist
 

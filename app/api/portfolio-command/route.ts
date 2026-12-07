@@ -88,7 +88,8 @@ export async function GET(request: NextRequest) {
   const cashBalance = Number(settingsResult.data?.cash_balance ?? 0)
   const dimeBalance = Number(settingsResult.data?.dime_balance ?? 0)
   const initialCapital = Number(settingsResult.data?.initial_capital ?? 0)
-  const investableTotal = marketValueComplete ? marketValue + cashBalance : null
+  // v1.41.65: ยอดรวมพอร์ต = หุ้น + เงินสด Dime (สูตรเดียวกับ Risk/Performance/Smart Dip)
+  const investableTotal = marketValueComplete ? marketValue + (Number.isFinite(dimeBalance) ? Math.max(0, dimeBalance) : 0) : null
   const position = positions.find(item => item.symbol === symbol) ?? null
   const positionWeightPct = position?.market_value !== null && position?.market_value !== undefined && investableTotal !== null && investableTotal > 0
     ? (position.market_value / investableTotal) * 100
@@ -132,7 +133,7 @@ export async function GET(request: NextRequest) {
     active_plan: activePlan,
     warnings: planWarning ? [planWarning] : [],
     methodology: {
-      investable_total: 'Holdings market value + cash_balance; dime_balance excluded to match Risk methodology and avoid double counting.',
+      investable_total: 'Holdings market value + dime_balance; bank cash_balance is outside the portfolio and excluded (same as Risk, Performance and Smart Dip).',
       side_effects: 'Read-only; Command Center does not create orders, transactions, holdings, or trade plans.',
     },
   }, { headers: { 'Cache-Control': 'no-store' } })

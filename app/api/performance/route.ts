@@ -133,6 +133,7 @@ export async function GET(request: NextRequest) {
       truncated: false,
       missing_symbols: [],
       complete: false,
+      peak: null,
     }
   }
 
@@ -141,7 +142,8 @@ export async function GET(request: NextRequest) {
   const initialCapital = Number(settingsResult.data?.initial_capital ?? 0)
   const configuredTotalValue = performance.summary.market_value === null
     ? null
-    : Math.round((performance.summary.market_value + cashBalance + dimeBalance) * 100) / 100
+    // v1.41.65: หุ้น + เงินสด Dime; เงินในธนาคารอยู่นอกพอร์ต จึงไม่นับ (เดิมรวมทั้งสองยอด)
+    : Math.round((performance.summary.market_value + dimeBalance) * 100) / 100
 
   return NextResponse.json({
     ...performance,

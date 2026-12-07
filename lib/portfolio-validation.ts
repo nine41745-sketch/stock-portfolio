@@ -5,7 +5,8 @@ export class InputValidationError extends Error {
   }
 }
 
-const MAX_SHARES = 999_999_999.999999 // NUMERIC(15,6)
+const MAX_SHARES = 999_999_999.999999 // ขอบเขตเดิม; คอลัมน์ NUMERIC(18,8) ตั้งแต่ v1.41.63
+export const SHARE_DECIMALS = 8
 const MAX_SETTING_VALUE = 9_999_999_999_999.99 // NUMERIC(15,2)
 const SYMBOL_RE = /^[A-Z0-9][A-Z0-9.-]{0,14}$/
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -42,7 +43,7 @@ export function parseShares(value: unknown): number {
   const parsed = toFiniteNumber(value, 'จำนวนหุ้น')
   if (parsed < 0) throw new InputValidationError('จำนวนหุ้นต้องไม่ติดลบ')
   if (parsed > MAX_SHARES) throw new InputValidationError('จำนวนหุ้นมากเกินขอบเขตที่ระบบรองรับ')
-  assertScale(parsed, 6, 'จำนวนหุ้น')
+  assertScale(parsed, SHARE_DECIMALS, 'จำนวนหุ้น')
   return parsed
 }
 

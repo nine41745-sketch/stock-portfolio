@@ -114,6 +114,21 @@ function RowCard({ row }: { row: ActionPlanRow }) {
         </p>
       )}
 
+      {row.holdDespiteBuyRule && (
+        <div className="mt-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-200" data-testid="daily-action-buy-rule">
+          <p>📋 เข้าเงื่อนไขซื้อตามกฎ: {row.holdDespiteBuyRule.met.join(' · ')} · งบซื้อตอนวิเคราะห์ {fmtUsd(row.holdDespiteBuyRule.buyingPower)}</p>
+          {/* ถ้า AI เสนอ action อื่นแล้ว guard เปลี่ยนเป็นถือต่อ เหตุผลอยู่ในบรรทัด "AI เสนอ → ระบบสั่งสุทธิ" ด้านบนแล้ว */}
+          {(row.aiProposedAction === null || row.aiProposedAction === 'HOLD') && (
+            <p className="mt-1 text-sky-100/80">
+              {row.holdDespiteBuyRule.holdReason
+                ? <>AI ให้ถือต่อเพราะ: {row.holdDespiteBuyRule.holdReason}</>
+                : 'AI ไม่ได้ระบุเหตุผลที่ไม่เลือกซื้อ'}
+            </p>
+          )}
+          <p className="mt-1 text-[11px] text-gray-500">ระบบตรวจเงื่อนไขเองโดยไม่รวมเรื่องข่าว (ข่าวลบรุนแรงเป็นส่วนที่ AI ตัดสิน) · ไม่ใช่คำแนะนำให้ซื้อ</p>
+        </div>
+      )}
+
       {row.reason && <p className="mt-2 text-sm text-gray-400">{row.reason}</p>}
       {!hasNumbers && row.planText && row.group !== 'HOLD' && row.group !== 'NO_RESULT' && (
         <p className="mt-1 text-xs text-gray-500">แผนจาก AI: {row.planText}</p>

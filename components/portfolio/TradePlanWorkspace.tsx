@@ -381,7 +381,7 @@ export default function TradePlanWorkspace({ initialDraft }: { initialDraft?: Tr
             <input type="number" min="0" step="0.01" value={draft.budget} onChange={e => field('budget', e.target.value)} placeholder="1000" className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none" />
           </label>
           <label className="text-xs text-gray-400">จำนวนหุ้นที่วางแผน
-            <input type="number" min="0" step="0.000001" value={draft.planned_shares} onChange={e => field('planned_shares', e.target.value)} placeholder="เว้นไว้ให้คำนวณจาก Budget" className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none" />
+            <input type="number" min="0" step="0.00000001" value={draft.planned_shares} onChange={e => field('planned_shares', e.target.value)} placeholder="เว้นไว้ให้คำนวณจาก Budget" className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none" />
           </label>
           <label className="text-xs text-gray-400">ที่มา
             <select value={draft.source} onChange={e => field('source', e.target.value as TradePlanSource)} className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none"><option value="MANUAL">กรอกเอง</option><option value="STOCK_CHECK">Stock Check</option></select>
