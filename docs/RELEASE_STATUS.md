@@ -1,5 +1,14 @@
 # Production Release Status
 
+## Released — v1.41.71 (Production; ไม่มี SQL; เวลาจริงในประวัติการอัปเดตระบบ)
+
+- Merged: PR #265 squash `e682f1ac8074becb8bf5828dfbf427f202b99688` (head `e95886693b711fd2096e84bcd7fa643582fdd593`; CI `verify`/`security-audit`/`guard` ผ่าน) รายละเอียดงานดูหัวข้อ "In review — v1.41.71" ด้านล่าง
+- Staged: `dpl_HAeNH6VCGJRkBNmfFrbAvsmTgQHa` สร้าง 2026-12-07T17:04:13Z (2026-12-08 00:04:13 +07:00) ครั้งเดียวจาก worktree สะอาดที่ `e682f1ac…`; READY/STAGED, `meta.sourceGitSha` ตรงเต็ม 40 ตัว (label ไม่ใช่หลักฐาน byte-for-byte), build log `test:critical` ผ่านรวม `PASS changelog date formatting`, aliases ว่าง
+- เช็กก่อน Stage (อ่านอย่างเดียว): diff จาก Production เดิม `c433922` มี 18 ไฟล์ เป็น changelog/เทสต์/docs/เลขเวอร์ชันใน `package.json` และ lockfile ไม่แตะ `vercel.json`, cron handler, secret check, `proxy.ts`, env, โค้ดแอป หรือ dependency; ก่อน Stage ทั้งสองโดเมนชี้ `dpl_8pBKv8YK…` ตามที่คาด; Production DB read-only checks: NOT APPROVED → **Staged functional QA not performed**
+- Promoted: **2026-12-07T17:05:57Z (2026-12-08 00:05:57 +07:00)** (จาก `updatedAt` ของ alias event ผ่าน `/v4/aliases`) เจ้าของอนุมัติ merge+Stage+Promote รวมประโยคเดียวระบุ SHA/โดเมน; `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` ชี้ `dpl_HAeNH6VCGJRkBNmfFrbAvsmTgQHa` (READY/PROMOTED, `/v2/deployments/<id>/aliases` ตรงกัน); ไม่เพิ่ม/ลบโดเมน ไม่แตะ env/DB; ไม่ได้เรียก route และไม่ได้อ่าน Production DB; ทำนอกช่วง cron (17:04–17:06 UTC วันจันทร์)
+- Rollback target: `dpl_8pBKv8YKRetmg8B5rdVeWBV7QJAK` (v1.41.70, Promote 2026-12-07T16:51:59Z) ถัดไป `dpl_D2f3YLhzrR53vm1qTzyBd3Tt6R2J` (v1.41.69)
+- ยังไม่ได้ตรวจ: การแสดงเวลาในรายการอัปเดตระบบบนเว็บ (เจ้าของดูหลังล็อกอิน), cron registry/การรันของ deployment นี้ (รอบถัดไป 06:15 UTC อังคาร)
+
 ## In review — v1.41.71 (ไม่มี SQL; แก้เวลาในประวัติการอัปเดตระบบ)
 
 - Scope: changelog v1.41.63, v1.41.64–v1.41.70 ขึ้นแค่ `Feature commit (ไม่ใช่ Production)` ไม่มีเวลา (ผู้เขียนคัดลอกรูปแบบที่ไม่มีเวลามา; กฎใน `AGENTS.md` ต้องการเวลา commit จริง) → ใส่เวลาจริงรายรุ่นเป็นเวลา committer ของ squash-merge commit บน `main` (GitHub event, +07:00): v1.41.63 `1e4e0fe` 2026-12-06 09:50:29, v1.41.64 `2a3737e` 2026-12-07 04:03:02, v1.41.65 `3484953` 04:58:11, v1.41.66 `7f72dbc` 05:23:08, v1.41.67 `ca6a114` 22:10:12, v1.41.68 `1a6cff1` 22:32:54, v1.41.69 `4a99f63` 22:37:48, v1.41.70 `c433922` 23:46:48 (วันที่ 2026-12-07 ยกเว้น v1.41.63) — เป็นเวลาพัฒนา ไม่ใช่เวลา Production (เวลา Production อยู่ในหัวข้อ Released เท่านั้น)
