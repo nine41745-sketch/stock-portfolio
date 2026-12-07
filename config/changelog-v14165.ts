@@ -3,7 +3,7 @@ import type { ChangelogEntry } from './changelog'
 
 const current: ChangelogEntry = {
   version: 'v1.41.65',
-  date: 'Development History — Feature commit (ไม่ใช่ Production)',
+  date: 'Development History — Feature commit 2026-12-07 04:58:11 +07:00 (ไม่ใช่ Production)',
   changes: [
     'ประวัติเติมทุน: ตอนแก้ไขรายการ บอกชัดว่าเงินสด Dime ขยับเฉพาะส่วนต่างจากยอดเดิม และแสดงยอดที่จะเพิ่ม/ลดจริงก่อนกดบันทึก (ยอดเท่าเดิมหรือแก้แค่หมายเหตุ/วันที่ เงินสดไม่ขยับ)',
     'คำเตือน "แก้รายการซื้อ/ขายล่าสุดไม่ได้อีก" และคำเตือนวันที่ย้อนหลัง แสดงเฉพาะเมื่อการบันทึกขยับเงินสด Dime จริง ทั้งรายการใหม่และการแก้ไข ไม่ขึ้นกับทุนตั้งต้น',
