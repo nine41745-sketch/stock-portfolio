@@ -9,6 +9,15 @@
 - ยังไม่ได้ยืนยัน: cron รอบแรกหลังรัน (premarket 12:45/13:45 UTC) เขียนแถวลงตารางได้จริงและหน้าวิเคราะห์แสดงสถานะรอบ — ตรวจได้หลังรอบนั้นแบบอ่านอย่างเดียว (นับแถว ไม่อ่านเนื้อหา)
 - Rollback: `supabase/rollback_analysis_cron_runs_v1.41.50.sql`
 
+## In review — v1.41.67 (มี SQL; แก้สิทธิ์ `service_role` บน `analysis_cron_runs`)
+
+- Scope: Cloud ตาราง `analysis_cron_runs` ให้ `service_role` มี UPDATE/DELETE เกินที่ออกแบบ (ดูหัวข้อ Update ด้านบน) เพราะ migration v1.41.50 `REVOKE` ไม่รวม `service_role` และ Supabase ให้สิทธิ์เริ่มต้นกับตารางใหม่ใน `public`
+  - แก้ไฟล์ `migration_analysis_cron_runs_v1.41.50.sql`: `REVOKE ALL ... FROM PUBLIC, anon, authenticated, service_role` ก่อน GRANT (มีผลกับการติดตั้งใหม่เท่านั้น ไม่ได้รันซ้ำบน Cloud)
+  - ไฟล์แก้บน Cloud: `supabase/migration_analysis_cron_runs_privileges_v1.41.67.sql` (ทรานแซกชันเดียว, ตรวจว่ามีตาราง, REVOKE ทุกบทบาท แล้ว GRANT SELECT ให้ `authenticated` และ SELECT, INSERT ให้ `service_role`; ไม่แตะตาราง/แถว/policy; รันซ้ำได้) + `verify_analysis_cron_runs_privileges_v1.41.67.sql` (อ่านอย่างเดียว คืน true/false 4 แถว) + `rollback_analysis_cron_runs_privileges_v1.41.67.sql` (คืน UPDATE, DELETE ให้ `service_role`)
+  - `scripts/test-cron-run-status.mjs` ตรึงรูปแบบ REVOKE/GRANT ทั้งสองไฟล์ ห้าม GRANT UPDATE/DELETE/TRUNCATE และ verifier อ่านอย่างเดียว; bump v1.41.67 + changelog; ไม่แก้โค้ดแอป (cron เขียนด้วย INSERT เท่านั้น)
+- Release state: ต้องมีผู้ตรวจอิสระที่ head SHA ก่อน merge (งาน SQL) ซึ่งควรรัน migration + verify + rollback บน PostgreSQL แบบใช้ทิ้งด้วย; การรันบน Cloud ต้องอนุมัติแยกพร้อมยืนยัน backup. **ชนเวอร์ชัน:** PR #256 (Draft) อ้าง v1.41.67 เช่นกัน ตัวที่ merge ทีหลังต้องเปลี่ยนเลขเวอร์ชัน
+- ยังไม่ได้รัน SQL ใหม่บน PostgreSQL ในเครื่อง (ไม่มี Docker/psql); เทสต์ที่รันคือการตรวจรูปแบบไฟล์ด้วย `scripts/test-cron-run-status.mjs`
+
 ## In review — v1.41.66 (มี SQL; แก้ไฟล์ migration ของ v1.41.62)
 
 - Scope: **migration v1.41.62 ล้มบน Cloud** (`apply_migration` 2026-12-06 ~22:2xZ หลังเจ้าของอนุมัติรัน v1.41.62 → v1.41.63): `ERROR 42703: column s.created_at does not exist` ในขั้นย้ายทุนตั้งต้นเป็นรายการ OPENING. `supabase/schema.sql` มี `user_settings.created_at` แต่ฐานข้อมูลจริงไม่มี (คอลัมน์เวลาที่มี: `capital_updated_at`, `cash_updated_at`, `dime_updated_at`, `portfolio_updated_at`, `updated_at`) Local DB ที่สร้างจาก `schema.sql` จึงไม่เจอ

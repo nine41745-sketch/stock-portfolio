@@ -54,7 +54,9 @@ USING (
 );
 
 -- Owners can only read; only the cron routes (service role) insert. No UPDATE/DELETE grants for app roles.
-REVOKE ALL ON TABLE public.analysis_cron_runs FROM PUBLIC, anon, authenticated;
+-- v1.41.67: service_role is revoked too. Supabase default privileges give it ALL on new public tables, so the
+-- first Cloud apply left it with UPDATE/DELETE as well; migration_analysis_cron_runs_privileges_v1.41.67.sql fixes that.
+REVOKE ALL ON TABLE public.analysis_cron_runs FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT ON TABLE public.analysis_cron_runs TO authenticated;
 GRANT SELECT, INSERT ON TABLE public.analysis_cron_runs TO service_role;
 
