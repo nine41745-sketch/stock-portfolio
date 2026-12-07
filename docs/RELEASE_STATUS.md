@@ -1,5 +1,12 @@
 # Production Release Status
 
+## In review — v1.41.68 (ไม่มี SQL; อัปเดต dev dependency 3 ตัวรวมเป็น PR เดียว)
+
+- Scope: รวมงานของ Dependabot #250 (autoprefixer 10.7.0 → 10.7.1), #252 (postcss 8.5.33 → 8.5.34; lockfile ยก source-map-js 1.2.2 → 1.3.0 ตาม) และ #251 (playwright 1.65.1 → 1.65.2, ตรึงเลขตรงใน `package.json`) — ทั้งหมดเป็น devDependencies ไม่แตะโค้ดแอปหรือ production dependency
+- เหตุที่ merge Dependabot ตรง ๆ ไม่ได้: `scripts/test-critical.mjs` ตรึงเวอร์ชัน lockfile (เช่น `lockfile must resolve Autoprefixer 10.7.0`) จึงแก้เลขที่ตรึงเป็น 10.7.1 ในที่เดียว; bump v1.41.68 + changelog
+- Release state: ปิด PR Dependabot #250–#252 หลัง merge (ไม่ merge ซ้ำ). #249 (next-family) และ #253 (supabase-js) แตะ runtime ยังแยกไว้ ไม่รวมใน PR นี้
+- Rollback: revert PR
+
 ## Update — v1.41.67 merged และแก้สิทธิ์ `analysis_cron_runs` บน Cloud แล้ว (2026-12-07)
 
 - Merged: PR #258 squash `ca6a114a437967a7dfeb65337acaadbc4f593fa7` (head `3efbf1bfa044c6a21141301395f6f4d6c7b7bfbd`; CI `verify`/`security-audit`/`guard` ผ่าน; เจ้าของอนุมัติ merge ไม่ Stage ไม่ Promote เพราะโค้ดแอปไม่เปลี่ยน). Production ยังเป็น v1.41.65 (`dpl_89uGaAt1…`) ป้ายเวอร์ชันในแอปจะเป็น v1.41.67 เมื่อ Stage/Promote ครั้งถัดไป
