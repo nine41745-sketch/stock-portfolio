@@ -356,17 +356,21 @@ assert.match(lightModeCss, /color-scheme: light/, 'Light mode must render native
 
 // Release metadata must match the verified deployment and the owner's scoped gate approval.
 const packageJson = JSON.parse(fs.readFileSync('package.json', 'utf8'))
-assert.equal(packageJson.version, '1.41.67', 'Package version must match the v1.41.67 candidate')
+assert.equal(packageJson.version, '1.41.68', 'Package version must match the v1.41.68 candidate')
 assert.equal(packageJson.overrides?.['cross-spawn'], '^7.1.0', 'cross-spawn must stay on the patched 7.1 line (GHSA-ghv9-86vm-4v8m)')
 const releasePackageLock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'))
 assert.equal(releasePackageLock.version, packageJson.version, 'Lockfile version must match package.json')
 assert.equal(releasePackageLock.packages?.['']?.version, packageJson.version, 'Lockfile root package version must match package.json')
 const releaseTsconfig = JSON.parse(fs.readFileSync('tsconfig.json', 'utf8'))
-assert.deepEqual(releaseTsconfig.compilerOptions?.paths?.['@/config/changelog'], ['./config/changelog-v14167'], 'Version badge must resolve to the v1.41.67 changelog')
-const currentVersionChangelog = fs.readFileSync('config/changelog-v14167.ts', 'utf8')
-assert.match(currentVersionChangelog, /version: 'v1.41.67'/, 'The changelog must document the current version')
-assert.match(currentVersionChangelog, /from '\.\/changelog-v14166'/, 'The v1.41.67 changelog must chain from v1.41.66')
-assert.ok(currentVersionChangelog.includes('analysis_cron_runs') && currentVersionChangelog.includes('service_role') && currentVersionChangelog.includes('ไม่มีสิทธิ์แก้หรือลบ'), 'The changelog must describe the cron status table privilege fix')
+assert.deepEqual(releaseTsconfig.compilerOptions?.paths?.['@/config/changelog'], ['./config/changelog-v14168'], 'Version badge must resolve to the v1.41.68 changelog')
+const currentVersionChangelog = fs.readFileSync('config/changelog-v14168.ts', 'utf8')
+assert.match(currentVersionChangelog, /version: 'v1.41.68'/, 'The changelog must document the current version')
+assert.match(currentVersionChangelog, /from '\.\/changelog-v14167'/, 'The v1.41.68 changelog must chain from v1.41.67')
+assert.ok(currentVersionChangelog.includes('autoprefixer') && currentVersionChangelog.includes('postcss') && currentVersionChangelog.includes('playwright'), 'The changelog must describe the dev dependency updates')
+const previousVersionChangelog67 = fs.readFileSync('config/changelog-v14167.ts', 'utf8')
+assert.match(previousVersionChangelog67, /version: 'v1.41.67'/, 'The previous version entry must remain documented')
+assert.ok(previousVersionChangelog67.includes('analysis_cron_runs') && previousVersionChangelog67.includes('service_role') && previousVersionChangelog67.includes('ไม่มีสิทธิ์แก้หรือลบ'), 'The changelog must keep the cron status table privilege fix')
+assert.match(previousVersionChangelog67, /from '\.\/changelog-v14166'/, 'The v1.41.67 changelog must chain from v1.41.66')
 const previousVersionChangelog66 = fs.readFileSync('config/changelog-v14166.ts', 'utf8')
 assert.match(previousVersionChangelog66, /version: 'v1.41.66'/, 'The previous version entry must remain documented')
 assert.ok(previousVersionChangelog66.includes('ประวัติเติมทุน') && previousVersionChangelog66.includes('ล้มโดยไม่เปลี่ยนข้อมูล'), 'The changelog must keep the capital ledger migration fix')
@@ -657,7 +661,7 @@ assert.equal(packageLock.packages?.['node_modules/react']?.version, '19.3.1', 'l
 assert.equal(packageLock.packages?.['node_modules/react-dom']?.version, '19.3.1', 'lockfile must resolve ReactDOM 19.3.1')
 assert.equal(packageLock.packages?.['node_modules/@types/react']?.version, '19.3.3', 'lockfile must resolve React types 19.3.3')
 assert.equal(packageLock.packages?.['node_modules/@types/react-dom']?.version, '19.3.0', 'lockfile must resolve ReactDOM types 19.3.0')
-assert.equal(packageLock.packages?.['node_modules/autoprefixer']?.version, '10.7.0', 'lockfile must resolve Autoprefixer 10.7.0')
+assert.equal(packageLock.packages?.['node_modules/autoprefixer']?.version, '10.7.1', 'lockfile must resolve Autoprefixer 10.7.1')
 assert.equal(packageLock.packages?.['']?.devDependencies?.['eslint-config-next'], '16.4.6', 'lockfile root must pin the matching Next.js ESLint config')
 assert.equal(packageLock.packages?.['node_modules/eslint-config-next']?.version, '16.4.6', 'lockfile must resolve eslint-config-next 16.4.6')
 for (const name of ['@next/env', '@next/eslint-plugin-next']) {
@@ -753,7 +757,7 @@ for (const [file, expectedTime] of changelogReleaseTimes) {
   assert.ok(source.includes(`date: '${expectedTime}'`), `${file} must include release time in YYYY-MM-DD HH:MM ICT format`)
 }
 
-assert.deepEqual(tsconfig.compilerOptions?.paths?.['@/config/changelog'], ['./config/changelog-v14167'], 'Current candidate must use the v1.41.67 version badge')
+assert.deepEqual(tsconfig.compilerOptions?.paths?.['@/config/changelog'], ['./config/changelog-v14168'], 'Current candidate must use the v1.41.68 version badge')
 assert.match(releaseChangelog, /date: 'เวลาเดิมใน Changelog — 2026-10-14 03:05 ICT \(ยังไม่มีหลักฐานยืนยันว่าเป็นเวลา Production\)'/, 'v1.34.0 must preserve its stored timestamp and disclose that Production timing is unverified')
 assert.match(latestReleaseChangelog, /date: '\d{4}-\d{2}-\d{2} \d{2}:\d{2} ICT'/, 'v1.35.0 changelog must contain a timestamp in the repository format')
 
