@@ -1,5 +1,13 @@
 # Production Release Status
 
+## Update — v1.41.67 merged และแก้สิทธิ์ `analysis_cron_runs` บน Cloud แล้ว (2026-12-07)
+
+- Merged: PR #258 squash `ca6a114a437967a7dfeb65337acaadbc4f593fa7` (head `3efbf1bfa044c6a21141301395f6f4d6c7b7bfbd`; CI `verify`/`security-audit`/`guard` ผ่าน; เจ้าของอนุมัติ merge ไม่ Stage ไม่ Promote เพราะโค้ดแอปไม่เปลี่ยน). Production ยังเป็น v1.41.65 (`dpl_89uGaAt1…`) ป้ายเวอร์ชันในแอปจะเป็น v1.41.67 เมื่อ Stage/Promote ครั้งถัดไป
+- Cloud: เจ้าของอนุมัติรัน `supabase/migration_analysis_cron_runs_privileges_v1.41.67.sql` (เนื้อหาตรงไฟล์บน main `ca6a114`; เจ้าของระบุไม่ต้อง backup เพราะแก้สิทธิ์อย่างเดียว) บน `etzoreksiwcbuwtbxozv` ผ่าน Supabase MCP `apply_migration` ชื่อ `analysis_cron_runs_privileges_v1_41_67` สำเร็จ ไม่มี error
+- ตรวจหลังรัน (query เทียบเท่า `verify_analysis_cron_runs_privileges_v1.41.67.sql` ตามเนื้อไฟล์, ไม่ได้รันไฟล์ตัวไฟล์; คืน true/false ไม่อ่านแถวข้อมูล): 4/4 true — `authenticated` SELECT อย่างเดียว, `anon` ไม่มีสิทธิ์, `service_role` SELECT + INSERT เท่านั้น (ไม่มี UPDATE/DELETE/TRUNCATE/REFERENCES/TRIGGER), RLS เปิดและมี policy SELECT เดียว
+- ปิดประเด็น "ผลต่างจากที่ออกแบบ" ในหัวข้อ Update ถัดไปด้านล่างแล้ว. ยังไม่ได้ตรวจว่า cron รอบถัดไปหลังแก้สิทธิ์เขียนแถวได้ (ใช้แค่ INSERT จึงไม่น่ากระทบ)
+- Rollback: `supabase/rollback_analysis_cron_runs_privileges_v1.41.67.sql` (คืนเฉพาะ UPDATE, DELETE)
+
 ## Update — migration `analysis_cron_runs` v1.41.50 รันบน Cloud แล้ว (2026-12-07; ไม่มีเวอร์ชันใหม่)
 
 - ก่อนรัน (อ่านโครงสร้างอย่างเดียว): ไม่มีตาราง `analysis_cron_runs` ไม่มีฟังก์ชัน และไม่มีรายการ cron ใน `schema_migrations`; cron เขียนสถานะแบบ best-effort (`recordCronRuns` เตือนใน log แล้วทำงานต่อ) และ `/api/daily-analyses/today` ถอยเป็น null เมื่ออ่านตารางไม่ได้ จึงไม่กระทบการทำงานก่อนรัน
