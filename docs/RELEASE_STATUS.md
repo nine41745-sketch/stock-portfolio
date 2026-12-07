@@ -1,5 +1,15 @@
 # Production Release Status
 
+## In review — v1.41.70 (ไม่มี SQL; การ์ด "มูลค่าพอร์ตสูงสุด" ในหน้าผลงาน)
+
+- Scope: เจ้าของต้องการรู้ว่ามูลค่าพอร์ต (หุ้น + เงินสด Dime) เคยสูงสุดเท่าไหร่และวันไหน — การ์ดเดิม "กำไรสูงสุด" (v1.41.61) วัดกำไรสะสมสูงสุดซึ่งไม่นับเงินเติมทุน จึงคนละความหมาย (เจ้าของยืนยันนิยามแบบ หุ้น + เงินสด Dime)
+  - `lib/performance.ts`: `buildPerformanceCurve` เพิ่ม `market_value` รายวัน; `buildCashEvents` + `findPeakPortfolioValue` คำนวณเงินสด Dime ย้อนหลังแบบถอยจากยอด `dime_balance` ปัจจุบัน (cash(D) = ยอดปัจจุบัน − ผลของเหตุการณ์เงินสดหลังวัน D) จึงไม่ต้องรู้ยอดตั้งต้น และไม่พึ่งวันที่รายการ OPENING (ไม่ขยับเงินสดตาม migration v1.41.62)
+  - เหตุการณ์เงินสดที่นับ: BUY (รวมค่าธรรมเนียม), SELL (หักค่าธรรมเนียม), DIVIDEND, DEPOSIT/WITHDRAW จาก `portfolio_capital_movements`; ไม่นับเงินธนาคาร, รายการ DEPOSIT/WITHDRAW ใน Ledger ธุรกรรมเดิม และ OPENING_POSITION
+  - `app/api/performance/route.ts` อ่านประวัติเติมทุนด้วย service client ผูก user/portfolio (อ่านอย่างเดียว; ล้มเหลวแล้วแค่ไม่แสดงการ์ด); `PerformanceDashboard.tsx` เพิ่มการ์ด (คงการ์ดกำไรสูงสุดเดิม); `scripts/test-performance.mjs` เพิ่มเทสต์ด้วยข้อมูลสมมติ
+- ข้อจำกัด: เป็นประมาณการ — ถ้ามีรายการที่ขยับ `dime_balance` นอก Ledger (เช่นแก้ยอดเอง) ยอดย้อนหลังจะคลาด; ต้องมีราคาย้อนหลังครบ (จำกัด 5 ปี) ไม่อย่างนั้นแสดงว่าคำนวณไม่ได้
+- Release state: Draft PR; ไม่มี SQL จึงไม่ต้องมีผู้ตรวจอิสระตามกฎ แต่ยังไม่ได้ตรวจกับข้อมูลจริงบน Preview/Production (ห้ามอ่าน Production DB เพื่อทดสอบ) — เจ้าของดูตัวเลขจริงหลัง Stage/Promote
+- Rollback: revert PR
+
 ## Released — v1.41.69 (Production; รวม v1.41.66–v1.41.69; ไม่มี SQL ใหม่ในรอบ Stage นี้)
 
 - Merged (squash เข้า main, ไม่ deploy เอง): v1.41.66 `7f72dbc` (#255), v1.41.67 `ca6a114` (#258), v1.41.68 `1a6cff1` (#260, dev dependency: autoprefixer 10.7.1, postcss 8.5.34, playwright 1.65.2), v1.41.69 `4a99f63` (#261, `@supabase/supabase-js` 2.120.0). Dependabot #250–#253 ปิดแล้ว (แทนด้วย #260/#261); #249 (next-family) ยังค้าง

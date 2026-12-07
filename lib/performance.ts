@@ -89,6 +89,8 @@ export interface PerformanceCurvePoint {
   unrealized_pnl: number
   dividends: number
   gross_invested: number
+  // v1.41.70: มูลค่าหุ้นที่ถืออยู่ ณ วันนั้น (จำนวน × ราคาปิด) ใช้คำนวณมูลค่าพอร์ตสูงสุด
+  market_value: number
   return_on_gross_invested_pct: number | null
 }
 
@@ -114,6 +116,81 @@ export function findPeakPnl(points: PerformanceCurvePoint[]): PeakPnl | null {
     pnl: peak.pnl,
     return_on_gross_invested_pct: typeof pct === 'number' && Number.isFinite(pct) ? pct : null,
   }
+}
+
+// v1.41.70: มูลค่าพอร์ตสูงสุด = วันที่ (มูลค่าหุ้น + เงินสด Dime) สูงสุดบนกราฟรายวัน
+// เงินสด Dime ย้อนหลังคำนวณถอยจากยอดปัจจุบัน: cash(D) = ยอดปัจจุบัน − ผลของเหตุการณ์เงินสดที่เกิดหลังวัน D
+// (ไม่ต้องรู้ยอดตั้งต้น และไม่พึ่งวันที่ของรายการ OPENING ซึ่งไม่ขยับเงินสด); เหตุการณ์วันเดียวกับ D นับรวมใน D
+export interface CashEvent {
+  date: string
+  amount: number
+}
+
+export interface CapitalCashMovement {
+  movement_type: 'OPENING' | 'DEPOSIT' | 'WITHDRAW'
+  amount: number
+  occurred_at: string
+}
+
+export interface PeakPortfolioValue {
+  date: string
+  value: number
+  stock_value: number
+  cash: number
+}
+
+function finiteOrZero(value: number | null | undefined): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0
+}
+
+export function buildCashEvents(
+  transactions: PerformanceTransaction[],
+  movements: CapitalCashMovement[],
+): CashEvent[] {
+  const events: CashEvent[] = []
+  for (const item of transactions) {
+    if (item.transaction_type === 'BUY' && item.shares !== null && item.price !== null) {
+      events.push({ date: item.trade_date, amount: -(item.shares * item.price + finiteOrZero(item.fee)) })
+    } else if (item.transaction_type === 'SELL' && item.shares !== null && item.price !== null) {
+      events.push({ date: item.trade_date, amount: item.shares * item.price - finiteOrZero(item.fee) })
+    } else if (item.transaction_type === 'DIVIDEND') {
+      events.push({ date: item.trade_date, amount: finiteOrZero(item.amount) })
+    }
+  }
+  // OPENING ไม่ขยับเงินสด Dime (ดู migration v1.41.62); DEPOSIT/WITHDRAW ของ Ledger ธุรกรรมเดิมไม่ใช่เงินสด Dime จึงไม่นับ
+  for (const movement of movements) {
+    if (movement.movement_type === 'DEPOSIT') events.push({ date: movement.occurred_at.slice(0, 10), amount: movement.amount })
+    else if (movement.movement_type === 'WITHDRAW') events.push({ date: movement.occurred_at.slice(0, 10), amount: -movement.amount })
+  }
+  return events.filter(event => Number.isFinite(event.amount)).sort((a, b) => a.date.localeCompare(b.date))
+}
+
+// points ต้องเป็นกราฟเต็มก่อน downsample; คืน null เมื่อไม่มีจุด; ถ้ามูลค่าเท่ากันใช้วันแรก
+export function findPeakPortfolioValue(
+  points: PerformanceCurvePoint[],
+  events: CashEvent[],
+  currentCash: number,
+): PeakPortfolioValue | null {
+  if (!Number.isFinite(currentCash)) return null
+  const total = events.reduce((sum, event) => sum + event.amount, 0)
+  const ordered = [...points].sort((a, b) => a.date.localeCompare(b.date))
+  let eventIndex = 0
+  let cumulative = 0
+  let peak: PeakPortfolioValue | null = null
+  for (const point of ordered) {
+    while (eventIndex < events.length && events[eventIndex].date <= point.date) {
+      cumulative += events[eventIndex].amount
+      eventIndex += 1
+    }
+    if (!Number.isFinite(point.market_value)) continue
+    const cash = currentCash - total + cumulative
+    const value = point.market_value + cash
+    if (!Number.isFinite(value)) continue
+    if (!peak || value > peak.value) {
+      peak = { date: point.date, value: money(value), stock_value: money(point.market_value), cash: money(cash) }
+    }
+  }
+  return peak
 }
 
 interface Lot {
@@ -425,6 +502,7 @@ export function buildPerformanceCurve(
     }
 
     let unrealized = 0
+    let marketValue = 0
     let hasOpenPositionWithoutPrice = false
     for (const symbol of state.lots.keys()) {
       const shares = ledgerShares(state, symbol)
@@ -434,6 +512,7 @@ export function buildPerformanceCurve(
         hasOpenPositionWithoutPrice = true
         break
       }
+      marketValue += shares * price
       unrealized += shares * price - ledgerOpenCost(state, symbol)
     }
 
@@ -446,6 +525,7 @@ export function buildPerformanceCurve(
       unrealized_pnl: money(unrealized),
       dividends: money(state.dividends),
       gross_invested: money(state.grossInvested),
+      market_value: money(marketValue),
       return_on_gross_invested_pct: state.grossInvested > 0 ? round((pnl / state.grossInvested) * 100, 2) : null,
     })
   }
