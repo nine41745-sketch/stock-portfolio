@@ -1,5 +1,14 @@
 # Production Release Status
 
+## Update — migration `analysis_cron_runs` v1.41.50 รันบน Cloud แล้ว (2026-12-07; ไม่มีเวอร์ชันใหม่)
+
+- ก่อนรัน (อ่านโครงสร้างอย่างเดียว): ไม่มีตาราง `analysis_cron_runs` ไม่มีฟังก์ชัน และไม่มีรายการ cron ใน `schema_migrations`; cron เขียนสถานะแบบ best-effort (`recordCronRuns` เตือนใน log แล้วทำงานต่อ) และ `/api/daily-analyses/today` ถอยเป็น null เมื่ออ่านตารางไม่ได้ จึงไม่กระทบการทำงานก่อนรัน
+- รัน: เจ้าของยืนยันว่ามี backup และอนุมัติรัน `supabase/migration_analysis_cron_runs_v1.41.50.sql` (เนื้อหาตรงไฟล์บน main `d236cfd`) บน `etzoreksiwcbuwtbxozv` ผ่าน Supabase MCP `apply_migration` ชื่อ `analysis_cron_runs_v1_41_50` สำเร็จ ไม่มี error
+- ตรวจหลังรัน (query เทียบเท่า `verify_analysis_cron_runs_v1.41.50.sql`, ไม่ได้รันไฟล์ verify ตัวไฟล์): ตารางมี, RLS เปิด, policy เดียว `analysis_cron_runs_select_own` (SELECT, authenticated), `authenticated` มีแค่ SELECT, `anon` ไม่มีสิทธิ์, constraint ครบ 8 ตัว, ตารางว่าง (0 แถว)
+- **ผลต่างจากที่ออกแบบ:** `service_role` มี SELECT/INSERT/UPDATE/DELETE ทั้งหมด (ไฟล์ migration ตั้งใจให้ SELECT + INSERT เท่านั้น และ comment ในไฟล์ verify ระบุ "service_role SELECT + INSERT only") สาเหตุที่เป็นไปได้: Supabase ให้สิทธิ์เริ่มต้นกับตารางใหม่ใน `public` และ migration `REVOKE` เฉพาะ `PUBLIC, anon, authenticated` ไม่รวม `service_role` (ต่างจาก v1.41.62 ที่ REVOKE รวม `service_role`) — ยังไม่ได้พิสูจน์สาเหตุ. ความเสี่ยงต่ำ (`service_role` ใช้ฝั่งเซิร์ฟเวอร์และข้าม RLS อยู่แล้ว) แต่ไม่ตรงเจตนา ยังไม่ได้แก้ ต้องอนุมัติแยก: `REVOKE UPDATE, DELETE ON TABLE public.analysis_cron_runs FROM service_role;` พร้อมแก้ไฟล์ migration/เทสต์ใน PR แยก (SQL ต้องมีผู้ตรวจอิสระ)
+- ยังไม่ได้ยืนยัน: cron รอบแรกหลังรัน (premarket 12:45/13:45 UTC) เขียนแถวลงตารางได้จริงและหน้าวิเคราะห์แสดงสถานะรอบ — ตรวจได้หลังรอบนั้นแบบอ่านอย่างเดียว (นับแถว ไม่อ่านเนื้อหา)
+- Rollback: `supabase/rollback_analysis_cron_runs_v1.41.50.sql`
+
 ## In review — v1.41.66 (มี SQL; แก้ไฟล์ migration ของ v1.41.62)
 
 - Scope: **migration v1.41.62 ล้มบน Cloud** (`apply_migration` 2026-12-06 ~22:2xZ หลังเจ้าของอนุมัติรัน v1.41.62 → v1.41.63): `ERROR 42703: column s.created_at does not exist` ในขั้นย้ายทุนตั้งต้นเป็นรายการ OPENING. `supabase/schema.sql` มี `user_settings.created_at` แต่ฐานข้อมูลจริงไม่มี (คอลัมน์เวลาที่มี: `capital_updated_at`, `cash_updated_at`, `dime_updated_at`, `portfolio_updated_at`, `updated_at`) Local DB ที่สร้างจาก `schema.sql` จึงไม่เจอ
