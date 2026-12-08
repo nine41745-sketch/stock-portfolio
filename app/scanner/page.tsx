@@ -3,7 +3,6 @@ import { createClient } from '@/lib/supabase/server'
 import { resolveActivePortfolio } from '@/lib/portfolio-context'
 import AppTabs from '@/components/navigation/AppTabs'
 import ScannerWorkspace from '@/components/portfolio/ScannerWorkspace'
-import InvestingSinceBadge from '@/components/portfolio/InvestingSinceBadge'
 import InactivityPinLock from '@/components/auth/InactivityPinLock'
 import PortfolioRequiredNotice from '@/components/portfolio/PortfolioRequiredNotice'
 
@@ -16,7 +15,7 @@ export default async function ScannerPage() {
   const portfolio = await resolveActivePortfolio(user.id, supabase)
   if (portfolio.mode === 'empty') return (
     <div className="min-h-screen bg-gray-950 p-4 md:p-8">
-      <InactivityPinLock /><InvestingSinceBadge /><AppTabs />
+      <InactivityPinLock /><AppTabs />
       <PortfolioRequiredNotice />
     </div>
   )
@@ -40,7 +39,6 @@ export default async function ScannerPage() {
   return (
     <div className="min-h-screen bg-gray-950 p-4 md:p-8">
       <InactivityPinLock />
-      <InvestingSinceBadge />
       <AppTabs />
       <div className="mx-auto w-full max-w-7xl">
         <ScannerWorkspace holdingSymbols={holdingSymbols} activePortfolioId={portfolio.portfolioId} />
