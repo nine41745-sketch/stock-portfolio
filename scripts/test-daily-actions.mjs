@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { buildActionPlan, buildActionRow, parsePlanText, PLAN_GROUP_ORDER } from '../lib/action-plan.ts'
+import { buildActionPlan, buildActionRow, isAwaitCashHold, parsePlanText, PLAN_GROUP_ORDER } from '../lib/action-plan.ts'
 import { applyRecentTradeExecutionGuard } from '../lib/analysis-execution-guard.ts'
 
 const read = file => fs.readFileSync(file, 'utf8')
@@ -140,6 +140,14 @@ const awaitPlan = buildActionPlan({ analyses: { AWT: cashFlip('$1,000.50 availab
 assert.deepEqual(awaitPlan.rows.map(row => [row.symbol, row.group]), [['AWT', 'AWAIT_CASH'], ['HLD', 'HOLD']], 'the await-cash group sits between BUY and HOLD')
 assert.deepEqual(awaitPlan.rows[0].awaitCash, { minBuyUsd: 1600, availableUsd: 1000.5, shortfallUsd: 599.5 })
 assert.deepEqual([awaitPlan.totals.counts.AWAIT_CASH, awaitPlan.totals.counts.HOLD, awaitPlan.totals.buyUsd], [1, 1, 0], 'await-cash rows never add to the buy total')
+// v1.41.81: the portfolio page badge uses the same rule as the daily actions group
+assert.equal(isAwaitCashHold(cashFlip('$14.21')), true, 'a HOLD created by the BUY_CASH guard is an await-cash hold')
+assert.equal(isAwaitCashHold(analysisFor('HOLD')), false, 'a plain AI HOLD is not')
+assert.equal(isAwaitCashHold({ ...cashFlip('$14.21'), recommendation: { action: 'BUY', buyConditions: '', sellConditions: '' } }), false, 'only a final HOLD counts')
+assert.equal(isAwaitCashHold({ ...cashFlip('$14.21'), error: 'FAILED' }), false, 'a failed analysis never counts')
+assert.equal(isAwaitCashHold({ ...analysisFor('HOLD'), decisionTrace: { aiProposedAction: 'BUY', steps: [{ guard: 'BUY_CAPACITY', from: 'BUY', to: 'HOLD', note: '' }] } }), false, 'the concentration cap is not a cash problem')
+assert.equal(isAwaitCashHold(undefined), false)
+assert.equal(buildActionRow('AWT', cashFlip('$14.21'), null, false, 10).group === 'AWAIT_CASH', isAwaitCashHold(cashFlip('$14.21')), 'the page group and the shared rule agree')
 assert.ok(read('lib/position-sizing.ts').includes('holding.current_price * shares * 0.05'), 'the 5% minimum lot used on the page matches the sizing guard')
 const fallbackPlan = buildActionPlan({ analyses: { AAA: analysisFor('HOLD') } })
 assert.deepEqual(fallbackPlan.rows.map(row => row.symbol), ['AAA'], 'without a held list the analysed symbols are used')
@@ -211,6 +219,8 @@ for (const id of ['daily-action-await-cash', 'daily-actions-workspace', 'daily-a
 
 // ---------- the portfolio page has no per-holding AI button any more ----------
 const dashboard = read('components/portfolio/PortfolioDashboard.tsx')
+assert.equal(dashboard.split('{latestActionLabel(analysis)}').length - 1, 2, 'v1.41.81: both holding rows (desktop and mobile) use the shared latest-action label')
+assert.ok(dashboard.includes('if (isAwaitCashHold(analysis)) return AWAIT_CASH_LABEL') && dashboard.includes('isAwaitCashHold(analysis) ? AWAIT_CASH_LABEL : SIGNAL_LABEL[action]'), 'the portfolio badges show the await-cash label for BUY_CASH holds')
 assert.ok(!dashboard.includes("fetch('/api/analyze'"), 'the portfolio page no longer starts an analysis')
 assert.ok(!dashboard.includes('handleAnalyze') && !dashboard.includes('loadingSymbol'), 'the analysis handler and its loading state are gone')
 assert.ok(!dashboard.includes('วิเคราะห์ AI') || !/>\s*[^<]*วิเคราะห์ AI/.test(dashboard.replace(/\/\/.*$/gm, '')), 'no button is labelled วิเคราะห์ AI')

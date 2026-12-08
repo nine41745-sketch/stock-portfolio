@@ -14,6 +14,7 @@ import { AUTO_LOGOUT_MS, AUTO_LOGOUT_WARN_MS, FALLBACK_USD_THB_RATE } from '@/li
 import { refreshExchangeRate, useCurrency } from '@/lib/currency-store'
 import { HeaderActions } from '@/components/navigation/HeaderParts'
 import { getAthState } from '@/lib/ath'
+import { isAwaitCashHold, PLAN_GROUP_LABEL } from '@/lib/action-plan'
 import { peKindHint, peKindLabel } from '@/lib/pe-kind'
 import { getImportantSupportState } from '@/lib/important-support'
 
@@ -39,6 +40,13 @@ const SIGNAL_STYLE: Record<string, string> = {
 }
 const SIGNAL_LABEL: Record<string, string> = {
   BUY: '🟢 ซื้อเพิ่ม', HOLD: '🟡 ถือต่อ', SELL_PARTIAL: '🟠 ขายบางส่วน', SELL_ALL: '🔴 ขายทั้งหมด',
+}
+// v1.41.81: ป้ายล่าสุดของหุ้น — HOLD ที่เกิดจากด่านเงินสด (BUY_CASH) ขึ้นเป็น "รอเงินเพื่อช้อน" ให้ตรงกับหน้าคำแนะนำวันนี้ (คำสั่งสุทธิยังเป็น HOLD)
+const AWAIT_CASH_LABEL = `💵 ${PLAN_GROUP_LABEL.AWAIT_CASH}`
+function latestActionLabel(analysis: DetailedAnalysisResult): string {
+  if (analysis.error) return '⚠️ วิเคราะห์ไม่สำเร็จ'
+  if (isAwaitCashHold(analysis)) return AWAIT_CASH_LABEL
+  return SIGNAL_LABEL[analysis.recommendation?.action] ?? 'ผลล่าสุด'
 }
 // v1.41.48 (decision trace): ป้ายบอกว่า guard ตัวไหนเปลี่ยนคำแนะนำของ AI
 const DECISION_GUARD_LABEL: Record<string, string> = {
@@ -782,7 +790,7 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <span className={`inline-flex items-center whitespace-nowrap rounded-md border px-2.5 py-1 text-xs font-semibold ${SIGNAL_STYLE[action]}`}>
-              {SIGNAL_LABEL[action]}
+              {isAwaitCashHold(analysis) ? AWAIT_CASH_LABEL : SIGNAL_LABEL[action]}
             </span>
             {analysis.analysedAt && (
               <span className="text-[11px] text-gray-500" data-testid="analysis-run-meta">
@@ -1285,7 +1293,7 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
                               className="mr-2 rounded-lg border border-purple-500/30 bg-purple-500/10 px-2.5 py-1 text-xs font-medium text-purple-300 transition-colors hover:bg-purple-500/20"
                               data-testid="holding-latest-action"
                             >
-                              {analysis.error ? '⚠️ วิเคราะห์ไม่สำเร็จ' : SIGNAL_LABEL[analysis.recommendation?.action] ?? 'ผลล่าสุด'}
+                              {latestActionLabel(analysis)}
                             </button>
                           ) : (
                             <span className="mr-2 text-[11px] text-gray-600" data-testid="holding-no-analysis">ยังไม่มีผลวิเคราะห์</span>
@@ -1369,7 +1377,7 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
                       className="flex-1 rounded-lg border border-purple-500/30 bg-purple-500/10 py-2 text-xs font-medium text-purple-300 transition-colors"
                       data-testid="holding-latest-action"
                     >
-                      {analysis.error ? '⚠️ วิเคราะห์ไม่สำเร็จ' : SIGNAL_LABEL[analysis.recommendation?.action] ?? 'ผลล่าสุด'}
+                      {latestActionLabel(analysis)}
                     </button>
                   ) : (
                     <span className="flex flex-1 items-center justify-center text-[11px] text-gray-600" data-testid="holding-no-analysis">ยังไม่มีผลวิเคราะห์</span>
