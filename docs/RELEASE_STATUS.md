@@ -1,5 +1,15 @@
 # Production Release Status
 
+## In review — v1.41.78 (ไม่มี SQL; ตัดส่วนที่ไม่ใช้ตัดสินใจซื้อขายตามที่เจ้าของเลือก)
+
+- Scope (UI อย่างเดียว ไม่แตะ API/สูตร/ข้อมูล):
+  - `/command-center`: ตัดการ์ดภาพรวม (ซ้ำหน้าพอร์ต) และการ์ด "ตลาดและ Risk Intelligence"; คงคำเตือนราคา Holdings ไม่ครบ และย้ายเวลาจากผู้ให้บริการ (`quote.providerTimestamp`) ไปบรรทัดราคาใน Watchlist
+  - `/transactions`: ตัดกล่อง Dividend Intelligence (ลบ `components/portfolio/DividendIntelligence.tsx`; API `/api/dividend-intelligence` ยังอยู่)
+  - `/risk`: ตัดจำลองสถานการณ์และแผง SEC risk (`lib/risk.ts` และไฟล์ `SecRiskPanel.tsx` ยังอยู่ มีเทสต์ของตัวเอง)
+  - `/intelligence`: ตัดตาราง Sentiment รายวัน (สรุป 7/30 วันยังอยู่ที่หน้าคำแนะนำวันนี้)
+- เทสต์: `scripts/test-risk.mjs` เปลี่ยนจากบังคับให้มีจำลองสถานการณ์เป็นตรวจว่าถูกตัดออกตามเจตนา; `scripts/qa/authenticated-browser.mjs` เอาขั้นตอนของส่วนที่ตัดออก (ยังไม่ได้รัน QA แบบ label)
+- Rollback: revert PR และ Promote deployment ก่อนหน้า
+
 ## Released — v1.41.77 (Production; ไม่มี SQL)
 
 - Merged: PR #274 squash `c0aa1b7a022c98ef3418f4362e1a8b375a942200` head `ca767ecfe8755a7ae89482d94cc2fb9b6b9bbfcf` (CI `verify`/`security-audit`/`guard` ผ่าน) รายละเอียดงานดูหัวข้อ "In review — v1.41.77" ด้านล่าง

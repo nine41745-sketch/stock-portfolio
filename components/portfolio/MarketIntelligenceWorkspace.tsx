@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import type { Benchmark, Counts, Insight, Trend, Impact } from '@/lib/market-intelligence'
+import type { Benchmark, Insight, Trend, Impact } from '@/lib/market-intelligence'
 
 type NewsItem = { symbol: string; headline: string; headlineTh: string; source: string; datetime: number; url: string; impact: Impact }
 type Payload = {
@@ -23,25 +23,6 @@ function validArticleUrl(url: string): string | null {
 async function errorText(response: Response, fallback: string): Promise<string> {
   try { const body = await response.json() as { error?: unknown }; return typeof body.error === 'string' ? body.error : fallback }
   catch { return fallback }
-}
-function ScoreCard({ label, value }: { label: string; value: Counts }) {
-  return (
-    <div className="rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900/50 p-4">
-      <p className="text-sm font-semibold text-gray-700 dark:text-gray-300">{label}</p>
-      <p className="mt-2 text-2xl font-bold text-gray-950 dark:text-white">{value.score === null ? 'ข้อมูลไม่พอ' : (value.score > 0 ? '+' : '') + value.score}</p>
-      <p className="mt-1 text-xs text-gray-600 dark:text-gray-400">คะแนนข่าว -100 ถึง +100 (จำแนกได้ {value.sample} หัวข้อ)</p>
-      <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-800">
-        {value.sample > 0 ? (
-          <>
-            <div className="bg-green-500" style={{ width: (100 * value.positive / value.sample) + '%' }} />
-            <div className="bg-gray-500" style={{ width: (100 * value.neutral / value.sample) + '%' }} />
-            <div className="bg-red-500" style={{ width: (100 * value.negative / value.sample) + '%' }} />
-          </>
-        ) : null}
-      </div>
-      <p className="mt-2 text-xs text-gray-600 dark:text-gray-400">บวก {value.positive} · กลาง {value.neutral} · ลบ {value.negative} · ไม่ชัดเจน {value.unknown}</p>
-    </div>
-  )
 }
 
 export default function MarketIntelligenceWorkspace() {
@@ -105,7 +86,7 @@ export default function MarketIntelligenceWorkspace() {
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-gray-950 dark:text-white">🧠 วิเคราะห์ตลาดและข่าวพอร์ต</h1>
-          <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">Market Brief · News Impact · Sentiment Trend</p>
+          <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">Market Brief · News Impact</p>
         </div>
         <button type="button" disabled={loading || briefLoading} onClick={reload} className="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-4 py-2 text-sm text-gray-700 dark:text-gray-300 disabled:opacity-50">↻ รีเฟรช</button>
       </header>
@@ -162,30 +143,6 @@ export default function MarketIntelligenceWorkspace() {
                 </article>
               ))}
             </div>
-          </section>
-          <section className="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900/40 p-4 sm:p-5">
-            <h2 className="text-lg font-bold text-gray-950 dark:text-white">📉 Sentiment จากข่าวที่เคยใช้วิเคราะห์</h2>
-            <p className="mt-1 text-xs text-gray-600 dark:text-gray-400">{data.sentiment.methodology}</p>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <ScoreCard label="ย้อนหลัง 7 วัน" value={data.sentiment.week} />
-              <ScoreCard label="ย้อนหลัง 30 วัน" value={data.sentiment.month} />
-            </div>
-            <h3 className="mt-4 text-sm font-semibold text-gray-700 dark:text-gray-300">จำนวนข่าวที่จัดประเภทได้ตามวันที่วิเคราะห์</h3>
-            <div className="mt-2 max-h-64 space-y-2 overflow-y-auto">
-              {data.sentiment.days.map(day => <div key={day.date} className="flex items-center gap-2 text-xs">
-                <span className="w-24 shrink-0 text-gray-600 dark:text-gray-400">{day.date}</span>
-                <div className="flex h-3 min-w-0 flex-1 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-800">
-                  {day.sample > 0 && <>
-                    <div className="bg-green-500" style={{ width: day.positive * 100 / day.sample + '%' }} />
-                    <div className="bg-gray-500" style={{ width: day.neutral * 100 / day.sample + '%' }} />
-                    <div className="bg-red-500" style={{ width: day.negative * 100 / day.sample + '%' }} />
-                  </>}
-                </div>
-                <span className="w-12 text-right text-gray-600 dark:text-gray-400">{day.sample} เรื่อง</span>
-              </div>)}
-              {!data.sentiment.days.length && <p className="text-sm text-gray-600 dark:text-gray-400">ยังไม่มีข้อมูลข่าวย้อนหลังที่ใช้ได้</p>}
-            </div>
-            <p className="mt-3 text-xs text-gray-600 dark:text-gray-400">ทั้งหมด {data.sentiment.uniqueHeadlines} หัวข้อไม่ซ้ำภายใน 30 วัน · ไม่ใช่คะแนน Sentiment ทั้งตลาด</p>
           </section>
           {data.warnings.length > 0 && <div role="status" className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 p-4 text-xs text-yellow-800 dark:text-yellow-300">{data.warnings.map((w, i) => <p key={i}>⚠️ {w}</p>)}</div>}
           <p className="text-xs text-gray-600 dark:text-gray-400">แหล่งข้อมูล: Finnhub · ประวัติการวิเคราะห์ของพอร์ต · Groq AI เฉพาะเมื่อกดสร้าง Brief · ไม่ซื้อขายหุ้นอัตโนมัติ</p>

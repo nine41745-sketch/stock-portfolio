@@ -1,11 +1,9 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import AllocationPlanner from './AllocationPlanner'
 import SmartDcaPlanner from './SmartDcaPlanner'
 import SmartDipBuying from './SmartDipBuying'
-import SecRiskPanel from './SecRiskPanel'
-import { calculatePortfolioStressScenario } from '@/lib/risk'
 
 interface RiskPosition {
   symbol: string
@@ -89,10 +87,6 @@ export default function RiskDashboard() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
-  const [scenarioMode, setScenarioMode] = useState<'market' | 'industry' | 'symbols'>('market')
-  const [scenarioIndustry, setScenarioIndustry] = useState('')
-  const [scenarioSymbol, setScenarioSymbol] = useState('')
-  const [shockPct, setShockPct] = useState(-20)
 
   const reload = () => {
     setLoading(true)
@@ -112,7 +106,6 @@ export default function RiskDashboard() {
       .then(payload => {
         if (cancelled) return
         setData(payload)
-        setScenarioSymbol(current => current || payload.positions[0]?.symbol || '')
       })
       .catch(reason => {
         if (!cancelled) setError(reason instanceof Error ? reason.message : 'โหลด Risk ไม่สำเร็จ')
@@ -123,14 +116,6 @@ export default function RiskDashboard() {
 
     return () => { cancelled = true }
   }, [reloadKey])
-
-  const scenario = useMemo(() => {
-    if (!data || !Number.isFinite(shockPct)) return null
-    const unpricedSymbols = data.data_quality?.unpriced_symbols ?? []
-    if (scenarioMode === 'market') return calculatePortfolioStressScenario(data, { type: 'market', shock_pct: shockPct }, unpricedSymbols)
-    if (scenarioMode === 'industry') return calculatePortfolioStressScenario(data, { type: 'industry', industry: scenarioIndustry || data.sectors[0]?.industry || '', shock_pct: shockPct }, unpricedSymbols)
-    return calculatePortfolioStressScenario(data, { type: 'symbols', shocks: { [scenarioSymbol || data.positions[0]?.symbol || '']: shockPct } }, unpricedSymbols)
-  }, [data, scenarioMode, scenarioIndustry, scenarioSymbol, shockPct])
 
   if (loading) {
     return <div data-risk-dashboard className="risk-dashboard rounded-xl border border-gray-800 bg-gray-900/40 p-6 text-sm text-gray-400">กำลังคำนวณ Portfolio Risk...</div>
@@ -155,7 +140,7 @@ export default function RiskDashboard() {
       <section className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-white">🛡️ ความเสี่ยงพอร์ต</h1>
-          <p className="mt-1 text-sm text-gray-400">ดูการกระจุกตัว เงินสด Stop Risk และจำลองสถานการณ์แบบ deterministic</p>
+          <p className="mt-1 text-sm text-gray-400">ดูการกระจุกตัว เงินสด และ Stop Risk</p>
         </div>
         <button type="button" onClick={reload} className="rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-xs font-semibold text-gray-300 hover:bg-gray-800">↻ รีเฟรช</button>
       </section>
@@ -268,49 +253,6 @@ export default function RiskDashboard() {
       <AllocationPlanner positions={data.positions} dimeBalance={data.balances.dime_balance} />
       <SmartDcaPlanner />
       <SmartDipBuying />
-      <SecRiskPanel />
-
-      <section className="rounded-xl border border-gray-800 bg-gray-900/40 p-4">
-        <h2 className="font-bold text-white">จำลองสถานการณ์</h2>
-        <p className="mt-1 text-xs text-gray-500">คำนวณจากราคาที่มีอยู่ในคำขอนี้เท่านั้น; เงินสดคงเดิมและผลจำลองไม่ถูกบันทึก</p>
-        <div className="mt-4 flex flex-wrap items-end gap-3">
-          <label className="text-xs text-gray-400">ประเภทสถานการณ์
-            <select value={scenarioMode} onChange={event => setScenarioMode(event.target.value as typeof scenarioMode)} className="mt-1 block rounded-lg border border-gray-700 bg-gray-950 px-3 py-2 text-sm text-white">
-              <option value="market">Market-wide shock</option><option value="industry">Industry shock</option><option value="symbols">หุ้นรายตัว</option>
-            </select>
-          </label>
-          {scenarioMode === 'industry' && <label className="text-xs text-gray-400">Industry
-            <select value={scenarioIndustry || data.sectors[0]?.industry || ''} onChange={event => setScenarioIndustry(event.target.value)} className="mt-1 block rounded-lg border border-gray-700 bg-gray-950 px-3 py-2 text-sm text-white">
-              {data.sectors.map(sector => <option key={sector.industry} value={sector.industry}>{sector.industry}</option>)}
-            </select>
-          </label>}
-          {scenarioMode === 'symbols' && <label className="text-xs text-gray-400">หุ้น
-            <select value={scenarioSymbol || data.positions[0]?.symbol || ''} onChange={event => setScenarioSymbol(event.target.value)} className="mt-1 block rounded-lg border border-gray-700 bg-gray-950 px-3 py-2 text-sm text-white">
-              {data.positions.map(position => <option key={position.symbol} value={position.symbol}>{position.symbol}</option>)}
-            </select>
-          </label>}
-          <label className="text-xs text-gray-400">การเปลี่ยนแปลง %
-            <input type="number" min="-100" max="100" step="1" value={shockPct} onChange={event => setShockPct(Number(event.target.value))} className="mt-1 block w-28 rounded-lg border border-gray-700 bg-gray-950 px-3 py-2 text-sm text-white" />
-          </label>
-          <div className="flex gap-2">
-            {[-10, -20, -30].map(value => (
-              <button key={value} type="button" onClick={() => setShockPct(value)} className={`rounded-lg border px-3 py-2 text-xs font-semibold ${shockPct === value ? 'border-red-500/50 bg-red-500/15 text-red-200' : 'border-gray-700 bg-gray-900 text-gray-400 hover:bg-gray-800'}`}>{value}%</button>
-            ))}
-          </div>
-        </div>
-        {scenario && (
-          <div className="mt-4 space-y-3">
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-lg bg-gray-950/70 p-3"><p className="text-xs text-gray-500">มูลค่าพอร์ตก่อนจำลอง</p><p className="mt-1 font-bold text-white">{money(scenario.baseline_portfolio_value)}</p></div>
-              <div className="rounded-lg bg-gray-950/70 p-3"><p className="text-xs text-gray-500">Simulated P/L</p><p className={`mt-1 font-bold ${scenario.simulated_pnl < 0 ? 'text-red-300' : 'text-green-300'}`}>{money(scenario.simulated_pnl)}</p></div>
-              <div className="rounded-lg bg-gray-950/70 p-3"><p className="text-xs text-gray-500">มูลค่าพอร์ตหลังจำลอง</p><p className="mt-1 font-bold text-white">{money(scenario.new_portfolio_value)}</p></div>
-              <div className="rounded-lg bg-gray-950/70 p-3"><p className="text-xs text-gray-500">Coverage ของหุ้นที่จำลอง</p><p className="mt-1 font-bold text-white">{percent(scenario.coverage_pct)} · {scenario.affected_symbols.length}/{data.data_quality?.priced_holding_count ?? data.positions.length} หุ้นที่มีราคา</p></div>
-            </div>
-            <p className="text-xs text-gray-400">สมมติฐาน: {scenario.assumptions.join(' · ')}</p>
-            {scenario.unpriced_symbols.length > 0 && <p className="text-xs text-amber-300">ราคาขาดหาย จึงไม่รวมในการจำลอง: {scenario.unpriced_symbols.join(', ')}</p>}
-          </div>
-        )}
-      </section>
 
       <section className="rounded-xl border border-gray-800 bg-gray-950/50 p-4 text-xs leading-relaxed text-gray-500">
         <p><strong className="text-gray-300">Read-only:</strong> หน้านี้อ่าน Holdings, Cash และ Stop จาก Trade Plan เพื่อคำนวณเท่านั้น ไม่แก้ Holdings, Cost Basis, Cash, Transaction Ledger หรือ Trade Plan และไม่สร้าง BUY/SELL</p>

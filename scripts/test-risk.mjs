@@ -106,12 +106,10 @@ assert.match(ui, /สัดส่วนหุ้นใหญ่สุด/, 'Posi
 assert.match(ui, /การกระจุกตัวตามอุตสาหกรรม/, 'Industry concentration must be visible')
 assert.match(ui, /สัดส่วนเงินสด/, 'Cash percentage must be visible')
 assert.match(ui, /ขาดทุนหากถึง Stop/, 'Portfolio stop loss must be visible')
-assert.match(ui, /จำลองสถานการณ์/, 'Stress scenario must be available')
-assert.match(ui, /-20/, 'A -20% shock preset is required')
-assert.match(ui, /Market-wide shock/, 'Stress UI must include portfolio-wide scenario')
-assert.match(ui, /Industry shock/, 'Stress UI must include industry concentration scenario')
-assert.match(ui, /Simulated P\/L/, 'Stress UI must show multi-position simulated P/L')
-assert.match(ui, /Coverage ของหุ้นที่จำลอง/, 'Stress UI must disclose scenario coverage')
+// v1.41.78: owner removed the stress-scenario section and the SEC risk panel from this page (not used for buy/sell decisions);
+// the calculation in lib/risk.ts keeps its tests above
+assert.doesNotMatch(ui, /จำลองสถานการณ์|Simulated P\/L|calculatePortfolioStressScenario/, 'stress scenario UI was removed on purpose')
+assert.doesNotMatch(ui, /SecRiskPanel/, 'SEC risk panel was removed from the risk page on purpose')
 assert.match(ui, /สัญญาณความเสี่ยง/, 'Deterministic rebalance flags must be visible')
 assert.match(ui, /ไม่สร้าง BUY\/SELL/, 'No-auto-trade safety must be explicit')
 assert.match(ui, /data-risk-dashboard/, 'Risk-specific light-theme contrast rules must be scoped to the Risk dashboard')
