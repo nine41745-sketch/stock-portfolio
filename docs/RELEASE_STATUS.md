@@ -1,5 +1,13 @@
 # Production Release Status
 
+## In review — v1.41.76 (ไม่มี SQL; ย้ายป้ายสถานะตลาด/เวอร์ชัน + หน้าผลงานแสดง THB)
+
+- Scope: สถานะตลาด + ป้ายเวอร์ชันย้ายไปชิดขวาในแถวเมนูแท็บ (`data-testid="app-status-badges"`); แถบปุ่มเฉพาะหน้า (`#app-header-actions`) ซ่อนเองด้วย `empty:hidden` เมื่อหน้าไม่มีปุ่ม
+  - หน้าผลงาน: เพิ่ม `/performance` ใน THB_PAGES; `formatMoney` แปลง USD → THB ตอนแสดงผลด้วยเรทวันนี้ มีข้อความกำกับว่าเป็นค่าประมาณ (ไม่ใช่เรท ณ วันที่ซื้อขาย) เปอร์เซ็นต์ไม่เปลี่ยน
+  - ไม่แตะ API/สูตร; ไม่มี SQL
+- ยังไม่ได้ตรวจ: หน้าตาจริงบนจอโน้ตบุ๊ก (ป้ายจะตกบรรทัดล่างถ้าแถวไม่พอ)
+- Rollback: revert PR และ Promote deployment ก่อนหน้า
+
 ## In review — v1.41.75 (ไม่มี SQL; Next.js 16.4.6 → 16.5.0, Dependabot #249)
 
 - Scope: `next` และ `eslint-config-next` 16.4.6 → 16.5.0 (ตรึงแบบ exact เหมือนเดิม) ทำจาก main ล่าสุดแทนการ merge branch ของ Dependabot เดิม (ฐานเก่า, verify ล้ม 2026-12-06)

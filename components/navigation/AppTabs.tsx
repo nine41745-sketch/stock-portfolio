@@ -210,7 +210,8 @@ export default function AppTabs() {
         </div>
       )}
 
-      <nav className="mb-2 flex gap-2 overflow-x-auto rounded-xl border border-gray-800 bg-gray-900/50 p-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="เมนูหลัก">
+      <div className="mb-2 flex flex-wrap items-center gap-2 rounded-xl border border-gray-800 bg-gray-900/50 p-2">
+      <nav className="flex min-w-0 max-w-full gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="เมนูหลัก">
         {TABS.map(tab => {
           const active = tab.href === '/trade-plan'
             ? planWorkspace
@@ -231,14 +232,14 @@ export default function AppTabs() {
           )
         })}
       </nav>
-
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-800 bg-gray-900/30 px-3 py-2" data-testid="app-subheader">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2" data-testid="app-status-badges">
           <MarketStatusBadge />
           <VersionBadge />
         </div>
-        <div id={HEADER_ACTIONS_ID} className="flex flex-wrap items-center justify-end gap-2" />
       </div>
+
+      {/* v1.41.76: แถบปุ่มเฉพาะหน้า แสดงเฉพาะหน้าที่ส่งปุ่มมา (empty:hidden) */}
+      <div id={HEADER_ACTIONS_ID} className="mb-2 flex flex-wrap items-center justify-end gap-2 rounded-xl border border-gray-800 bg-gray-900/30 px-3 py-2 empty:hidden" data-testid="app-subheader" />
 
       {planWorkspace ? (
         <nav className="mb-5 flex gap-2 overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="เมนูย่อยแผน">
