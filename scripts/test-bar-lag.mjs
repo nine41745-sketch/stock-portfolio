@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { barFreshnessItem, barLagSessions, CALENDAR_LAST_YEAR, droppedLatestRowAt, lastCompletedSessionDate, summarizeStaleBars, tradingSessionsAfter } from '../lib/market-status.ts'
+import { barFreshnessItem, barLagSessions, staleBarNotice, CALENDAR_LAST_YEAR, droppedLatestRowAt, lastCompletedSessionDate, summarizeStaleBars, tradingSessionsAfter } from '../lib/market-status.ts'
 
 // v1.41.56: the daily bar behind the indicators must be measured against the last completed US session (ET calendar,
 // NYSE holidays and early closes), never against the Thai calendar day. Measurement only: indicator values are not adjusted.
@@ -126,6 +126,22 @@ assert.ok(premarket.includes('summarizeStaleBars((rawHoldings as any[]).flatMap(
 assert.ok(premarket.includes("console.warn('[premarket-cron] baseline daily bars behind (sessions)', baselineFreshness)") && premarket.includes('baselineFreshness.stale.length > 0 || baselineFreshness.unknown.length > 0 || !baselineFreshness.calendarCovered'), 'pre-market cron warns on stale, unknown and an expired calendar only')
 assert.ok(premarket.includes('holding, technical: baseline.technical, earnings:'), 'pre-market still reuses the baseline indicators (unchanged behaviour)')
 const types = read('types/index.ts')
+const dashboardSource = read('components/portfolio/PortfolioDashboard.tsx')
 assert.ok(types.includes('barLagSessions?: number | null') && types.includes('lastBarAt?: string | null') && types.includes('droppedLatestBarAt?: string | null'), 'saved technical snapshot may carry the new fields')
+
+// v1.41.57: display-only notice built from the stored fields
+assert.equal(staleBarNotice({ barLagSessions: 0, lastBarAt: YAHOO('2026-11-24') }), null, 'a current bar shows no notice')
+assert.equal(staleBarNotice({ barLagSessions: null, lastBarAt: null }), null, 'unknown lag shows no notice')
+assert.equal(staleBarNotice({}), null, 'older rows without the fields show no notice')
+assert.equal(staleBarNotice(null), null); assert.equal(staleBarNotice(undefined), null)
+assert.equal(staleBarNotice({ barLagSessions: -1 }), null, 'a negative lag is ignored')
+assert.equal(staleBarNotice({ barLagSessions: Number.NaN }), null)
+const notice1 = staleBarNotice({ barLagSessions: 1, lastBarAt: YAHOO('2026-11-23') })
+assert.ok(notice1 && notice1.includes('1 วันซื้อขาย') && notice1.includes('2026-11-23'), 'the notice names the lag and the newest bar day')
+assert.ok(staleBarNotice({ barLagSessions: 2, lastBarAt: null })?.includes('2 วันซื้อขาย'), 'the notice still works without a bar date')
+assert.ok(dashboardSource.includes("import { staleBarNotice } from '@/lib/market-status'") && dashboardSource.includes('const staleBarNoticeText = staleBarNotice(t)') && dashboardSource.includes('{staleBarNoticeText && ('), 'the analysis card shows the notice from the stored technical snapshot')
+assert.ok(!indicators.includes('retryDeadlineAt') && !fs.existsSync('lib/bar-fetch-policy.ts'), 'no re-fetch policy: indicator values are never changed')
+assert.ok(indicators.includes('const [{ bars, source, droppedLatestAt }, weeklyBars] = await Promise.all(['), 'the daily bars still come straight from the single fetch')
+assert.ok(daily.includes('getTechnicalIndicators(holding.symbol),') && !daily.includes('retry'), 'daily cron fetches indicators exactly as before')
 
 console.log('Bar lag regression passed: ET calendar, holidays, early close, daylight saving and stored fields')

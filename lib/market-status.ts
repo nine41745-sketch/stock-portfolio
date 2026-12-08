@@ -280,6 +280,15 @@ export function droppedLatestRowAt(raw: Array<{ date?: Date | string | null }>, 
   return latestKeptAt === null || iso > latestKeptAt ? iso : null
 }
 
+// v1.41.57 (แสดงผลอย่างเดียว): ข้อความเตือนในหน้าผลวิเคราะห์เมื่อ bar รายวันที่ใช้คำนวณตัวชี้วัดช้ากว่า session ที่ควรจบแล้ว
+// ใช้ค่า barLagSessions ที่เก็บไว้ตอนคำนวณ (ไม่คำนวณใหม่ตามเวลาที่เปิดดู) ไม่ดึงข้อมูลและไม่เปลี่ยนค่าตัวชี้วัดใดๆ; null เมื่อไม่ล่าช้าหรือไม่มีข้อมูล (แถวเก่าที่ไม่มีฟิลด์)
+export function staleBarNotice(technical: { barLagSessions?: number | null; lastBarAt?: string | null } | null | undefined): string | null {
+  const lag = technical?.barLagSessions
+  if (typeof lag !== 'number' || !Number.isFinite(lag) || lag <= 0) return null
+  const day = technical?.lastBarAt ? barSessionKey(technical.lastBarAt) : null
+  return `ตัวชี้วัดรายวันล่าช้า ${lag} วันซื้อขาย${day ? ` (bar ล่าสุด ${day})` : ''} — EMA/RSI/MACD/แนวรับ/แนวต้านอาจยังไม่รวมวันล่าสุด`
+}
+
 // แปลง technical snapshot ที่เก็บไว้เป็นรายการตรวจความล่าช้า (ใช้ร่วมกันทั้งสอง cron; แถวเก่าที่ไม่มีฟิลด์ใหม่ได้ค่า null/undefined ไม่ throw)
 export function barFreshnessItem(
   symbol: string,
