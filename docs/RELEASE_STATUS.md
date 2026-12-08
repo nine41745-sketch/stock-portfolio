@@ -1,5 +1,13 @@
 # Production Release Status
 
+## In review — v1.41.75 (ไม่มี SQL; Next.js 16.4.6 → 16.5.0, Dependabot #249)
+
+- Scope: `next` และ `eslint-config-next` 16.4.6 → 16.5.0 (ตรึงแบบ exact เหมือนเดิม) ทำจาก main ล่าสุดแทนการ merge branch ของ Dependabot เดิม (ฐานเก่า, verify ล้ม 2026-12-06)
+  - lockfile ใหม่: `@next/safe-image-optimization` 0.0.5 + แพ็กเกจแพลตฟอร์ม (ทั้งหมด MIT, optional, ไม่มี install script), `sharp` 0.35.5 → 0.35.6 (Next ระบุ ^0.35.6); `npm audit --omit=dev` 0 ช่องโหว่
+  - ไม่แก้โค้ดแอป; เทสที่ตรึงเวอร์ชันใน `scripts/test-critical.mjs` อัปเดตตามเจตนา (ไม่ลด assertion)
+- ต้องดูหลัง Promote: หน้าเว็บทั่วไปและรูปภาพ (Image Optimization เปลี่ยนไส้ใน)
+- Rollback: revert PR และ Promote deployment ก่อนหน้า
+
 ## Released — v1.41.74 (Production; รวม v1.41.72–v1.41.74; ไม่มี SQL)
 
 - Merged: PR #267 (v1.41.72) squash `31511564008490be579c50cb82c1efe3fdb590d0` head `68f4b7ee8bb1b365a605ab7fac0430e4d0995ed5`; PR #268 (v1.41.73) squash `e8fd126f98fb038f5ec652b7f5655083e7869ba4` head `d62fe396d70b4275f61af4d7882ee894fcf0daa3`; PR #269 (v1.41.74) squash `77a10d3ada9d214a3c40a80e45987138e9ff5c54` head `f46a6ae81bfc5a3abfad32634da1cae7cc3bed04` (CI `verify`/`security-audit`/`guard` ผ่านทุก PR) รายละเอียดงานดูหัวข้อ "In review" ของแต่ละรุ่นด้านบน
