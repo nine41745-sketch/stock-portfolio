@@ -1,5 +1,13 @@
 # Production Release Status
 
+## In review — v1.41.72 (ไม่มี SQL; ทำความสะอาดหน้าผลงาน)
+
+- Scope: หน้า "ผลงาน" เอากล่องเหลือง FX Attribution (ยังไม่พร้อมคำนวณ) และการ์ด ปันผล / ค่าธรรมเนียมที่บันทึก / P/L YTD ออก แล้วจัด Grid ของการ์ดที่เหลือใหม่ (`lg:grid-cols-5` + col-span)
+  - ไม่แตะสูตร: `fx_attribution` ใน API ยังเป็น `unavailable`, คอลัมน์ปันผลในตารางรายหุ้นยังอยู่
+  - `scripts/test-journal-performance.mjs` เปลี่ยนจากตรวจว่ากล่อง FX อยู่ เป็นตรวจว่ากล่อง/การ์ดถูกเอาออกและ API ยังรายงาน unavailable
+- ยังไม่ได้ทำ: Header ร่วม / สวิตช์สกุลเงินทุกหน้า / รวมแท็บสแกน (PR ถัดไป v1.41.73–74)
+- Rollback: revert PR; ต้อง Stage/Promote ถึงจะเห็นบนเว็บ
+
 ## Released — v1.41.71 (Production; ไม่มี SQL; เวลาจริงในประวัติการอัปเดตระบบ)
 
 - Merged: PR #265 squash `e682f1ac8074becb8bf5828dfbf427f202b99688` (head `e95886693b711fd2096e84bcd7fa643582fdd593`; CI `verify`/`security-audit`/`guard` ผ่าน) รายละเอียดงานดูหัวข้อ "In review — v1.41.71" ด้านล่าง
