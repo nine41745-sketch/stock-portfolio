@@ -7,6 +7,16 @@
   - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
 - Rollback: revert PR และ Promote deployment ก่อนหน้า
 
+## Released — v1.41.81 (Production; ไม่มี SQL)
+
+- Merged: PR #281 squash `d8aec13083811ebf9697df80a31a7f86fe773fa2` head `633c59a663cfc979dd9e0b3ff570c37e293e6940` รายละเอียดงานดูหัวข้อ "In review — v1.41.81" ด้านล่าง
+- Staged: `dpl_69uiuuFb2s1RBEL5JHpB4Rg66pCJ` สร้าง 2026-12-08T21:08:44Z (2026-12-09 04:08:44 +07:00) ครั้งเดียวจาก worktree สะอาดที่ `d8aec130…`; READY, `meta.sourceGitSha` = `d8aec13083811ebf9697df80a31a7f86fe773fa2`, alias ของ deployment ว่าง, build log: Critical regression tests passed (`# fail 0`) + Build Completed
+- Promoted: **2026-12-08T21:10:57Z (2026-12-09 04:10:57 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` เท่านั้น นอกชั่วโมง cron; เจ้าของอนุมัติ Stage+Promote ตามประโยคที่ระบุ SHA/โดเมน/rollback; ไม่เพิ่ม/ลบโดเมน ไม่แตะ env หรือ DB
+- หลัง Promote: ทั้งสองโดเมนชี้ `dpl_69uiuuFb2s1RBEL5JHpB4Rg66pCJ`; `/daily-actions` แบบไม่ล็อกอิน redirect (307) ไป `/login` ทั้งสองโดเมน
+- Rollback target: `dpl_8K1123nZnN7LMFwEVi5DmCHB4bhW` (v1.41.80) ถัดไป `dpl_4nZ9tVWC7z89EBHZBeod4waAKN7X` (v1.41.79)
+- ไม่ได้ทำ: QA หลังล็อกอิน, Production DB read-only checks: NOT APPROVED
+- ยังไม่ได้ตรวจ: หน้าจริงหลังล็อกอิน (เจ้าของดูหลัง Ctrl+F5)
+
 ## Released — v1.41.80 (Production; ไม่มี SQL)
 
 - Merged: PR #279 squash `96d0f9fc57f273f1ae6ad34c8c69c4dcbfa0749e` head `b5dd91d70b504fcb2d27dec2d9f8689383da8053` (CI `verify`/`security-audit`/`guard` ผ่าน) รายละเอียดงานดูหัวข้อ "In review — v1.41.80" ด้านล่าง
