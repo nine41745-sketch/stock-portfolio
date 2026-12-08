@@ -1,5 +1,15 @@
 # Production Release Status
 
+## Released — v1.41.79 (Production; รวม v1.41.78–v1.41.79; ไม่มี SQL)
+
+- Merged: PR #276 (v1.41.78) squash `3f1259e1f1350f33fd53a877722dc265e4c5676c` head `223993c285f3805371818e8dc256826e15893dea`; PR #277 (v1.41.79) squash `9b5907a36d4563e0d4a4da24340f5d6edcf18aa4` head `fc121bd5d40ec3c0b0f15d7678f9376bd0d8b379` (รวม main เข้า branch ด้วย merge ปกติ ไม่ force-push; conflict เป็น line ending ล้วน) CI `verify`/`security-audit`/`guard` ผ่านทุก PR รายละเอียดงานดูหัวข้อ "In review" ของแต่ละรุ่นด้านล่าง
+- Staged: `dpl_4nZ9tVWC7z89EBHZBeod4waAKN7X` สร้าง 2026-12-08T20:26:30Z (2026-12-09 03:26:30 +07:00) ครั้งเดียวจาก worktree สะอาดที่ `9b5907a3…`; READY/STAGED, `meta.sourceGitSha` = `9b5907a36d4563e0d4a4da24340f5d6edcf18aa4`, alias ของ deployment ว่าง, build log: Critical regression tests passed + Build Completed
+- Promoted: **2026-12-08T20:28:05Z (2026-12-09 03:28:05 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` เท่านั้น นอกชั่วโมง cron; เจ้าของอนุมัติ Stage+Promote ตามประโยคที่ระบุ SHA/โดเมน/rollback; ไม่เพิ่ม/ลบโดเมน ไม่แตะ env หรือ DB
+- หลัง Promote: ทั้งสองโดเมนชี้ `dpl_4nZ9tVWC7z89EBHZBeod4waAKN7X`; `/daily-actions` แบบไม่ล็อกอิน redirect ไป `/login` ตามปกติ
+- Rollback target: `dpl_EU6MAEME5ymnMzLBscxo7PoEaVLV` (v1.41.77) ถัดไป `dpl_DscMXASDv1y4vPh9zugqqUrF3RyA` (v1.41.76)
+- ไม่ได้ทำ: Staged functional QA (URL ตอบ 503 จาก guard), authenticated browser QA แบบ label (สคริปต์แก้ตามส่วนที่ตัดออกใน v1.41.78), Production DB read-only checks: NOT APPROVED
+- ยังไม่ได้ตรวจ: หน้าจริงหลังล็อกอิน (เจ้าของดูหลัง Ctrl+F5)
+
 ## In review — v1.41.79 (ไม่มี SQL; THB ยอดเงินในหน้าอื่น — ต่อจาก v1.41.78)
 
 - Scope: เพิ่ม `/daily-actions`, `/command-center`, `/transactions`, `/trade-plan`, `/risk` ใน THB_PAGES (กลุ่ม `AMOUNT_ONLY_THB_PAGES`)
