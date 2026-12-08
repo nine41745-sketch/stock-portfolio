@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import { useMoneyFormatter } from '@/lib/currency-store'
 import {
   calculateAllocationSnapshot,
   calculateNewMoneyPlan,
@@ -50,6 +51,8 @@ export default function AllocationPlanner({
   positions: PositionInput[]
   dimeBalance: number
 }) {
+  // v1.41.80: ยอดเงินแสดงตามสกุลที่เลือก (ราคาต่อหุ้นคง USD)
+  const amount = useMoneyFormatter(value => money(value))
   const [targets, setTargets] = useState<Record<string, string>>({})
   const [savedTargets, setSavedTargets] = useState<AllocationTargetInput[]>([])
   const [loading, setLoading] = useState(true)
@@ -253,7 +256,7 @@ export default function AllocationPlanner({
             {draftSnapshot.rows.map(row => (
               <tr key={row.asset_key} className="border-b border-gray-900 text-gray-300">
                 <td className="px-2 py-3 font-bold text-white">{row.asset_key === 'DIME' ? '💵 DIME Cash' : row.asset_key}</td>
-                <td className="px-2 py-3 text-right">{money(row.current_value)}</td>
+                <td className="px-2 py-3 text-right">{amount(row.current_value)}</td>
                 <td className="px-2 py-3 text-right">{pct(row.current_pct)}</td>
                 <td className="px-2 py-3 text-right">
                   <input type="number" min="0" max="100" step="0.01"
@@ -263,7 +266,7 @@ export default function AllocationPlanner({
                     className="w-24 rounded-lg border border-gray-700 bg-gray-950 px-2 py-1.5 text-right text-sm text-white" />
                 </td>
                 <td className={`px-2 py-3 text-right font-semibold ${(row.gap_amount ?? 0) > 0 ? 'text-green-300' : (row.gap_amount ?? 0) < 0 ? 'text-red-300' : 'text-gray-400'}`}>
-                  {row.gap_amount === null ? '—' : `${row.gap_amount >= 0 ? '+' : ''}${money(row.gap_amount)}`}
+                  {row.gap_amount === null ? '—' : `${row.gap_amount >= 0 ? '+' : ''}${amount(row.gap_amount)}`}
                 </td>
                 <td className="px-2 py-3 text-right">{row.gap_pct === null ? '—' : `${row.gap_pct >= 0 ? '+' : ''}${row.gap_pct.toFixed(2)}%`}</td>
                 <td className={`px-2 py-3 text-xs font-semibold ${statusClass(row.status)}`}>{statusLabel(row.status)}</td>
@@ -282,7 +285,7 @@ export default function AllocationPlanner({
               <div key={row.asset_key} className="flex items-center justify-between rounded-lg bg-gray-900/70 px-3 py-2 text-xs">
                 <span className="font-semibold text-gray-300">{row.asset_key}</span>
                 <span className={(row.gap_amount ?? 0) > 0 ? 'text-green-300' : (row.gap_amount ?? 0) < 0 ? 'text-red-300' : 'text-gray-400'}>
-                  {row.gap_amount === null ? '—' : `${row.gap_amount >= 0 ? 'เพิ่ม ' : 'เกิน '}${money(Math.abs(row.gap_amount))}`}
+                  {row.gap_amount === null ? '—' : `${row.gap_amount >= 0 ? 'เพิ่ม ' : 'เกิน '}${amount(Math.abs(row.gap_amount))}`}
                 </span>
               </div>
             )) : <p className="py-4 text-center text-xs text-gray-600">บันทึกเป้าหมายรวม 100% ก่อน</p>}
@@ -309,7 +312,7 @@ export default function AllocationPlanner({
                   <p className="text-gray-500">หลังเติมประมาณ {pct(item.projected_pct)}</p>
                 </div>
                 <div className="text-right">
-                  <p className="font-bold text-green-300">+{money(item.amount)}</p>
+                  <p className="font-bold text-green-300">+{amount(item.amount)}</p>
                   <p className="text-gray-500">{pct(item.pct_of_new_money)} ของเงินใหม่</p>
                 </div>
               </div>

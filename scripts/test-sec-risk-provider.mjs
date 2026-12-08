@@ -108,9 +108,14 @@ assert.match(route, /requirePhaseAPortfolio\(\)/, 'SEC API requires a validated 
 assert.match(route, /p_user_id: context\.userId[\s\S]*p_portfolio_id: context\.portfolioId/, 'SEC symbols are read from selected portfolio only')
 assert.match(route, /slice\(0, 4\)/, 'Route caps issuer requests at four portfolio symbols')
 assert.doesNotMatch(route, /export async function (POST|PUT|PATCH|DELETE)|\.insert\(|\.update\(|\.delete\(|\.upsert\(/, 'SEC risk endpoint remains GET-only and read-only')
-const panel = fs.readFileSync('components/portfolio/SecRiskPanel.tsx', 'utf8')
-assert.match(panel, /onClick=\{load\}/, 'SEC requests are user-triggered')
-assert.doesNotMatch(panel, /useEffect\(/, 'SEC panel does not poll or request data on mount')
-assert.match(panel, /เนื้อหา filing ยังไม่ได้วิเคราะห์/, 'Filing index links are not represented as filing-content analysis')
+// v1.41.80: the SEC risk panel was removed from the UI (owner decision in v1.41.78); nothing may call /api/sec-risk on its own
+assert.ok(!fs.existsSync('components/portfolio/SecRiskPanel.tsx'), 'the unused SEC risk panel component is deleted')
+for (const dir of ['components', 'app']) {
+  for (const entry of fs.readdirSync(dir, { recursive: true })) {
+    const file = `${dir}/${entry}`
+    if (!/\.(tsx|ts)$/.test(file) || file.startsWith('app/api/')) continue
+    assert.ok(!fs.readFileSync(file, 'utf8').includes('/api/sec-risk'), `${file} must not request SEC risk data`)
+  }
+}
 
 console.log('✓ SEC bundle synthetic budget: four-symbol cap, invocation-wide deadline/attempt budget, 1.1s pacing, fail-closed User-Agent and bounded retry passed')

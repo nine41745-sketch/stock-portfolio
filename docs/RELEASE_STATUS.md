@@ -1,5 +1,11 @@
 # Production Release Status
 
+## In review — v1.41.80 (ไม่มี SQL; THB ส่วนย่อยหน้าความเสี่ยง + ลบ SecRiskPanel)
+
+- Scope: `AllocationPlanner`, `SmartDcaPlanner`, `SmartDipBuying` ใช้ `useMoneyFormatter` กับยอดเงิน (มูลค่า, gap, งบ, Reserve, DIME คงเหลือ, ค่าธรรมเนียม, ยอดซื้อ, stop exposure); ราคาอ้างอิง/ราคาสังเกต/โซน/ราคา indicative คง USD
+  - ลบ `components/portfolio/SecRiskPanel.tsx` (ไม่มีหน้าไหนใช้ตั้งแต่ v1.41.78); `/api/sec-risk` และเทสต์ของ route ยังอยู่; `scripts/test-sec-risk-provider.mjs` เปลี่ยนจากตรวจไฟล์ panel เป็นตรวจว่าไม่มีหน้า/คอมโพเนนต์ไหนเรียก `/api/sec-risk`
+- Rollback: revert PR และ Promote deployment ก่อนหน้า
+
 ## Released — v1.41.79 (Production; รวม v1.41.78–v1.41.79; ไม่มี SQL)
 
 - Merged: PR #276 (v1.41.78) squash `3f1259e1f1350f33fd53a877722dc265e4c5676c` head `223993c285f3805371818e8dc256826e15893dea`; PR #277 (v1.41.79) squash `9b5907a36d4563e0d4a4da24340f5d6edcf18aa4` head `fc121bd5d40ec3c0b0f15d7678f9376bd0d8b379` (รวม main เข้า branch ด้วย merge ปกติ ไม่ force-push; conflict เป็น line ending ล้วน) CI `verify`/`security-audit`/`guard` ผ่านทุก PR รายละเอียดงานดูหัวข้อ "In review" ของแต่ละรุ่นด้านล่าง
