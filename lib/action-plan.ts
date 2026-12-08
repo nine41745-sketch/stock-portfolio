@@ -138,6 +138,17 @@ function emptyRow(symbol: string, stale: boolean): ActionPlanRow {
   }
 }
 
+// v1.41.81: กติกาเดียวสำหรับทุกหน้า — ผลวิเคราะห์ที่คำสั่งสุทธิเป็น HOLD เพราะด่าน BUY_CASH ปรับจาก BUY (เงินไม่พอไม้ขั้นต่ำ)
+function findBuyCashStep(steps: DecisionTraceStep[]): DecisionTraceStep | undefined {
+  return steps.find(step => step?.guard === 'BUY_CASH')
+}
+
+export function isAwaitCashHold(result: DetailedAnalysisResult | null | undefined): boolean {
+  if (!result || result.error || result.recommendation?.action !== 'HOLD') return false
+  const steps = result.decisionTrace?.steps
+  return Array.isArray(steps) && findBuyCashStep(steps) !== undefined
+}
+
 // เงินที่พร้อมใช้ ณ ด่าน BUY_CASH อยู่ในข้อความ note ("เงินสดใน Dime ที่พร้อมใช้ $14.21 ...") — ไม่มีให้ใช้งบจากเช็กลิสต์แทน
 const NOTE_CASH_PATTERN = /\$(\d[\d,]*(?:\.\d+)?)/
 
@@ -147,7 +158,7 @@ function awaitCashInfo(
   price: number | null,
   heldShares: number | null,
 ): ActionPlanRow['awaitCash'] {
-  const cashStep = steps.find(step => step?.guard === 'BUY_CASH')
+  const cashStep = findBuyCashStep(steps)
   if (!cashStep) return null
   const noteMatch = typeof cashStep.note === 'string' ? NOTE_CASH_PATTERN.exec(cashStep.note) : null
   const fromNote = noteMatch ? Number(noteMatch[1].replace(/,/g, '')) : NaN

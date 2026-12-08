@@ -1,5 +1,12 @@
 # Production Release Status
 
+## In review — v1.41.81 (ไม่มี SQL; ป้ายหน้าพอร์ตตรงกับกลุ่ม "รอเงินเพื่อช้อน")
+
+- สาเหตุ: v1.41.77 แยกกลุ่ม "รอเงินเพื่อช้อน" เฉพาะหน้าคำแนะนำวันนี้ ส่วนป้ายผลล่าสุดในหน้าพอร์ตยังแสดงคำสั่งสุทธิ (HOLD → "ถือต่อ") ทำให้หุ้นตัวเดียวกันขึ้นสองป้าย
+- Scope: เพิ่ม `isAwaitCashHold` ใน `lib/action-plan.ts` (HOLD สุดท้าย + มีด่าน `BUY_CASH` ใน decision trace; `buildActionRow` ใช้ตัวหาด่านเดียวกัน) แล้วให้ `PortfolioDashboard` ใช้กับป้ายบนแถวหุ้น (เดสก์ท็อป/มือถือ) และป้ายหัวการ์ดวิเคราะห์ที่เปิดออก
+  - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
+- Rollback: revert PR และ Promote deployment ก่อนหน้า
+
 ## Released — v1.41.80 (Production; ไม่มี SQL)
 
 - Merged: PR #279 squash `96d0f9fc57f273f1ae6ad34c8c69c4dcbfa0749e` head `b5dd91d70b504fcb2d27dec2d9f8689383da8053` (CI `verify`/`security-audit`/`guard` ผ่าน) รายละเอียดงานดูหัวข้อ "In review — v1.41.80" ด้านล่าง
