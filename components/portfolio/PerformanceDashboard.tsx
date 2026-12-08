@@ -2,6 +2,8 @@
 
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
+import { useCurrency } from '@/lib/currency-store'
+import type { DisplayCurrency } from '@/lib/currency-store'
 
 interface ClosedTrade {
   symbol: string
@@ -140,8 +142,13 @@ interface PerformancePayload {
 
 type RangeKey = '1M' | 'YTD' | '1Y' | 'ALL'
 
-function money(value: number | null): string {
+// v1.41.76: คำนวณทุกอย่างเป็น USD เหมือนเดิม แล้วแปลงเป็นบาทตอนแสดงผลด้วยเรทวันนี้ (ประมาณ ไม่ใช่เรท ณ วันที่ซื้อขายจริง)
+function formatMoney(value: number | null, currency: DisplayCurrency = 'usd', rate = 1): string {
   if (value === null || !Number.isFinite(value)) return '—'
+  if (currency === 'thb') {
+    const amount = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.abs(value * rate))
+    return `${value < 0 ? '-' : ''}฿${amount}`
+  }
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: 'USD',
@@ -260,6 +267,8 @@ export default function PerformanceDashboard() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [range, setRange] = useState<RangeKey>('ALL')
+  const { currency, exchangeRate, exchangeRateSource } = useCurrency()
+  const money = (value: number | null) => formatMoney(value, currency, exchangeRate)
 
   useEffect(() => {
     let cancelled = false
@@ -313,6 +322,11 @@ export default function PerformanceDashboard() {
         <div>
           <h1 className="text-2xl font-bold text-white">📈 ผลงานพอร์ต</h1>
           <p className="mt-1 text-sm text-gray-500">อิงธุรกรรมและหุ้นที่ถือจริง · กำไรที่รับรู้คำนวณแบบ FIFO</p>
+          {currency === 'thb' && (
+            <p className="mt-1 text-xs text-amber-300" data-testid="performance-thb-note">
+              ตัวเลขเงินบาทเป็นค่าประมาณ: คูณด้วยเรทวันนี้ {exchangeRate.toFixed(2)}{exchangeRateSource === 'live' ? '' : ' (เรทสำรอง)'} ไม่ใช่เรท ณ วันที่ซื้อขายจริง · เปอร์เซ็นต์ไม่เปลี่ยน
+            </p>
+          )}
         </div>
         <div className={`w-fit rounded-full border px-3 py-1 text-xs font-semibold ${summary.ledger_complete ? 'border-green-800 bg-green-950/40 text-green-300' : 'border-yellow-800 bg-yellow-950/40 text-yellow-300'}`}>
           {summary.ledger_complete ? '✓ Ledger ตรงกับ Holdings' : '⚠ Ledger ยังไม่ตรงกับ Holdings'}

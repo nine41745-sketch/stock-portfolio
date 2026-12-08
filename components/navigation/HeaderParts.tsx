@@ -10,7 +10,7 @@ import { formatChangelogDate } from '@/lib/changelog-date'
 import { useCurrency } from '@/lib/currency-store'
 
 // Pages whose numbers can be shown in THB. Every other page stays USD-only and says so.
-const THB_PAGES = ['/dashboard']
+const THB_PAGES = ['/dashboard', '/performance']
 
 // Badge สถานะตลาด US real-time — อัปเดตทุกนาทีด้วย setInterval (คำนวณฝั่ง client ล้วนๆ ไม่ยิง API)
 export function MarketStatusBadge() {
