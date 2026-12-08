@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { buildActionPlan, PLAN_GROUP_LABEL, PLAN_GROUP_ORDER, type ActionPlanRow, type PlanGroup } from '@/lib/action-plan'
+import { buildActionPlan, MIN_BUY_STEP_PCT, PLAN_GROUP_LABEL, PLAN_GROUP_ORDER, type ActionPlanRow, type PlanGroup } from '@/lib/action-plan'
 import type { DetailedAnalysisResult } from '@/types'
 
 interface DailyAnalysesPayload {
@@ -10,6 +10,7 @@ interface DailyAnalysesPayload {
   analysisDates?: Record<string, string>
   staleSymbols?: string[]
   heldSymbols?: string[]
+  heldShares?: Record<string, number>
   latestDailyAnalysisDate?: string | null
   latestDailyCronRun?: { run_date: string; status: string; processed: number; failed: number; rate_limited: number } | null
 }
@@ -20,6 +21,7 @@ const GROUP_STYLE: Record<PlanGroup, string> = {
   SELL_ALL: 'bg-red-500/15 text-red-400 border-red-500/30',
   SELL_PARTIAL: 'bg-orange-500/15 text-orange-400 border-orange-500/30',
   BUY: 'bg-green-500/15 text-green-400 border-green-500/30',
+  AWAIT_CASH: 'bg-teal-500/15 text-teal-300 border-teal-500/30',
   HOLD: 'bg-yellow-500/15 text-yellow-400 border-yellow-500/30',
   NO_RESULT: 'bg-gray-500/15 text-gray-400 border-gray-500/30',
 }
@@ -28,6 +30,7 @@ const GROUP_ICON: Record<PlanGroup, string> = {
   SELL_ALL: '🔴',
   SELL_PARTIAL: '🟠',
   BUY: '🟢',
+  AWAIT_CASH: '💵',
   HOLD: '🟡',
   NO_RESULT: '⚪',
 }
@@ -89,7 +92,7 @@ function RowCard({ row }: { row: ActionPlanRow }) {
           </p>
         </div>
 
-        {row.group !== 'HOLD' && row.group !== 'NO_RESULT' && (
+        {row.group !== 'HOLD' && row.group !== 'AWAIT_CASH' && row.group !== 'NO_RESULT' && (
           <div className="text-right" data-testid="daily-action-numbers">
             {hasNumbers ? (
               <>
@@ -114,6 +117,18 @@ function RowCard({ row }: { row: ActionPlanRow }) {
         </p>
       )}
 
+      {row.awaitCash && (
+        <p className="mt-2 rounded-lg border border-teal-500/30 bg-teal-500/10 px-3 py-2 text-xs text-teal-100" data-testid="daily-action-await-cash">
+          💵 ไม้ขั้นต่ำ {MIN_BUY_STEP_PCT}% ของที่ถือ{' '}
+          {row.awaitCash.minBuyUsd !== null ? <>≈ {fmtUsd(row.awaitCash.minBuyUsd)}</> : '(คำนวณไม่ได้ เพราะไม่มีราคา/จำนวนหุ้น)'}
+          {row.awaitCash.availableUsd !== null && <> · เงินที่พร้อมใช้ตอนวิเคราะห์ {fmtUsd(row.awaitCash.availableUsd)}</>}
+          {row.awaitCash.shortfallUsd !== null && row.awaitCash.shortfallUsd > 0 && (
+            <> · <span className="font-semibold text-teal-200">ต้องเติมอีกประมาณ {fmtUsd(row.awaitCash.shortfallUsd)}</span></>
+          )}
+          <span className="mt-1 block text-[11px] text-gray-500">คิดจากราคาตอนวิเคราะห์และจำนวนหุ้นที่ถือตอนนี้ · ระบบยังสั่งถือต่อจนกว่าจะวิเคราะห์รอบใหม่หลังเติมเงิน · ไม่ใช่คำแนะนำให้ซื้อ</span>
+        </p>
+      )}
+
       {row.holdDespiteBuyRule && (
         <div className="mt-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-200" data-testid="daily-action-buy-rule">
           <p>📋 เข้าเงื่อนไขซื้อตามกฎ: {row.holdDespiteBuyRule.met.join(' · ')} · งบซื้อตอนวิเคราะห์ {fmtUsd(row.holdDespiteBuyRule.buyingPower)}</p>
@@ -130,7 +145,7 @@ function RowCard({ row }: { row: ActionPlanRow }) {
       )}
 
       {row.reason && <p className="mt-2 text-sm text-gray-400">{row.reason}</p>}
-      {!hasNumbers && row.planText && row.group !== 'HOLD' && row.group !== 'NO_RESULT' && (
+      {!hasNumbers && row.planText && row.group !== 'HOLD' && row.group !== 'AWAIT_CASH' && row.group !== 'NO_RESULT' && (
         <p className="mt-1 text-xs text-gray-500">แผนจาก AI: {row.planText}</p>
       )}
     </div>
@@ -192,6 +207,7 @@ export default function DailyActionsWorkspace() {
     analysisDates: data?.analysisDates,
     staleSymbols: data?.staleSymbols,
     heldSymbols: data?.heldSymbols,
+    heldShares: data?.heldShares,
   }), [data])
 
   const heldCount = data?.heldSymbols?.length ?? plan.rows.length

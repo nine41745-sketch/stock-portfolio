@@ -26,7 +26,7 @@ export async function GET() {
 
   let holdingsQuery = supabase
     .from('holdings')
-    .select('symbol, updated_at')
+    .select('symbol, shares, updated_at')
     .eq('user_id', user.id)
     .gt('shares', 0)
   if (portfolio.mode === 'portfolio') holdingsQuery = holdingsQuery.eq('portfolio_id', portfolio.portfolioId)
@@ -39,10 +39,14 @@ export async function GET() {
 
   const activeSymbols = [...new Set((holdingRows ?? []).map(row => row.symbol as string).filter(Boolean))]
   const holdingUpdatedAtBySymbol = new Map<string, number>()
+  // v1.41.77: จำนวนหุ้นที่ถือ (รวมทุกพอร์ตเมื่อดูรวม) ใช้คำนวณไม้ขั้นต่ำของกลุ่ม "รอเงินเพื่อช้อน"
+  const heldShares: Record<string, number> = {}
   for (const row of holdingRows ?? []) {
     const symbol = String(row.symbol ?? '').toUpperCase()
     if (!symbol) continue
     holdingUpdatedAtBySymbol.set(symbol, parseOptionalTimestamp(row.updated_at as string | null))
+    const shares = Number(row.shares)
+    if (Number.isFinite(shares) && shares > 0) heldShares[symbol] = (heldShares[symbol] ?? 0) + shares
   }
 
   if (activeSymbols.length === 0) {
@@ -50,6 +54,7 @@ export async function GET() {
       analyses: {},
       analysisDates: {},
       heldSymbols: [],
+      heldShares: {},
       latestDailyAnalysisDate: null,
       analysisDate: getThaiDateString(),
       staleSymbols: [],
@@ -172,6 +177,7 @@ export async function GET() {
     analysisDates,
     // v1.41.51: หุ้นที่ถืออยู่ (shares > 0) ให้หน้าคำแนะนำวันนี้แสดงตัวที่ยังไม่มีผลวิเคราะห์ด้วย
     heldSymbols: [...activeSymbols].sort(),
+    heldShares,
     latestDailyAnalysisDate,
     latestDailyCronRun,
     analysisDate: getThaiDateString(),

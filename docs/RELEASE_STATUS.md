@@ -1,5 +1,14 @@
 # Production Release Status
 
+## In review — v1.41.77 (ไม่มี SQL; หน้าคำแนะนำวันนี้แยกกลุ่ม "รอเงินเพื่อช้อน")
+
+- Scope: แถวที่ action สุทธิเป็น HOLD และมีด่าน `BUY_CASH` ใน decision trace (AI เสนอ BUY แต่เงินไม่พอไม้ขั้นต่ำ 5%) แยกเป็นกลุ่ม `AWAIT_CASH` ระหว่าง BUY กับ HOLD
+  - การ์ดแสดงไม้ขั้นต่ำ (ราคาตอนวิเคราะห์ × หุ้นที่ถือ × 5%), เงินที่พร้อมใช้จาก note ของด่าน (สำรองด้วย `buyRuleCheck.buyingPower`) และส่วนที่ขาดโดยประมาณ; ไม่รวมในยอดซื้อ
+  - `/api/daily-analyses/today` คืน `heldShares` เพิ่ม (คอลัมน์ `shares` ของ holdings ผู้ใช้เดิม ขอบเขต user/portfolio เดิม)
+  - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; ไม่แตะ position sizing, prompt, cron หรือกติกา BUY (`BUY_CAPACITY` ยังอยู่กลุ่มถือต่อ)
+- ยังไม่ได้ตรวจ: หน้าจริงหลังล็อกอิน
+- Rollback: revert PR และ Promote deployment ก่อนหน้า
+
 ## Released — v1.41.76 (Production; รวม v1.41.75–v1.41.76; ไม่มี SQL)
 
 - Merged: PR #271 (v1.41.75, Next.js 16.5.0 แทน Dependabot #249 ที่ปิดไป) squash `83cf260e82a3585732360e1f9c18a053b229378d` head `f30f2bb1d2b5380ee436be49b0d24dcf86806e62`; PR #272 (v1.41.76) squash `3cdc9a260afec923db9a7ff7b7c11e4837cf0066` head `3d8688314667e1c47d329e55a5e2d5bd0f5bed00` (CI `verify`/`security-audit`/`guard` ผ่านทุก PR) รายละเอียดงานดูหัวข้อ "In review" ของแต่ละรุ่นด้านบน
