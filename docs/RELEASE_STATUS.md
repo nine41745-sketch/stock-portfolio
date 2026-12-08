@@ -1,5 +1,14 @@
 # Production Release Status
 
+## Released — v1.41.76 (Production; รวม v1.41.75–v1.41.76; ไม่มี SQL)
+
+- Merged: PR #271 (v1.41.75, Next.js 16.5.0 แทน Dependabot #249 ที่ปิดไป) squash `83cf260e82a3585732360e1f9c18a053b229378d` head `f30f2bb1d2b5380ee436be49b0d24dcf86806e62`; PR #272 (v1.41.76) squash `3cdc9a260afec923db9a7ff7b7c11e4837cf0066` head `3d8688314667e1c47d329e55a5e2d5bd0f5bed00` (CI `verify`/`security-audit`/`guard` ผ่านทุก PR) รายละเอียดงานดูหัวข้อ "In review" ของแต่ละรุ่นด้านบน
+- Staged: `dpl_DscMXASDv1y4vPh9zugqqUrF3RyA` สร้าง 2026-12-08T05:20:00Z (12:20:00 +07:00) ครั้งเดียวจาก worktree สะอาดที่ `3cdc9a26…`; READY/STAGED, `meta.sourceGitSha` = `3cdc9a260afec923db9a7ff7b7c11e4837cf0066`, alias ของ deployment ว่าง, build log ไม่มี error
+- Promoted: **2026-12-08T05:22:20Z (12:22:20 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` เท่านั้น ก่อนชั่วโมง cron 06 UTC; เจ้าของอนุมัติ Stage+Promote ในประโยคเดียว (เงื่อนไขเสร็จก่อน 06:00 UTC); ไม่เพิ่ม/ลบโดเมน ไม่แตะ env หรือ DB
+- Rollback target: `dpl_4hiGqfyE8mSUDgo17Wcw1EmfisDp` (v1.41.74, Promote 2026-12-08T04:31:40Z) ถัดไป `dpl_HAeNH6VCGJRkBNmfFrbAvsmTgQHa` (v1.41.71)
+- ไม่ได้ทำ: Staged functional QA (URL ตอบ 503 จาก guard), Production DB read-only checks: NOT APPROVED
+- ยังไม่ได้ตรวจ: หน้าตาจริงหลังล็อกอิน (เจ้าของดูหลัง Ctrl+F5) และรอบ cron 06:15 UTC 2026-12-08 ซึ่งเป็นรอบแรกบน Next.js 16.5.0
+
 ## In review — v1.41.76 (ไม่มี SQL; ย้ายป้ายสถานะตลาด/เวอร์ชัน + หน้าผลงานแสดง THB)
 
 - Scope: สถานะตลาด + ป้ายเวอร์ชันย้ายไปชิดขวาในแถวเมนูแท็บ (`data-testid="app-status-badges"`); แถบปุ่มเฉพาะหน้า (`#app-header-actions`) ซ่อนเองด้วย `empty:hidden` เมื่อหน้าไม่มีปุ่ม
