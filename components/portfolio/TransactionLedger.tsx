@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import ConfirmPanel from '@/components/ui/ConfirmPanel'
 import SyncedTradeCorrection from './SyncedTradeCorrection'
+import { useMoneyFormatter } from '@/lib/currency-store'
 
 type TransactionType = 'BUY' | 'SELL' | 'OPENING_POSITION' | 'DIVIDEND' | 'DEPOSIT' | 'WITHDRAW'
 
@@ -129,6 +130,8 @@ function rowValue(item: TransactionItem) {
 }
 
 export default function TransactionLedger() {
+  // v1.41.79: ยอดรวม/ค่าธรรมเนียม/มูลค่ารายการแสดงตามสกุลที่เลือก (ราคาต่อหุ้นและฟอร์มกรอกคง USD)
+  const amount = useMoneyFormatter(value => money(value))
   const [items, setItems] = useState<TransactionItem[]>([])
   const [summary, setSummary] = useState<Summary>(EMPTY_SUMMARY)
   const [reconciliation, setReconciliation] = useState<ReconciliationRow[]>([])
@@ -348,7 +351,7 @@ export default function TransactionLedger() {
         ].map(([label, value]) => (
           <div key={String(label)} className="rounded-xl border border-gray-800 bg-gray-900 p-4">
             <div className="text-xs text-gray-400">{label}</div>
-            <div className="mt-1 text-lg font-bold text-white">{money(Number(value))}</div>
+            <div className="mt-1 text-lg font-bold text-white">{amount(Number(value))}</div>
           </div>
         ))}
       </div>
@@ -541,8 +544,8 @@ export default function TransactionLedger() {
                     <td className="px-2 py-3 font-semibold text-white">{item.symbol ?? '—'}</td>
                     <td className="px-2 py-3 text-right">{shares(item.shares)}</td>
                     <td className="px-2 py-3 text-right">{money(item.price)}</td>
-                    <td className="px-2 py-3 text-right">{money(item.fee)}</td>
-                    <td className="px-2 py-3 text-right font-medium text-white">{money(rowValue(item))}</td>
+                    <td className="px-2 py-3 text-right">{amount(item.fee)}</td>
+                    <td className="px-2 py-3 text-right font-medium text-white">{amount(rowValue(item))}</td>
                     <td className="max-w-[260px] truncate px-2 py-3" title={item.note ?? ''}>{item.note ?? '—'}</td>
                     <td className="px-2 py-3 text-right whitespace-nowrap">
                       {item.sync_portfolio === false ? <>

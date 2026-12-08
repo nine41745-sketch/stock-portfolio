@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
 import { calculateTradePlanMetrics, type TradePlanSource, type TradePlanStatus } from '@/lib/trade-plan'
 import ConfirmPanel from '@/components/ui/ConfirmPanel'
 import TradePlanExecutionPanel from './TradePlanExecutionPanel'
+import { useMoneyFormatter } from '@/lib/currency-store'
 
 export interface TradePlanPrefill {
   symbol?: string
@@ -144,6 +145,8 @@ function payloadFromDraft(draft: Draft) {
 }
 
 export default function TradePlanWorkspace({ initialDraft }: { initialDraft?: TradePlanPrefill }) {
+  // v1.41.79: งบและขาดทุนสูงสุดแสดงตามสกุลที่เลือก (ราคา Entry/Stop/Target คง USD)
+  const amount = useMoneyFormatter(value => fmtMoney(value))
   const [items, setItems] = useState<TradePlanItem[]>([])
   const [draft, setDraft] = useState<Draft>(() => ({
     ...EMPTY_DRAFT,
@@ -334,8 +337,8 @@ export default function TradePlanWorkspace({ initialDraft }: { initialDraft?: Tr
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4"><p className="text-xs text-gray-500">แผนที่กำลังใช้งาน</p><p className="mt-1 text-2xl font-bold text-white">{summary.active}</p></div>
         <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4"><p className="text-xs text-gray-500">เข้าแล้ว</p><p className="mt-1 text-2xl font-bold text-green-400">{summary.entered}</p></div>
-        <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4"><p className="text-xs text-gray-500">งบแผนที่ใช้งาน</p><p className="mt-1 text-2xl font-bold text-white">{fmtMoney(summary.budget)}</p></div>
-        <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4"><p className="text-xs text-gray-500">ขาดทุนสูงสุดตาม Stop</p><p className="mt-1 text-2xl font-bold text-red-400">{fmtMoney(summary.risk)}</p></div>
+        <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4"><p className="text-xs text-gray-500">งบแผนที่ใช้งาน</p><p className="mt-1 text-2xl font-bold text-white">{amount(summary.budget)}</p></div>
+        <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4"><p className="text-xs text-gray-500">ขาดทุนสูงสุดตาม Stop</p><p className="mt-1 text-2xl font-bold text-red-400">{amount(summary.risk)}</p></div>
       </div>
 
       <form onSubmit={submit} className="rounded-xl border border-gray-800 bg-gray-950/40 p-4">
@@ -394,9 +397,9 @@ export default function TradePlanWorkspace({ initialDraft }: { initialDraft?: Tr
 
         <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
           <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] text-gray-500">Entry กลาง</p><p className="font-bold text-white">{fmtPrice(metrics.entry_mid)}</p></div>
-          <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] text-gray-500">Position Cost</p><p className="font-bold text-white">{fmtMoney(metrics.position_cost)}</p></div>
+          <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] text-gray-500">Position Cost</p><p className="font-bold text-white">{amount(metrics.position_cost)}</p></div>
           <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] text-gray-500">Risk / Share</p><p className="font-bold text-red-400">{fmtPrice(metrics.risk_per_share)}</p></div>
-          <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] text-gray-500">Max Loss @ Stop</p><p className="font-bold text-red-400">{fmtMoney(metrics.risk_amount)}</p></div>
+          <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] text-gray-500">Max Loss @ Stop</p><p className="font-bold text-red-400">{amount(metrics.risk_amount)}</p></div>
           <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] text-gray-500">R:R Target 1</p><p className="font-bold text-green-400">{metrics.rr_target1 === null ? '—' : `${metrics.rr_target1.toFixed(2)}:1`}</p></div>
           <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] text-gray-500">R:R Target 2</p><p className="font-bold text-green-400">{metrics.rr_target2 === null ? '—' : `${metrics.rr_target2.toFixed(2)}:1`}</p></div>
         </div>
@@ -431,9 +434,9 @@ export default function TradePlanWorkspace({ initialDraft }: { initialDraft?: Tr
                     <div><p className="text-[10px] text-gray-600">Add Zone</p><p className="text-sm font-semibold text-cyan-300">{item.add_zone_low === null ? '—' : `${fmtPrice(item.add_zone_low)} – ${fmtPrice(item.add_zone_high)}`}</p></div>
                     <div><p className="text-[10px] text-gray-600">Stop</p><p className="text-sm font-semibold text-red-400">{fmtPrice(item.stop_loss)}</p></div>
                     <div><p className="text-[10px] text-gray-600">Targets</p><p className="text-sm font-semibold text-green-400">{fmtPrice(item.target1)} / {fmtPrice(item.target2)}</p></div>
-                    <div><p className="text-[10px] text-gray-600">Budget</p><p className="text-sm font-semibold text-white">{fmtMoney(item.budget)}</p></div>
+                    <div><p className="text-[10px] text-gray-600">Budget</p><p className="text-sm font-semibold text-white">{amount(item.budget)}</p></div>
                     <div><p className="text-[10px] text-gray-600">จำนวนหุ้นตามแผน</p><p className="text-sm font-semibold text-white">{item.planned_shares?.toFixed(4) ?? 'คำนวณจากงบ'}</p></div>
-                    <div><p className="text-[10px] text-gray-600">Max Loss</p><p className="text-sm font-semibold text-red-400">{fmtMoney(itemMetrics.risk_amount)}</p></div>
+                    <div><p className="text-[10px] text-gray-600">Max Loss</p><p className="text-sm font-semibold text-red-400">{amount(itemMetrics.risk_amount)}</p></div>
                     <div><p className="text-[10px] text-gray-600">R:R T1 / T2</p><p className="text-sm font-semibold text-white">{itemMetrics.rr_target1?.toFixed(2) ?? '—'} / {itemMetrics.rr_target2?.toFixed(2) ?? '—'}</p></div>
                   </div>
 

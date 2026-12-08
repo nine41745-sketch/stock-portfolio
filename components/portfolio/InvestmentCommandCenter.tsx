@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { CURRENT_VERSION } from '@/config/changelog'
 import { limitRows } from '@/lib/limit-rows'
+import { useMoneyFormatter } from '@/lib/currency-store'
 
 /** Allocation targets shown before the list says how many more exist (the Risk page shows all of them). */
 const ALLOCATION_ROW_LIMIT = 20
@@ -105,6 +106,8 @@ function SectionCard({ title, status, source, observedAt, fetchedAt, children, m
 }
 
 export default function InvestmentCommandCenter() {
+  // v1.41.79: เงินสด Dime แสดงตามสกุลที่เลือก (ราคาเป้า/ราคาหุ้นใน Watchlist คง USD)
+  const amount = useMoneyFormatter(value => formatMoney(value))
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -212,7 +215,7 @@ export default function InvestmentCommandCenter() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
         <SectionCard title="เงินสดใน DIME" status={snapshot.sections.balances.status} source={snapshot.sections.balances.source} observedAt={snapshot.sections.balances.observedAt} fetchedAt={snapshot.sections.balances.fetchedAt} message={snapshot.sections.balances.message}>
           <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div><dt className="text-xs text-gray-400">DIME / Buying Power</dt><dd className="mt-1 break-words font-semibold text-white">{formatMoney(snapshot.overview.dimeBalance)}</dd></div>
+            <div><dt className="text-xs text-gray-400">DIME / Buying Power</dt><dd className="mt-1 break-words font-semibold text-white">{amount(snapshot.overview.dimeBalance, 'ยังประเมินไม่ได้')}</dd></div>
           </dl>
           <p className="mt-3 text-xs text-gray-400">เงินสดของพอร์ตคือเงินใน Dime อย่างเดียว เงินในธนาคารอยู่นอกพอร์ตและไม่นับ</p>
         </SectionCard>
