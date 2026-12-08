@@ -1,5 +1,15 @@
 # Production Release Status
 
+## Released — v1.41.80 (Production; ไม่มี SQL)
+
+- Merged: PR #279 squash `96d0f9fc57f273f1ae6ad34c8c69c4dcbfa0749e` head `b5dd91d70b504fcb2d27dec2d9f8689383da8053` (CI `verify`/`security-audit`/`guard` ผ่าน) รายละเอียดงานดูหัวข้อ "In review — v1.41.80" ด้านล่าง
+- Staged: `dpl_8K1123nZnN7LMFwEVi5DmCHB4bhW` สร้าง 2026-12-08T20:44:55Z (2026-12-09 03:44:55 +07:00) ครั้งเดียวจาก worktree สะอาดที่ `96d0f9fc…`; READY/STAGED, `meta.sourceGitSha` = `96d0f9fc57f273f1ae6ad34c8c69c4dcbfa0749e`, alias ของ deployment ว่าง, build log: Critical regression tests passed + Build Completed
+- Promoted: **2026-12-08T20:47:02Z (2026-12-09 03:47:02 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` เท่านั้น นอกชั่วโมง cron; เจ้าของอนุมัติ Stage+Promote ตามประโยคที่ระบุ SHA/โดเมน/rollback; ไม่เพิ่ม/ลบโดเมน ไม่แตะ env หรือ DB
+- หลัง Promote: ทั้งสองโดเมนชี้ `dpl_8K1123nZnN7LMFwEVi5DmCHB4bhW`; `/risk` แบบไม่ล็อกอิน redirect ไป `/login` ตามปกติ
+- Rollback target: `dpl_4nZ9tVWC7z89EBHZBeod4waAKN7X` (v1.41.79) ถัดไป `dpl_EU6MAEME5ymnMzLBscxo7PoEaVLV` (v1.41.77)
+- ไม่ได้ทำ: Staged functional QA (URL ตอบ 503 จาก guard), Production DB read-only checks: NOT APPROVED
+- ยังไม่ได้ตรวจ: หน้าจริงหลังล็อกอิน (เจ้าของดูหลัง Ctrl+F5)
+
 ## In review — v1.41.80 (ไม่มี SQL; THB ส่วนย่อยหน้าความเสี่ยง + ลบ SecRiskPanel)
 
 - Scope: `AllocationPlanner`, `SmartDcaPlanner`, `SmartDipBuying` ใช้ `useMoneyFormatter` กับยอดเงิน (มูลค่า, gap, งบ, Reserve, DIME คงเหลือ, ค่าธรรมเนียม, ยอดซื้อ, stop exposure); ราคาอ้างอิง/ราคาสังเกต/โซน/ราคา indicative คง USD
