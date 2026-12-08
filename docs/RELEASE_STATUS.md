@@ -1,5 +1,16 @@
 # Production Release Status
 
+## Released — v1.41.77 (Production; ไม่มี SQL)
+
+- Merged: PR #274 squash `c0aa1b7a022c98ef3418f4362e1a8b375a942200` head `ca767ecfe8755a7ae89482d94cc2fb9b6b9bbfcf` (CI `verify`/`security-audit`/`guard` ผ่าน) รายละเอียดงานดูหัวข้อ "In review — v1.41.77" ด้านล่าง
+- Staged: `dpl_EU6MAEME5ymnMzLBscxo7PoEaVLV` สร้าง 2026-12-08T19:28:00Z (2026-12-09 02:28:00 +07:00) ครั้งเดียวจาก worktree สะอาดที่ `c0aa1b7a…`; READY/STAGED, `meta.sourceGitSha` = `c0aa1b7a022c98ef3418f4362e1a8b375a942200`, alias ของ deployment ว่าง, build log ไม่มี error (test:critical ผ่าน)
+- Promoted: **2026-12-08T19:29:58Z (2026-12-09 02:29:58 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` เท่านั้น นอกชั่วโมง cron; เจ้าของอนุมัติ Stage+Promote ตามประโยคที่ระบุ SHA/โดเมน/rollback; ไม่เพิ่ม/ลบโดเมน ไม่แตะ env หรือ DB
+- หลัง Promote: ทั้งสองโดเมนชี้ `dpl_EU6MAEME5ymnMzLBscxo7PoEaVLV`; `/daily-actions` แบบไม่ล็อกอิน redirect ไป `/login` ตามปกติ
+- Rollback target: `dpl_DscMXASDv1y4vPh9zugqqUrF3RyA` (v1.41.76) ถัดไป `dpl_4hiGqfyE8mSUDgo17Wcw1EmfisDp` (v1.41.74)
+- ไม่ได้ทำ: Staged functional QA (URL ตอบ 503 จาก guard), Production DB read-only checks สำหรับรุ่นนี้: NOT APPROVED
+- ยังไม่ได้ตรวจ: หน้าจริงหลังล็อกอิน (เจ้าของดูหลัง Ctrl+F5)
+- หมายเหตุ v1.41.76 (Next.js 16.5.0): เจ้าของอนุมัติอ่าน `analysis_cron_runs` แบบ read-only แยกครั้ง — รอบ 2026-12-08 `DAILY_POST_CLOSE` (เริ่ม 06:27 UTC) และ `PREMARKET_TRIGGER` (เริ่ม 14:16 UTC) status `ok` ทุกแถว failed 0 rate_limited 0; รอบ 12:45 UTC ไม่มีแถว (น่าจะข้ามนอกหน้าต่าง pre-market ตามโค้ด ยังไม่ได้ยืนยันจาก log)
+
 ## In review — v1.41.77 (ไม่มี SQL; หน้าคำแนะนำวันนี้แยกกลุ่ม "รอเงินเพื่อช้อน")
 
 - Scope: แถวที่ action สุทธิเป็น HOLD และมีด่าน `BUY_CASH` ใน decision trace (AI เสนอ BUY แต่เงินไม่พอไม้ขั้นต่ำ 5%) แยกเป็นกลุ่ม `AWAIT_CASH` ระหว่าง BUY กับ HOLD
