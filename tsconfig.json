@@ -30,7 +30,7 @@
         "./lib/portfolio-batch-v114"
       ],
       "@/config/changelog": [
-        "./config/changelog-v14171"
+        "./config/changelog-v14172"
       ],
       "@/*": [
         "./*"

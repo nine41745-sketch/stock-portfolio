@@ -245,9 +245,9 @@ function PnlChart({ points }: { points: CurvePoint[] }) {
   )
 }
 
-function StatCard({ label, value, sub, valueClass = 'text-white' }: { label: string; value: string; sub?: string; valueClass?: string }) {
+function StatCard({ label, value, sub, valueClass = 'text-white', className = '' }: { label: string; value: string; sub?: string; valueClass?: string; className?: string }) {
   return (
-    <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4">
+    <div className={`rounded-xl border border-gray-800 bg-gray-900/50 p-4 ${className}`}>
       <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">{label}</p>
       <p className={`mt-2 text-xl font-bold ${valueClass}`}>{value}</p>
       {sub && <p className="mt-1 text-xs text-gray-600">{sub}</p>}
@@ -288,7 +288,6 @@ export default function PerformanceDashboard() {
   const periodStats = useMemo(() => ({
     today: periodDelta(points, 'TODAY'),
     mtd: periodDelta(points, 'MTD'),
-    ytd: periodDelta(points, 'YTD'),
     since: points.length ? points[points.length - 1].pnl : data?.summary.total_pnl ?? null,
   }), [points, data?.summary.total_pnl])
 
@@ -348,10 +347,9 @@ export default function PerformanceDashboard() {
         <StatCard label="P/L รวม" value={money(summary.total_pnl)} valueClass={pnlClass(summary.total_pnl)} sub="รับรู้แล้ว + ยังไม่รับรู้ + ปันผล" />
         <StatCard label="กำไร/ขาดทุนที่รับรู้" value={money(summary.realized_pnl)} valueClass={pnlClass(summary.realized_pnl)} sub={`FIFO · ${summary.closed_trades} รายการขาย`} />
         <StatCard label="กำไร/ขาดทุนที่ยังไม่รับรู้" value={money(summary.unrealized_pnl)} valueClass={pnlClass(summary.unrealized_pnl)} sub="หุ้นที่ยังถืออยู่" />
-        <StatCard label="ปันผล" value={money(summary.dividends)} valueClass={pnlClass(summary.dividends)} />
         <StatCard label="Win Rate" value={summary.win_rate_pct === null ? '—' : `${summary.win_rate_pct.toFixed(1)}%`} sub={`${summary.wins} ดีลกำไร ÷ ${summary.closed_trades} ดีลปิดทั้งหมด (รวมดีลเสมอ) · นับจาก SELL ที่ FIFO ยอมรับ`} />
         <StatCard label="กระแสเงินสุทธิ" value={money(summary.net_cash_flow)} sub={`ฝาก ${money(summary.deposits)} · ถอน ${money(summary.withdrawals)}`} />
-        <StatCard label="มูลค่ารวมตามระบบ" value={money(data.balances.configured_total_value)} sub={`หุ้น + เงินสด Dime ${money(data.balances.dime_balance)}`} />
+        <StatCard className="col-span-2" label="มูลค่ารวมตามระบบ" value={money(data.balances.configured_total_value)} sub={`หุ้น + เงินสด Dime ${money(data.balances.dime_balance)}`} />
       </section>
 
       <section aria-labelledby="advanced-trade-stats-title" className="space-y-3 rounded-xl border border-gray-800 bg-gray-900/40 p-4 sm:p-5">
@@ -359,18 +357,12 @@ export default function PerformanceDashboard() {
           <h2 id="advanced-trade-stats-title" className="font-semibold text-gray-200">สถิติการเทรดขั้นสูง</h2>
           <p className="mt-1 text-xs text-gray-400">หนึ่งดีลคือ SELL ที่ FIFO ยอมรับหนึ่งรายการ แม้จะจับคู่กับหลาย Lot · แสดงเฉพาะ Realized P/L</p>
         </div>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
           <StatCard label="ดีลปิดแล้ว" value={String(data.trade_statistics.closedTrades)} sub={`${data.trade_statistics.winningTrades} ชนะ · ${data.trade_statistics.losingTrades} แพ้ · ${data.trade_statistics.breakevenTrades} เสมอ`} />
           <StatCard label="Average Win" value={money(data.trade_statistics.averageWin)} />
           <StatCard label="Average Loss" value={money(data.trade_statistics.averageLoss)} />
           <StatCard label="Profit Factor" value={data.trade_statistics.profitFactor === null ? 'N/A' : number(data.trade_statistics.profitFactor, 2)} sub="กำไรขั้นต้น ÷ ขาดทุนขั้นต้น" />
-          <StatCard label="Expectancy" value={money(data.trade_statistics.expectancy)} sub="Realized P/L เฉลี่ยต่อดีลปิด" />
-          <StatCard label="ค่าธรรมเนียมที่บันทึก" value={money(data.trade_statistics.totalRecordedFees)} sub="รวมแยกไว้แล้ว; FIFO P/L หักค่าธรรมเนียม BUY/SELL อยู่แล้ว" />
-        </div>
-        <div className="rounded-lg border border-yellow-500/30 bg-yellow-500/15 p-3" role="status">
-          <p className="font-semibold text-yellow-400">FX Attribution · ยังไม่พร้อมคำนวณ</p>
-          <p className="mt-1 text-sm text-yellow-400">{data.fx_attribution.reason}</p>
-          <p className="mt-1 text-xs text-gray-400">ไม่มี source currency, reporting currency หรือ rate date ที่ตรวจสอบได้ จึงไม่ใช้ Spot Rate ปัจจุบันแทนอัตราย้อนหลัง</p>
+          <StatCard className="col-span-2 lg:col-span-1" label="Expectancy" value={money(data.trade_statistics.expectancy)} sub="Realized P/L เฉลี่ยต่อดีลปิด" />
         </div>
         {data.trade_statistics_by_symbol.length > 0 && (
           <div className="overflow-x-auto rounded-lg border border-gray-800">
@@ -403,7 +395,7 @@ export default function PerformanceDashboard() {
         )}
       </section>
 
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-6">
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <div className="col-span-2 lg:col-span-1" data-testid="peak-value-card">
           <StatCard
             label="มูลค่าพอร์ตสูงสุด"
@@ -426,8 +418,7 @@ export default function PerformanceDashboard() {
         </div>
         <StatCard label="P/L ล่าสุด" value={money(periodStats.today)} valueClass={pnlClass(periodStats.today)} sub="เทียบวันตลาดก่อนหน้า" />
         <StatCard label="P/L เดือนนี้" value={money(periodStats.mtd)} valueClass={pnlClass(periodStats.mtd)} />
-        <StatCard label="P/L YTD" value={money(periodStats.ytd)} valueClass={pnlClass(periodStats.ytd)} />
-        <StatCard label="P/L สะสม" value={money(periodStats.since)} valueClass={pnlClass(periodStats.since)} />
+        <StatCard className="col-span-2 lg:col-span-1" label="P/L สะสม" value={money(periodStats.since)} valueClass={pnlClass(periodStats.since)} />
       </section>
 
       <section className="rounded-xl border border-gray-800 bg-gray-900/40 p-4 sm:p-5">
