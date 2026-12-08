@@ -114,12 +114,33 @@ assert.deepEqual(plan.rows.map(row => row.symbol), ['SELLALL', 'SELLP', 'NONUM',
 assert.deepEqual(plan.rows.map(row => row.group), ['SELL_ALL', 'SELL_PARTIAL', 'SELL_PARTIAL', 'BUY', 'BUY', 'HOLD', 'NO_RESULT'])
 assert.equal(plan.rows.find(row => row.symbol === 'HOLDA').stale, true, 'stale flags match symbols case-insensitively')
 assert.equal(plan.rows.find(row => row.symbol === 'SOLD'), undefined, 'a symbol that is not held is not listed')
-assert.deepEqual(plan.totals.counts, { SELL_ALL: 1, SELL_PARTIAL: 2, BUY: 2, HOLD: 1, NO_RESULT: 1 })
+assert.deepEqual(plan.totals.counts, { SELL_ALL: 1, SELL_PARTIAL: 2, BUY: 2, AWAIT_CASH: 0, HOLD: 1, NO_RESULT: 1 })
 assert.equal(plan.totals.buyUsd, 350, 'buy total adds the structured 150 and the text-based 4 x 50')
 assert.equal(plan.totals.sellUsd, 160, 'sell total adds 5 x 20 and 2 x 30; rows without numbers are not guessed')
 assert.equal(plan.totals.missingNumbers, 1, 'rows that need an order but have no numbers are counted')
 assert.equal(plan.totals.latestAnalysedAt, '2026-11-22T03:00:00.000Z', 'the latest analysis time is reported')
-assert.deepEqual(PLAN_GROUP_ORDER, ['SELL_ALL', 'SELL_PARTIAL', 'BUY', 'HOLD', 'NO_RESULT'])
+assert.deepEqual(PLAN_GROUP_ORDER, ['SELL_ALL', 'SELL_PARTIAL', 'BUY', 'AWAIT_CASH', 'HOLD', 'NO_RESULT'])
+
+// ---------- v1.41.77: AI proposed BUY but BUY_CASH turned it into HOLD -> its own "await cash" group (display only) ----------
+const cashFlip = (note, extra = {}) => ({
+  ...analysisFor('HOLD'),
+  usedPrice: 80,
+  decisionTrace: { aiProposedAction: 'BUY', steps: [{ guard: 'BUY_CASH', from: 'BUY', to: 'HOLD', note }] },
+  ...extra,
+})
+const awaitRow = buildActionRow('AWT', cashFlip('ระบบปรับ BUY เป็น HOLD: เงินสดใน Dime ที่พร้อมใช้ $14.21 ไม่พอช้อนขั้นต่ำ 5% ของจำนวนหุ้นที่ถือ'), null, false, 10)
+assert.deepEqual([awaitRow.group, awaitRow.action, awaitRow.label], ['AWAIT_CASH', 'HOLD', 'รอเงินเพื่อช้อน'], 'the net action stays HOLD; only the display group changes')
+assert.deepEqual(awaitRow.awaitCash, { minBuyUsd: 40, availableUsd: 14.21, shortfallUsd: 25.79 }, 'minimum lot = 80 x 10 shares x 5%, shortfall = 40 - 14.21')
+assert.deepEqual([awaitRow.shares, awaitRow.usd], [null, null], 'no buy order numbers are invented for a HOLD')
+const awaitNoShares = buildActionRow('AWT', cashFlip('no amount', { buyRuleCheck: { buyingPower: 3 } }), null, false)
+assert.deepEqual(awaitNoShares.awaitCash, { minBuyUsd: null, availableUsd: 3, shortfallUsd: null }, 'without the held shares the minimum lot is not guessed; cash falls back to the checklist')
+const capacityRow = buildActionRow('CAP', { ...cashFlip(''), decisionTrace: { aiProposedAction: 'BUY', steps: [{ guard: 'BUY_CAPACITY', from: 'BUY', to: 'HOLD', note: '' }] } }, null, false, 10)
+assert.deepEqual([capacityRow.group, capacityRow.awaitCash], ['HOLD', null], 'the concentration cap is not a cash problem and stays in HOLD')
+const awaitPlan = buildActionPlan({ analyses: { AWT: cashFlip('$1,000.50 available'), HLD: analysisFor('HOLD') }, heldSymbols: ['AWT', 'HLD'], heldShares: { AWT: 400 } })
+assert.deepEqual(awaitPlan.rows.map(row => [row.symbol, row.group]), [['AWT', 'AWAIT_CASH'], ['HLD', 'HOLD']], 'the await-cash group sits between BUY and HOLD')
+assert.deepEqual(awaitPlan.rows[0].awaitCash, { minBuyUsd: 1600, availableUsd: 1000.5, shortfallUsd: 599.5 })
+assert.deepEqual([awaitPlan.totals.counts.AWAIT_CASH, awaitPlan.totals.counts.HOLD, awaitPlan.totals.buyUsd], [1, 1, 0], 'await-cash rows never add to the buy total')
+assert.ok(read('lib/position-sizing.ts').includes('holding.current_price * shares * 0.05'), 'the 5% minimum lot used on the page matches the sizing guard')
 const fallbackPlan = buildActionPlan({ analyses: { AAA: analysisFor('HOLD') } })
 assert.deepEqual(fallbackPlan.rows.map(row => row.symbol), ['AAA'], 'without a held list the analysed symbols are used')
 assert.deepEqual(buildActionPlan({ analyses: {}, heldSymbols: [] }).rows, [])
@@ -145,6 +166,8 @@ assert.equal(buildActionRow('TEST', analysisFor('BUY'), null, false).mode, null,
 const todayRoute = read('app/api/daily-analyses/today/route.ts')
 assert.equal(todayRoute.split('heldSymbols').length - 1, 2, 'the route returns the held symbols in both responses')
 assert.ok(todayRoute.includes('heldSymbols: [...activeSymbols].sort()'))
+assert.ok(todayRoute.includes(".select('symbol, shares, updated_at')") && todayRoute.includes('heldShares: {},') && /^\s+heldShares,\r?$/m.test(todayRoute),'v1.41.77: the route returns the held share counts in both responses')
+assert.ok(todayRoute.includes(".eq('user_id', user.id)"), 'held shares stay scoped to the signed-in user')
 assert.ok(!/createServiceClient/.test(todayRoute), 'the route still never uses the service role')
 
 const tabs = read('components/navigation/AppTabs.tsx')
@@ -180,7 +203,9 @@ assert.ok(workspace.includes('response.status === 401 || response.status === 403
 assert.ok(/for \(let i = 0; i < symbols\.length; i\+\+\)/.test(workspace) && workspace.includes("result.error === 'RATE_LIMIT'"), 'holdings are analysed one at a time and stop when the AI quota is full')
 assert.ok(workspace.includes('buildActionPlan({'), 'the page uses the shared plan builder')
 assert.ok(workspace.includes('ไม่ใช่คำสั่งซื้อขาย และไม่ใช่คำแนะนำการลงทุน'), 'the page carries the not-advice notice')
-for (const id of ['daily-actions-workspace', 'daily-actions-summary', 'daily-actions-reanalyze', 'daily-action-time', 'daily-action-numbers', 'daily-action-trace', 'daily-action-stale', 'daily-actions-cron-banner', 'daily-actions-load-failed']) {
+assert.ok(workspace.includes('heldShares: data?.heldShares') && workspace.includes("row.group !== 'AWAIT_CASH'"), 'v1.41.77: the page passes held shares and shows no order numbers for await-cash rows')
+assert.ok(workspace.includes('ต้องเติมอีกประมาณ') && workspace.includes('ระบบยังสั่งถือต่อจนกว่าจะวิเคราะห์รอบใหม่หลังเติมเงิน'), 'the await-cash card says the system still holds until a new analysis')
+for (const id of ['daily-action-await-cash', 'daily-actions-workspace', 'daily-actions-summary', 'daily-actions-reanalyze', 'daily-action-time', 'daily-action-numbers', 'daily-action-trace', 'daily-action-stale', 'daily-actions-cron-banner', 'daily-actions-load-failed']) {
   assert.ok(workspace.includes(`data-testid="${id}"`) || workspace.includes(`data-testid={\`${id}`), `the page exposes ${id}`)
 }
 

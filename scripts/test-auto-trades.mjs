@@ -234,7 +234,8 @@ assert.match(cronRoute, /applyRecentTradeExecutionGuard/, 'Daily analysis must a
 assert.match(cronRoute, /action: result\.recommendation\.action/, 'Daily analysis must persist the guarded action')
 
 const latestAnalysisRoute = fs.readFileSync('app/api/daily-analyses/today/route.ts', 'utf8')
-assert.match(latestAnalysisRoute, /select\('symbol, updated_at'\)/, 'Freshness must read per-holding update timestamps')
+// v1.41.77: shares added for the await-cash minimum lot; updated_at is still read for freshness
+assert.match(latestAnalysisRoute, /select\('symbol, shares, updated_at'\)/, 'Freshness must read per-holding update timestamps')
 assert.match(latestAnalysisRoute, /holdingUpdatedAtBySymbol/, 'Freshness must track changes per symbol')
 assert.match(latestAnalysisRoute, /isAnalysisStale\(latestTimes\[symbol\] \?\? 0, holdingChangedAt\)/, 'Only the changed holding should become hard-stale')
 assert.doesNotMatch(latestAnalysisRoute, /isAnalysisStale\(latestTimes\[symbol\] \?\? 0, latestChangeMs\)/, 'A portfolio-wide clock must not stale every symbol')

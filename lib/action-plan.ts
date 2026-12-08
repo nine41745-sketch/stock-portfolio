@@ -2,17 +2,23 @@
 // ฟังก์ชันบริสุทธิ์ ไม่มี runtime import (มีเฉพาะ import type) เพื่อให้เทสต์โหลดตรงด้วย strip-types
 import type { AnalysisAction, BuyRuleCheck, DecisionTraceStep, DetailedAnalysisResult } from '@/types'
 
-export type PlanGroup = 'SELL_ALL' | 'SELL_PARTIAL' | 'BUY' | 'HOLD' | 'NO_RESULT'
+// v1.41.77: AWAIT_CASH = AI เสนอช้อนเพิ่มแต่ด่าน BUY_CASH ปรับเป็นถือต่อเพราะเงินไม่พอไม้ขั้นต่ำ
+// แยกกลุ่มเพื่อแสดงผลเท่านั้น action สุทธิยังเป็น HOLD ไม่เปลี่ยนกติกาหรือผลการตัดสิน
+export type PlanGroup = 'SELL_ALL' | 'SELL_PARTIAL' | 'BUY' | 'AWAIT_CASH' | 'HOLD' | 'NO_RESULT'
 
-export const PLAN_GROUP_ORDER: PlanGroup[] = ['SELL_ALL', 'SELL_PARTIAL', 'BUY', 'HOLD', 'NO_RESULT']
+export const PLAN_GROUP_ORDER: PlanGroup[] = ['SELL_ALL', 'SELL_PARTIAL', 'BUY', 'AWAIT_CASH', 'HOLD', 'NO_RESULT']
 
 export const PLAN_GROUP_LABEL: Record<PlanGroup, string> = {
   SELL_ALL: 'ขายทั้งหมด',
   SELL_PARTIAL: 'ขายบางส่วน',
   BUY: 'ช้อนเพิ่ม',
+  AWAIT_CASH: 'รอเงินเพื่อช้อน',
   HOLD: 'ถือต่อ',
   NO_RESULT: 'ยังไม่มีผลวิเคราะห์',
 }
+
+// ไม้ซื้อขั้นต่ำ 5% ของจำนวนหุ้นที่ถือ (ต้องตรงกับ lib/position-sizing.ts)
+export const MIN_BUY_STEP_PCT = 5
 
 export type NumbersSource = 'structured' | 'text' | 'none'
 
@@ -38,6 +44,8 @@ export interface ActionPlanRow {
   guardSteps: DecisionTraceStep[]
   // v1.41.59: ผล HOLD ที่เข้าเงื่อนไข BUY ตามเช็กลิสต์ของระบบ (null = ไม่ใช่ HOLD, ไม่เข้าเงื่อนไข หรือผลเก่าที่ไม่มีเช็กลิสต์)
   holdDespiteBuyRule: { met: string[]; buyingPower: number; holdReason: string } | null
+  // v1.41.77: กลุ่มรอเงิน — ไม้ขั้นต่ำ (USD ตามราคาตอนวิเคราะห์) เงินที่พร้อมใช้ตอนวิเคราะห์ และส่วนที่ขาด (null = คำนวณไม่ได้)
+  awaitCash: { minBuyUsd: number | null; availableUsd: number | null; shortfallUsd: number | null } | null
   stale: boolean
 }
 
@@ -56,6 +64,8 @@ export interface ActionPlanInput {
   staleSymbols?: string[]
   // หุ้นที่ถืออยู่ (shares > 0); ไม่ส่งมา = ใช้ symbol ที่มีผลวิเคราะห์
   heldSymbols?: string[]
+  // จำนวนหุ้นที่ถือปัจจุบัน ใช้คำนวณไม้ขั้นต่ำของกลุ่มรอเงิน
+  heldShares?: Record<string, number>
 }
 
 const REASON_MAX_CHARS = 220
@@ -123,8 +133,33 @@ function emptyRow(symbol: string, stale: boolean): ActionPlanRow {
     aiProposedAction: null,
     guardSteps: [],
     holdDespiteBuyRule: null,
+    awaitCash: null,
     stale,
   }
+}
+
+// เงินที่พร้อมใช้ ณ ด่าน BUY_CASH อยู่ในข้อความ note ("เงินสดใน Dime ที่พร้อมใช้ $14.21 ...") — ไม่มีให้ใช้งบจากเช็กลิสต์แทน
+const NOTE_CASH_PATTERN = /\$(\d[\d,]*(?:\.\d+)?)/
+
+function awaitCashInfo(
+  result: DetailedAnalysisResult,
+  steps: DecisionTraceStep[],
+  price: number | null,
+  heldShares: number | null,
+): ActionPlanRow['awaitCash'] {
+  const cashStep = steps.find(step => step?.guard === 'BUY_CASH')
+  if (!cashStep) return null
+  const noteMatch = typeof cashStep.note === 'string' ? NOTE_CASH_PATTERN.exec(cashStep.note) : null
+  const fromNote = noteMatch ? Number(noteMatch[1].replace(/,/g, '')) : NaN
+  const fromCheck = result.buyRuleCheck?.buyingPower
+  const availableUsd = Number.isFinite(fromNote)
+    ? round2(fromNote)
+    : typeof fromCheck === 'number' && Number.isFinite(fromCheck) ? round2(Math.max(0, fromCheck)) : null
+  const minBuyUsd = price !== null && heldShares !== null && heldShares > 0
+    ? round2(price * heldShares * MIN_BUY_STEP_PCT / 100)
+    : null
+  const shortfallUsd = minBuyUsd !== null && availableUsd !== null ? round2(Math.max(0, minBuyUsd - availableUsd)) : null
+  return { minBuyUsd, availableUsd, shortfallUsd }
 }
 
 // ข้อความเงื่อนไข BUY ที่เข้า (เรียงตามลำดับใน prompt) — เกณฑ์อ่านจากเช็กลิสต์ที่บันทึกไว้ ไม่ฮาร์ดโค้ดซ้ำ
@@ -154,6 +189,7 @@ export function buildActionRow(
   result: DetailedAnalysisResult | undefined,
   analysisDate: string | null,
   stale: boolean,
+  heldShares: number | null = null,
 ): ActionPlanRow {
   if (!result || result.error || !result.recommendation) return { ...emptyRow(symbol, stale), analysisDate }
 
@@ -176,7 +212,10 @@ export function buildActionRow(
     guardSteps: Array.isArray(result.decisionTrace?.steps) ? result.decisionTrace.steps : [],
     holdDespiteBuyRule: holdDespiteBuyRule(result),
   }
-  if (action === 'HOLD') return base
+  if (action === 'HOLD') {
+    const awaitCash = awaitCashInfo(result, base.guardSteps, price, heldShares)
+    return awaitCash ? { ...base, group: 'AWAIT_CASH', label: PLAN_GROUP_LABEL.AWAIT_CASH, awaitCash } : base
+  }
 
   // ตัวเลขเชิงโครงสร้างใช้ได้เมื่อตรงกับ action สุดท้าย (guard ที่เปลี่ยน action จะล้างฟิลด์นี้ แต่ตรวจซ้ำอีกชั้น)
   const sizing = result.sizing
@@ -222,7 +261,8 @@ export function buildActionPlan(input: ActionPlanInput): { rows: ActionPlanRow[]
 
   const rows = unique.map(symbol => {
     const entry = bySymbol.get(symbol)
-    return buildActionRow(symbol, entry?.result, entry?.date ?? null, stale.has(symbol))
+    const shares = input.heldShares?.[symbol]
+    return buildActionRow(symbol, entry?.result, entry?.date ?? null, stale.has(symbol), typeof shares === 'number' && Number.isFinite(shares) ? shares : null)
   })
 
   rows.sort((a, b) => {
@@ -233,7 +273,7 @@ export function buildActionPlan(input: ActionPlanInput): { rows: ActionPlanRow[]
   })
 
   const totals: ActionPlanTotals = {
-    counts: { SELL_ALL: 0, SELL_PARTIAL: 0, BUY: 0, HOLD: 0, NO_RESULT: 0 },
+    counts: { SELL_ALL: 0, SELL_PARTIAL: 0, BUY: 0, AWAIT_CASH: 0, HOLD: 0, NO_RESULT: 0 },
     buyUsd: 0,
     sellUsd: 0,
     missingNumbers: 0,
