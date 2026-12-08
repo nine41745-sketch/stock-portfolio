@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { resolveActivePortfolio } from '@/lib/portfolio-context'
 import AppTabs from '@/components/navigation/AppTabs'
+import ScanModeSwitch from '@/components/navigation/ScanModeSwitch'
 import InactivityPinLock from '@/components/auth/InactivityPinLock'
 import DiscoveryWorkspace from '@/components/portfolio/DiscoveryWorkspace'
 import PortfolioRequiredNotice from '@/components/portfolio/PortfolioRequiredNotice'
@@ -19,6 +20,7 @@ export default async function DiscoveryPage() {
   return <div className="min-h-screen bg-gray-50 p-4 dark:bg-gray-950 md:p-8">
     <InactivityPinLock />
     <AppTabs />
+    <div className="mx-auto w-full max-w-7xl"><ScanModeSwitch /></div>
     <DiscoveryWorkspace key={portfolio.portfolioId ?? 'legacy'} activePortfolioId={portfolio.portfolioId} />
   </div>
 }

@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { resolveActivePortfolio } from '@/lib/portfolio-context'
 import AppTabs from '@/components/navigation/AppTabs'
+import ScanModeSwitch from '@/components/navigation/ScanModeSwitch'
 import ScannerWorkspace from '@/components/portfolio/ScannerWorkspace'
 import InactivityPinLock from '@/components/auth/InactivityPinLock'
 import PortfolioRequiredNotice from '@/components/portfolio/PortfolioRequiredNotice'
@@ -41,6 +42,7 @@ export default async function ScannerPage() {
       <InactivityPinLock />
       <AppTabs />
       <div className="mx-auto w-full max-w-7xl">
+        <ScanModeSwitch />
         <ScannerWorkspace holdingSymbols={holdingSymbols} activePortfolioId={portfolio.portfolioId} />
       </div>
     </div>
