@@ -1,6 +1,6 @@
 {
   "name": "stock-portfolio",
-  "version": "1.41.78",
+  "version": "1.41.79",
   "private": true,
   "engines": {
     "node": "22.x"

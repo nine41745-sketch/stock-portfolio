@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import AllocationPlanner from './AllocationPlanner'
 import SmartDcaPlanner from './SmartDcaPlanner'
 import SmartDipBuying from './SmartDipBuying'
+import { useMoneyFormatter } from '@/lib/currency-store'
 
 interface RiskPosition {
   symbol: string
@@ -83,6 +84,8 @@ function stopLabel(position: RiskPosition): string {
 }
 
 export default function RiskDashboard() {
+  // v1.41.79: ยอดเงินแสดงตามสกุลที่เลือก (ราคา Stop ต่อหุ้นคง USD)
+  const amount = useMoneyFormatter(value => money(value))
   const [data, setData] = useState<RiskResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -132,8 +135,8 @@ export default function RiskDashboard() {
   }
 
   const maxLossText = data.summary.max_stop_loss_amount === null
-    ? `${money(data.summary.quantified_stop_risk_amount)} ที่วัดได้`
-    : money(data.summary.max_stop_loss_amount)
+    ? `${amount(data.summary.quantified_stop_risk_amount)} ที่วัดได้`
+    : amount(data.summary.max_stop_loss_amount)
 
   return (
     <main data-risk-dashboard className="risk-dashboard mx-auto max-w-7xl space-y-5">
@@ -148,13 +151,13 @@ export default function RiskDashboard() {
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4">
           <p className="text-xs uppercase tracking-wider text-gray-500">พอร์ตลงทุน</p>
-          <p className="mt-1 text-xl font-bold text-white">{money(data.summary.investable_portfolio_value)}</p>
-          <p className="mt-1 text-xs text-gray-500">หุ้น {money(data.summary.equity_market_value)} + เงินสด Dime {money(data.summary.cash_balance)}</p>
+          <p className="mt-1 text-xl font-bold text-white">{amount(data.summary.investable_portfolio_value)}</p>
+          <p className="mt-1 text-xs text-gray-500">หุ้น {amount(data.summary.equity_market_value)} + เงินสด Dime {amount(data.summary.cash_balance)}</p>
         </div>
         <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4">
           <p className="text-xs uppercase tracking-wider text-gray-500">สัดส่วนเงินสด</p>
           <p className="mt-1 text-xl font-bold text-white">{percent(data.summary.cash_pct)}</p>
-          <p className="mt-1 text-xs text-gray-500">Dime {money(data.balances.dime_balance)} ไม่รวมในฐาน Risk</p>
+          <p className="mt-1 text-xs text-gray-500">Dime {amount(data.balances.dime_balance)} ไม่รวมในฐาน Risk</p>
         </div>
         <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4">
           <p className="text-xs uppercase tracking-wider text-gray-500">สัดส่วนหุ้นใหญ่สุด</p>
@@ -202,11 +205,11 @@ export default function RiskDashboard() {
               {data.positions.map(position => (
                 <tr key={position.symbol} className="border-b border-gray-900 text-gray-300">
                   <td className="px-2 py-3 font-bold text-white">{position.symbol}</td>
-                  <td className="px-2 py-3 text-right">{money(position.market_value)}</td>
+                  <td className="px-2 py-3 text-right">{amount(position.market_value)}</td>
                   <td className={`px-2 py-3 text-right font-semibold ${(position.weight_pct ?? 0) >= 30 ? 'text-red-300' : (position.weight_pct ?? 0) >= 20 ? 'text-yellow-300' : 'text-gray-300'}`}>{percent(position.weight_pct)}</td>
                   <td className="px-2 py-3 text-xs">{position.industry}</td>
                   <td className={`px-2 py-3 text-right ${position.stop_state === 'BREACHED' ? 'text-red-300' : position.stop_state === 'MISSING' ? 'text-gray-600' : 'text-gray-300'}`}>{stopLabel(position)}</td>
-                  <td className="px-2 py-3 text-right">{money(position.stop_risk_amount)}</td>
+                  <td className="px-2 py-3 text-right">{amount(position.stop_risk_amount)}</td>
                   <td className="px-2 py-3 text-right">{percent(position.risk_contribution_pct)}</td>
                 </tr>
               ))}

@@ -1,5 +1,13 @@
 # Production Release Status
 
+## In review — v1.41.79 (ไม่มี SQL; THB ยอดเงินในหน้าอื่น — ต่อจาก v1.41.78)
+
+- Scope: เพิ่ม `/daily-actions`, `/command-center`, `/transactions`, `/trade-plan`, `/risk` ใน THB_PAGES (กลุ่ม `AMOUNT_ONLY_THB_PAGES`)
+  - แปลงเฉพาะยอดเงินผ่าน `useMoneyFormatter` / `formatThb` ใน `lib/currency-store.ts` (USD × เรทวันนี้ตอนแสดงผล); USD ยังใช้ formatter เดิมของแต่ละหน้า
+  - ราคาต่อหุ้น, Entry/Stop/Target, ราคาตอนวิเคราะห์ และฟอร์มกรอกคง USD; หัวหน้าแสดงป้าย `thb-amount-only-note` ว่าเป็นยอดประมาณ
+  - ส่วนย่อยในหน้าความเสี่ยง (Allocation/Smart DCA/Smart Dip) ยังเป็น USD
+- Rollback: revert PR และ Promote deployment ก่อนหน้า
+
 ## In review — v1.41.78 (ไม่มี SQL; ตัดส่วนที่ไม่ใช้ตัดสินใจซื้อขายตามที่เจ้าของเลือก)
 
 - Scope (UI อย่างเดียว ไม่แตะ API/สูตร/ข้อมูล):

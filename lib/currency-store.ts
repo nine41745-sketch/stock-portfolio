@@ -73,3 +73,18 @@ export function useCurrency() {
   const snapshot = useSyncExternalStore(subscribe, () => state, () => SERVER_STATE)
   return { ...snapshot, setCurrency: setDisplayCurrency }
 }
+
+// v1.41.79: แปลงยอดเงิน (USD) เป็นบาทตอนแสดงผลด้วยเรทวันนี้ — ใช้กับยอดเงินเท่านั้น ราคาต่อหุ้น/Stop/Target คง USD
+export function formatThb(value: number, rate: number): string {
+  const amount = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.abs(value * rate))
+  return `${value < 0 ? '-' : ''}฿${amount}`
+}
+
+// คืนฟังก์ชันจัดรูปยอดเงินตามสกุลที่เลือก: USD ใช้ formatter เดิมของหน้า, THB แปลงด้วยเรทวันนี้
+export function useMoneyFormatter(formatUsd: (value: number) => string) {
+  const { currency, exchangeRate } = useCurrency()
+  return (value: number | null | undefined, empty = '—'): string => {
+    if (value === null || value === undefined || !Number.isFinite(value)) return empty
+    return currency === 'thb' ? formatThb(value, exchangeRate) : formatUsd(value)
+  }
+}

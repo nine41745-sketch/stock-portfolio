@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { buildActionPlan, MIN_BUY_STEP_PCT, PLAN_GROUP_LABEL, PLAN_GROUP_ORDER, type ActionPlanRow, type PlanGroup } from '@/lib/action-plan'
 import type { DetailedAnalysisResult } from '@/types'
+import { useMoneyFormatter } from '@/lib/currency-store'
 
 interface DailyAnalysesPayload {
   analyses?: Record<string, DetailedAnalysisResult>
@@ -69,6 +70,8 @@ const fmtUsd = (value: number): string => `$${value.toLocaleString('en-US', { mi
 const fmtShares = (value: number): string => value.toLocaleString('en-US', { maximumFractionDigits: 4 })
 
 function RowCard({ row }: { row: ActionPlanRow }) {
+  // v1.41.79: ยอดเงินแสดงตามสกุลที่เลือก (ราคาตอนวิเคราะห์ต่อหุ้นคง USD)
+  const amount = useMoneyFormatter(fmtUsd)
   const hasNumbers = row.shares !== null
   return (
     <div className="rounded-xl border border-gray-800 bg-gray-900/40 p-4" data-testid={`daily-action-row-${row.symbol}`}>
@@ -97,7 +100,7 @@ function RowCard({ row }: { row: ActionPlanRow }) {
             {hasNumbers ? (
               <>
                 <p className="text-base font-bold text-white">
-                  {fmtShares(row.shares as number)} หุ้น{row.usd !== null ? <span className="text-gray-300"> ≈ {fmtUsd(row.usd)}</span> : null}
+                  {fmtShares(row.shares as number)} หุ้น{row.usd !== null ? <span className="text-gray-300"> ≈ {amount(row.usd)}</span> : null}
                 </p>
                 <p className="text-[11px] text-gray-500">
                   {row.pct !== null ? `${row.pct}% ของที่ถือ` : ''}{row.price !== null ? ` · ราคา ${fmtUsd(row.price)} ตอนวิเคราะห์` : ''}
@@ -120,10 +123,10 @@ function RowCard({ row }: { row: ActionPlanRow }) {
       {row.awaitCash && (
         <p className="mt-2 rounded-lg border border-teal-500/30 bg-teal-500/10 px-3 py-2 text-xs text-teal-100" data-testid="daily-action-await-cash">
           💵 ไม้ขั้นต่ำ {MIN_BUY_STEP_PCT}% ของที่ถือ{' '}
-          {row.awaitCash.minBuyUsd !== null ? <>≈ {fmtUsd(row.awaitCash.minBuyUsd)}</> : '(คำนวณไม่ได้ เพราะไม่มีราคา/จำนวนหุ้น)'}
-          {row.awaitCash.availableUsd !== null && <> · เงินที่พร้อมใช้ตอนวิเคราะห์ {fmtUsd(row.awaitCash.availableUsd)}</>}
+          {row.awaitCash.minBuyUsd !== null ? <>≈ {amount(row.awaitCash.minBuyUsd)}</> : '(คำนวณไม่ได้ เพราะไม่มีราคา/จำนวนหุ้น)'}
+          {row.awaitCash.availableUsd !== null && <> · เงินที่พร้อมใช้ตอนวิเคราะห์ {amount(row.awaitCash.availableUsd)}</>}
           {row.awaitCash.shortfallUsd !== null && row.awaitCash.shortfallUsd > 0 && (
-            <> · <span className="font-semibold text-teal-200">ต้องเติมอีกประมาณ {fmtUsd(row.awaitCash.shortfallUsd)}</span></>
+            <> · <span className="font-semibold text-teal-200">ต้องเติมอีกประมาณ {amount(row.awaitCash.shortfallUsd)}</span></>
           )}
           <span className="mt-1 block text-[11px] text-gray-500">คิดจากราคาตอนวิเคราะห์และจำนวนหุ้นที่ถือตอนนี้ · ระบบยังสั่งถือต่อจนกว่าจะวิเคราะห์รอบใหม่หลังเติมเงิน · ไม่ใช่คำแนะนำให้ซื้อ</span>
         </p>
@@ -131,7 +134,7 @@ function RowCard({ row }: { row: ActionPlanRow }) {
 
       {row.holdDespiteBuyRule && (
         <div className="mt-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-200" data-testid="daily-action-buy-rule">
-          <p>📋 เข้าเงื่อนไขซื้อตามกฎ: {row.holdDespiteBuyRule.met.join(' · ')} · งบซื้อตอนวิเคราะห์ {fmtUsd(row.holdDespiteBuyRule.buyingPower)}</p>
+          <p>📋 เข้าเงื่อนไขซื้อตามกฎ: {row.holdDespiteBuyRule.met.join(' · ')} · งบซื้อตอนวิเคราะห์ {amount(row.holdDespiteBuyRule.buyingPower)}</p>
           {/* ถ้า AI เสนอ action อื่นแล้ว guard เปลี่ยนเป็นถือต่อ เหตุผลอยู่ในบรรทัด "AI เสนอ → ระบบสั่งสุทธิ" ด้านบนแล้ว */}
           {(row.aiProposedAction === null || row.aiProposedAction === 'HOLD') && (
             <p className="mt-1 text-sky-100/80">
@@ -153,6 +156,7 @@ function RowCard({ row }: { row: ActionPlanRow }) {
 }
 
 export default function DailyActionsWorkspace() {
+  const amount = useMoneyFormatter(fmtUsd)
   const [data, setData] = useState<DailyAnalysesPayload | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
@@ -272,7 +276,7 @@ export default function DailyActionsWorkspace() {
         <div>
           <h1 className="text-xl font-bold text-white md:text-2xl">✅ คำแนะนำวันนี้</h1>
           <p className="mt-1 text-sm text-gray-400">
-            สรุปผลวิเคราะห์ล่าสุดของหุ้นที่ถืออยู่ว่าตัวไหนควรถือต่อ ช้อนเพิ่ม หรือขาย พร้อมจำนวนหุ้นและมูลค่า (USD) · อ่านจากผลที่ระบบวิเคราะห์ไว้แล้ว ไม่เรียก AI ซ้ำ
+            สรุปผลวิเคราะห์ล่าสุดของหุ้นที่ถืออยู่ว่าตัวไหนควรถือต่อ ช้อนเพิ่ม หรือขาย พร้อมจำนวนหุ้นและมูลค่า · อ่านจากผลที่ระบบวิเคราะห์ไว้แล้ว ไม่เรียก AI ซ้ำ
           </p>
         </div>
         <button
@@ -329,9 +333,9 @@ export default function DailyActionsWorkspace() {
             </div>
             {(plan.totals.buyUsd > 0 || plan.totals.sellUsd > 0) && (
               <p className="mt-3 text-sm text-gray-300" data-testid="daily-actions-totals">
-                {plan.totals.buyUsd > 0 && <>ซื้อรวม <span className="font-semibold text-green-400">{fmtUsd(plan.totals.buyUsd)}</span></>}
+                {plan.totals.buyUsd > 0 && <>ซื้อรวม <span className="font-semibold text-green-400">{amount(plan.totals.buyUsd)}</span></>}
                 {plan.totals.buyUsd > 0 && plan.totals.sellUsd > 0 && ' · '}
-                {plan.totals.sellUsd > 0 && <>ขายรวม <span className="font-semibold text-orange-400">{fmtUsd(plan.totals.sellUsd)}</span></>}
+                {plan.totals.sellUsd > 0 && <>ขายรวม <span className="font-semibold text-orange-400">{amount(plan.totals.sellUsd)}</span></>}
               </p>
             )}
             {plan.totals.missingNumbers > 0 && (

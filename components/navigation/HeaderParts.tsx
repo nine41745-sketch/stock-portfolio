@@ -10,7 +10,9 @@ import { formatChangelogDate } from '@/lib/changelog-date'
 import { useCurrency } from '@/lib/currency-store'
 
 // Pages whose numbers can be shown in THB. Every other page stays USD-only and says so.
-const THB_PAGES = ['/dashboard', '/performance']
+// v1.41.79: amount-only pages convert money totals/budgets/P&L; per-share prices stay USD (they match Dime orders)
+const AMOUNT_ONLY_THB_PAGES = ['/daily-actions', '/command-center', '/transactions', '/trade-plan', '/risk']
+const THB_PAGES = ['/dashboard', '/performance', ...AMOUNT_ONLY_THB_PAGES]
 
 // Badge สถานะตลาด US real-time — อัปเดตทุกนาทีด้วย setInterval (คำนวณฝั่ง client ล้วนๆ ไม่ยิง API)
 export function MarketStatusBadge() {
@@ -91,7 +93,9 @@ function ChangelogModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => v
 export function CurrencyToggle() {
   const pathname = usePathname()
   const { currency, setCurrency, exchangeRate, exchangeRateSource } = useCurrency()
-  const supportsThb = THB_PAGES.some(page => pathname === page || pathname.startsWith(`${page}/`))
+  const onPage = (page: string) => pathname === page || pathname.startsWith(`${page}/`)
+  const supportsThb = THB_PAGES.some(onPage)
+  const amountOnly = AMOUNT_ONLY_THB_PAGES.some(onPage)
   const rateText = `${exchangeRate.toFixed(2)}${exchangeRateSource === 'live' ? '' : ' (ประมาณ)'}`
 
   return (
@@ -117,6 +121,11 @@ export function CurrencyToggle() {
       >
         {rateText}
       </span>
+      {amountOnly && currency === 'thb' && (
+        <span className="whitespace-nowrap rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-200" data-testid="thb-amount-only-note" title="ยอดเงินแปลงจาก USD ด้วยเรทวันนี้ ไม่ใช่เรท ณ วันที่ซื้อขายจริง">
+          ยอดเงินเป็นบาทโดยประมาณ · ราคาหุ้นยังเป็น USD
+        </span>
+      )}
       {!supportsThb && currency === 'thb' && (
         <span className="whitespace-nowrap rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-200" data-testid="usd-only-note">
           หน้านี้แสดง USD เท่านั้น

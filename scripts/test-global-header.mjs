@@ -22,7 +22,26 @@ assert.match(parts, /export function HeaderActions/, 'pages can portal their but
 // Currency: shared store, persisted, USD-only note for unsupported pages, no formula change
 assert.match(store, /localStorage\.setItem\(STORAGE_KEY/, 'currency choice is persisted')
 assert.match(parts, /usd-only-note/, 'USD-only note exists for pages without THB support')
-assert.match(parts, /THB_PAGES = \['\/dashboard', '\/performance'\]/, 'portfolio and performance pages are THB-capable')
+// v1.41.79: amount-only THB pages added; portfolio and performance stay THB-capable
+assert.match(parts, /THB_PAGES = \['\/dashboard', '\/performance', \.\.\.AMOUNT_ONLY_THB_PAGES\]/, 'portfolio and performance pages are THB-capable')
+assert.match(parts, /AMOUNT_ONLY_THB_PAGES = \['\/daily-actions', '\/command-center', '\/transactions', '\/trade-plan', '\/risk'\]/, 'amount-only THB pages are listed explicitly')
+assert.ok(parts.includes('thb-amount-only-note') && parts.includes('ราคาหุ้นยังเป็น USD') && parts.includes('ไม่ใช่เรท ณ วันที่ซื้อขายจริง'), 'amount-only pages say amounts are estimates and prices stay USD')
+assert.ok(store.includes('export function formatThb(value: number, rate: number)') && store.includes('Math.abs(value * rate)'), 'THB is a display-time conversion of the USD value')
+assert.ok(store.includes("currency === 'thb' ? formatThb(value, exchangeRate) : formatUsd(value)"), 'USD display keeps each page formatter')
+
+// v1.41.79: each amount-only page converts money amounts but leaves per-share prices (which match Dime orders) in USD
+const pageUi = file => read(`components/portfolio/${file}.tsx`)
+const risk = pageUi('RiskDashboard')
+assert.ok(risk.includes('const amount = useMoneyFormatter(value => money(value))') && risk.includes('{amount(position.stop_risk_amount)}') && risk.includes('{amount(data.summary.investable_portfolio_value)}'), 'risk amounts follow the currency')
+assert.ok(risk.includes("if (position.stop_state === 'VALID') return money(position.stop_loss)"), 'risk stop prices stay USD')
+const ledger = pageUi('TransactionLedger')
+assert.ok(ledger.includes('{amount(Number(value))}') && ledger.includes('{amount(rowValue(item))}') && ledger.includes('{amount(item.fee)}') && ledger.includes('{money(item.price)}'), 'ledger totals/values follow the currency, price per share stays USD')
+const tradePlan = pageUi('TradePlanWorkspace')
+assert.ok(!tradePlan.includes('{fmtMoney(') && tradePlan.includes('{amount(metrics.risk_amount)}') && tradePlan.includes('{fmtPrice(item.stop_loss)}'), 'trade plan budgets/max loss follow the currency, entry/stop/target stay USD')
+const commandCenter = pageUi('InvestmentCommandCenter')
+assert.ok(commandCenter.includes("{amount(snapshot.overview.dimeBalance, 'ยังประเมินไม่ได้')}") && commandCenter.includes('เป้า {formatMoney(item.targetPrice)}'), 'Dime cash follows the currency, watchlist prices stay USD')
+const daily = pageUi('DailyActionsWorkspace')
+assert.ok(daily.includes('≈ {amount(row.usd)}') && daily.includes('ต้องเติมอีกประมาณ {amount(row.awaitCash.shortfallUsd)}') && daily.includes('{amount(plan.totals.buyUsd)}') && daily.includes('` · ราคา ${fmtUsd(row.price)} ตอนวิเคราะห์`'), 'daily action amounts follow the currency, analysis price stays USD')
 assert.match(dashboard, /useCurrency\(\)/, 'dashboard reads the shared currency state')
 assert.match(dashboard, /const val = currency === 'thb' \? n \* exchangeRate : n/, 'dashboard keeps converting from USD at render time')
 assert.ok(!dashboard.includes("setCurrency(e.target.value"), 'bottom currency select is removed from the dashboard')
