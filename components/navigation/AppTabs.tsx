@@ -6,6 +6,8 @@ import { usePathname, useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import QuickNotesDrawer from '@/components/navigation/QuickNotesDrawer'
 import PortfolioSwitcher from '@/components/navigation/PortfolioSwitcher'
+import InvestingSinceBadge from '@/components/portfolio/InvestingSinceBadge'
+import { CurrencyToggle, HEADER_ACTIONS_ID, MarketStatusBadge, VersionBadge } from '@/components/navigation/HeaderParts'
 
 const TABS = [
   { href: '/dashboard', label: 'พอร์ต', icon: '📊' },
@@ -145,6 +147,8 @@ export default function AppTabs() {
   return (
     <div data-app-shell-nav className="mx-auto w-full max-w-7xl">
       <PortfolioSwitcher
+        leftExtra={<InvestingSinceBadge />}
+        beforeAdd={<CurrencyToggle />}
         actions={(
           <>
             <button
@@ -229,6 +233,14 @@ export default function AppTabs() {
           )
         })}
       </nav>
+
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-800 bg-gray-900/30 px-3 py-2" data-testid="app-subheader">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <MarketStatusBadge />
+          <VersionBadge />
+        </div>
+        <div id={HEADER_ACTIONS_ID} className="flex flex-wrap items-center justify-end gap-2" />
+      </div>
 
       {planWorkspace ? (
         <nav className="mb-5 flex gap-2 overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="เมนูย่อยแผน">

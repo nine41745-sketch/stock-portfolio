@@ -1,6 +1,5 @@
 'use client'
 
-import { formatChangelogDate } from '@/lib/changelog-date'
 
 import React, { useState, useCallback, useEffect, useMemo } from 'react'
 import { HoldingWithPrice, DetailedAnalysisResult, HoldingFormData, NewsItem } from '@/types'
@@ -12,8 +11,8 @@ import Skeleton from './Skeleton'
 import TrendMark from './TrendMark'
 import TradingViewChart from './TradingViewChart'
 import { AUTO_LOGOUT_MS, AUTO_LOGOUT_WARN_MS, FALLBACK_USD_THB_RATE } from '@/lib/constants'
-import { getMarketStatus, MarketStatus } from '@/lib/market-status'
-import { changelog, CURRENT_VERSION } from '@/config/changelog'
+import { refreshExchangeRate, useCurrency } from '@/lib/currency-store'
+import { HeaderActions } from '@/components/navigation/HeaderParts'
 import { getAthState } from '@/lib/ath'
 import { peKindHint, peKindLabel } from '@/lib/pe-kind'
 import { getImportantSupportState } from '@/lib/important-support'
@@ -302,31 +301,6 @@ function TrackRecordCard() {
   )
 }
 
-// Badge สถานะตลาด US real-time — อัปเดตทุกนาทีด้วย setInterval (คำนวณฝั่ง client ล้วนๆ ไม่ยิง API)
-function MarketStatusBadge() {
-  const [status, setStatus] = useState<MarketStatus | null>(null)
-
-  useEffect(() => {
-    setStatus(getMarketStatus())
-    const timer = setInterval(() => setStatus(getMarketStatus()), 60_000)
-    return () => clearInterval(timer)
-  }, [])
-
-  if (!status) return null
-
-  return (
-    <span className={`inline-flex items-center gap-1.5 text-xs font-medium rounded-full px-2.5 py-1 border ${
-      status.isOpen
-        ? 'bg-green-500/15 text-green-400 border-green-500/30'
-        : 'bg-red-500/15 text-red-400 border-red-500/30'
-    }`}>
-      {status.isOpen ? '🟢 ตลาดเปิด' : '🔴 ตลาดปิด'} · {status.countdownText}
-      {status.isHoliday && ' (วันหยุดตลาด)'}
-      {status.isEarlyClose && ' · ปิดเร็ว 13:00 ET'}
-    </span>
-  )
-}
-
 function DCACalculator({ holding }: { holding: HoldingWithPrice }) {
   const [addAmt, setAddAmt] = useState('')
   const add = parseFloat(addAmt) || 0
@@ -383,10 +357,8 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
   const [refreshing, setRefreshing] = useState(false)
   const [modalHolding, setModalHolding] = useState<HoldingWithPrice | null | undefined>(undefined)
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null)
-  const [currency, setCurrency] = useState<'usd' | 'thb'>('usd')
-  const [exchangeRate, setExchangeRate] = useState(FALLBACK_USD_THB_RATE)
-  const [exchangeRateSource, setExchangeRateSource] = useState<'loading' | 'live' | 'fallback'>('loading')
-  const [, setRateUpdatedAt] = useState<string | null>(null)
+  // v1.41.73: สกุลเงินและเรท USD/THB ใช้ร่วมกันทุกหน้า (ปุ่มใน Header) การคำนวณยังเป็น USD แล้วแปลงตอนแสดงผล
+  const { currency, exchangeRate, exchangeRateSource } = useCurrency()
   const [viewMode, setViewMode] = useState<'desktop' | 'mobile'>('desktop')
   const [cashBalanceUSD, setCashBalanceUSD] = useState(0)
   const [dimeBalanceUSD, setDimeBalanceUSD] = useState(0)
@@ -416,7 +388,6 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
   // v1.41.40: default order is biggest position (market value) first; clicking a column header still changes it
   const [sortField, setSortField] = useState<string | null>('market_value')
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
-  const [showChangelog, setShowChangelog] = useState(false)
   const router = useRouter()
   const holdingSymbolsKey = useMemo(
     () => holdings.map(h => h.symbol.toUpperCase()).sort().join(','),
@@ -454,25 +425,6 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
       events.forEach(e => window.removeEventListener(e, reset))
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-
-  // โหลด exchange rate — fallback มีไว้แสดงค่าประมาณเท่านั้น การบันทึก THB ต้องใช้ live quote
-  async function fetchExchangeRate() {
-    try {
-      const res = await fetch('/api/exchange-rate')
-      await requireOk(res, 'โหลดอัตราแลกเปลี่ยนไม่สำเร็จ')
-      const d = await res.json() as { rate?: unknown; updatedAt?: string | null; source?: 'live' | 'fallback' }
-      if (typeof d.rate !== 'number' || !Number.isFinite(d.rate) || d.rate <= 0) throw new Error('invalid FX rate')
-      setExchangeRate(d.rate)
-      setRateUpdatedAt(d.source === 'live' ? d.updatedAt ?? null : null)
-      setExchangeRateSource(d.source === 'live' ? 'live' : 'fallback')
-    } catch {
-      setExchangeRate(FALLBACK_USD_THB_RATE)
-      setRateUpdatedAt(null)
-      setExchangeRateSource('fallback')
-    }
-  }
-
-  useEffect(() => { void fetchExchangeRate() }, [])
 
   useEffect(() => {
     if (!holdingSymbolsKey) {
@@ -639,7 +591,7 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
   async function handleRefresh() {
     setRefreshing(true)
     try {
-      await fetchExchangeRate()
+      await refreshExchangeRate()
       const symbols = holdings.map(h => h.symbol).join(',')
       const res = await fetch(`/api/prices?symbols=${symbols}`)
       await requireOk(res, 'รีเฟรชราคาไม่สำเร็จ')
@@ -1039,19 +991,11 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
         <div>
           <div className="flex items-center gap-2 flex-wrap">
             <h1 className="text-2xl font-bold text-white">📈 ภาพรวมพอร์ต</h1>
-            <MarketStatusBadge />
-            <button
-              onClick={() => setShowChangelog(true)}
-              title="ดูประวัติการอัปเดตระบบ"
-              className="inline-flex items-center text-xs font-medium rounded-full px-2.5 py-1 border bg-gray-800 text-gray-400 border-gray-700 hover:text-white hover:border-gray-600 transition-colors"
-            >
-              {CURRENT_VERSION}
-            </button>
           </div>
           <p className="mt-1 text-xs text-gray-400">
             {lastUpdate
-              ? `อัปเดตล่าสุด ${fmtDateTime(lastUpdate)} · USD/THB ${exchangeRate.toFixed(2)}${exchangeRateSource === 'live' ? '' : ' (ประมาณ)'}`
-              : `ราคายังไม่ได้รีเฟรช · USD/THB ${exchangeRate.toFixed(2)}${exchangeRateSource === 'live' ? '' : ' (ประมาณ)'}`}
+              ? `อัปเดตล่าสุด ${fmtDateTime(lastUpdate)}`
+              : 'ราคายังไม่ได้รีเฟรช'}
           </p>
           {analysisLoadFailed && (
             <p className="mt-1 text-xs text-amber-300" data-testid="analysis-load-failed">⚠️ โหลดผลวิเคราะห์ล่าสุดไม่สำเร็จ ลองรีเฟรชหน้าอีกครั้ง</p>
@@ -1073,17 +1017,22 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
             </p>
           )}
         </div>
-        <div className="flex gap-2 flex-wrap">
-          <button onClick={handleRefresh} disabled={refreshing}
-            className="rounded-lg bg-gray-800 border border-gray-700 px-4 py-2 text-sm text-gray-300 hover:bg-gray-700 disabled:opacity-50 transition-colors">
-            {refreshing ? '⏳ กำลังอัปเดต...' : '🔄 รีเฟรชราคา'}
-          </button>
-          <button onClick={() => setModalHolding(null)}
-            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 transition-colors">
-            + เพิ่มหุ้น
-          </button>
-        </div>
       </div>
+
+      <HeaderActions>
+        <div className="flex bg-gray-900 border border-gray-800 rounded-lg p-0.5 gap-0.5">
+          <button onClick={() => setViewMode('desktop')} className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${viewMode === 'desktop' ? 'bg-gray-700 text-white' : 'text-gray-500 hover:text-gray-300'}`}>💻 คอม</button>
+          <button onClick={() => setViewMode('mobile')} className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${viewMode === 'mobile' ? 'bg-gray-700 text-white' : 'text-gray-500 hover:text-gray-300'}`}>📱 มือถือ</button>
+        </div>
+        <button onClick={handleRefresh} disabled={refreshing}
+          className="rounded-lg bg-gray-800 border border-gray-700 px-3 py-1.5 text-xs font-semibold text-gray-300 hover:bg-gray-700 disabled:opacity-50 transition-colors">
+          {refreshing ? '⏳ กำลังอัปเดต...' : '🔄 รีเฟรชราคา'}
+        </button>
+        <button onClick={() => setModalHolding(null)}
+          className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-500 transition-colors">
+          + เพิ่มหุ้น
+        </button>
+      </HeaderActions>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <SummaryCard label="มูลค่าพอร์ต" value={fmtAmt(totalValue)} />
@@ -1257,21 +1206,6 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
       )}
 
       <TrackRecordCard />
-
-      <div className="flex items-center gap-3 flex-wrap">
-        <div className="relative">
-          <select value={currency} onChange={e => setCurrency(e.target.value as 'usd' | 'thb')}
-            className="appearance-none bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 pr-8 text-sm text-gray-300 cursor-pointer focus:outline-none">
-            <option value="usd">$ ดอลลาร์ (USD)</option>
-            <option value="thb">฿ บาท (THB)</option>
-          </select>
-          <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none text-xs">▼</span>
-        </div>
-        <div className="flex bg-gray-900 border border-gray-800 rounded-lg p-1 gap-1">
-          <button onClick={() => setViewMode('desktop')} className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${viewMode === 'desktop' ? 'bg-gray-700 text-white' : 'text-gray-500 hover:text-gray-300'}`}>💻 คอม</button>
-          <button onClick={() => setViewMode('mobile')} className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${viewMode === 'mobile' ? 'bg-gray-700 text-white' : 'text-gray-500 hover:text-gray-300'}`}>📱 มือถือ</button>
-        </div>
-      </div>
 
       {viewMode === 'desktop' && (
         <div className="rounded-xl border border-gray-800 overflow-hidden">
@@ -1496,41 +1430,6 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
         <HoldingModal holding={modalHolding} onClose={() => setModalHolding(undefined)} onSave={handleSave} onDelete={modalHolding ? handleDelete : undefined} />
       )}
 
-      <ChangelogModal isOpen={showChangelog} onClose={() => setShowChangelog(false)} />
-    </div>
-  )
-}
-
-function ChangelogModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
-  if (!isOpen) return null
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-    >
-      <div className="w-full max-w-lg max-h-[85vh] overflow-y-auto rounded-2xl bg-gray-900 border border-gray-700 shadow-2xl p-6">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-bold text-white">📋 ประวัติการอัปเดตระบบ</h2>
-          <button onClick={onClose} className="text-gray-500 hover:text-white text-sm">✕</button>
-        </div>
-        <div className="space-y-5">
-          {changelog.map(entry => (
-            <div key={entry.version} className="border-l-2 border-purple-600/40 pl-3">
-              <div className="flex items-center gap-2 mb-1.5">
-                <span className="text-sm font-bold text-purple-300">{entry.version}</span>
-                <span className="text-xs text-gray-600">{formatChangelogDate(entry.date)}</span>
-              </div>
-              <ul className="space-y-1">
-                {entry.changes.map((c, i) => (
-                  <li key={i} className="text-xs text-gray-300 leading-relaxed flex gap-2">
-                    <span className="shrink-0 opacity-50">•</span><span>{c}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-      </div>
     </div>
   )
 }

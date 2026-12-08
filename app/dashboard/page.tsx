@@ -7,7 +7,6 @@ import { getWeek52FromBars } from '@/lib/indicators'
 import { fillMissingWeek52 } from '@/lib/week52'
 import PortfolioDashboard from '@/components/portfolio/PortfolioDashboard'
 import AppTabs from '@/components/navigation/AppTabs'
-import InvestingSinceBadge from '@/components/portfolio/InvestingSinceBadge'
 import InactivityPinLock from '@/components/auth/InactivityPinLock'
 import PortfolioRequiredNotice from '@/components/portfolio/PortfolioRequiredNotice'
 import { HoldingWithPrice } from '@/types'
@@ -21,7 +20,7 @@ export default async function DashboardPage() {
   const portfolio = await resolveActivePortfolio(user.id, supabase)
   if (portfolio.mode === 'empty') return (
     <div className="min-h-screen bg-gray-950 p-4 md:p-8">
-      <InactivityPinLock /><InvestingSinceBadge /><AppTabs />
+      <InactivityPinLock /><AppTabs />
       <PortfolioRequiredNotice />
     </div>
   )
@@ -82,7 +81,6 @@ export default async function DashboardPage() {
   return (
     <div className="min-h-screen bg-gray-950 p-4 md:p-8">
       <InactivityPinLock />
-      <InvestingSinceBadge />
       <AppTabs />
       <div className="portfolio-dashboard-title-scope" style={portfolioTitleStyle}>
         <PortfolioDashboard holdings={holdingsWithPrices} />

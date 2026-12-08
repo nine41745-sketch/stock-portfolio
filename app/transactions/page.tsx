@@ -6,7 +6,6 @@ import TransactionLedger from '@/components/portfolio/TransactionLedger'
 import TradingJournal from '@/components/portfolio/TradingJournal'
 import DividendIntelligence from '@/components/portfolio/DividendIntelligence'
 import AutoTradeEntry from '@/components/portfolio/AutoTradeEntry'
-import InvestingSinceBadge from '@/components/portfolio/InvestingSinceBadge'
 import InactivityPinLock from '@/components/auth/InactivityPinLock'
 import PortfolioRequiredNotice from '@/components/portfolio/PortfolioRequiredNotice'
 
@@ -19,14 +18,13 @@ export default async function TransactionsPage() {
   const portfolio = await resolveActivePortfolio(user.id, supabase)
   if (portfolio.mode === 'empty') return (
     <div className="min-h-screen bg-gray-950 p-4 md:p-8">
-      <InactivityPinLock /><InvestingSinceBadge /><AppTabs /><PortfolioRequiredNotice />
+      <InactivityPinLock /><AppTabs /><PortfolioRequiredNotice />
     </div>
   )
 
   return (
     <div className="min-h-screen bg-gray-950 p-4 md:p-8">
       <InactivityPinLock />
-      <InvestingSinceBadge />
       <AppTabs />
       <div className="mx-auto w-full max-w-7xl">
         <AutoTradeEntry />

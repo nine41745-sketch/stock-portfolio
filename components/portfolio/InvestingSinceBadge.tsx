@@ -75,12 +75,13 @@ export default function InvestingSinceBadge() {
   }, [])
 
   return (
-    <div className="mx-auto mb-3 max-w-7xl">
-      <div className="inline-flex max-w-full items-center rounded-lg border border-blue-500/20 bg-blue-500/5 px-3 py-2">
-        <p className="text-xs font-medium text-blue-200 sm:text-sm">
-          📅 เริ่มลงทุน 13/11/2567 · วันนี้ {snapshot.todayThai} · อายุพอร์ต {snapshot.elapsedText}
-        </p>
-      </div>
-    </div>
+    <span
+      className="inline-flex max-w-full items-center rounded-lg border border-blue-500/20 bg-blue-500/5 px-2.5 py-1"
+      title={`เริ่มลงทุน 13/11/2567 · วันนี้ ${snapshot.todayThai} · อายุพอร์ต ${snapshot.elapsedText}`}
+    >
+      <span className="truncate text-xs font-medium text-blue-200">
+        📅 อายุพอร์ต {snapshot.elapsedText}
+      </span>
+    </span>
   )
 }

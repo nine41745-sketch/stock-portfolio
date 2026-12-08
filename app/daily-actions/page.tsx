@@ -3,7 +3,6 @@ import { createClient } from '@/lib/supabase/server'
 import { resolveActivePortfolio } from '@/lib/portfolio-context'
 import AppTabs from '@/components/navigation/AppTabs'
 import DailyActionsWorkspace from '@/components/portfolio/DailyActionsWorkspace'
-import InvestingSinceBadge from '@/components/portfolio/InvestingSinceBadge'
 import InactivityPinLock from '@/components/auth/InactivityPinLock'
 import PortfolioRequiredNotice from '@/components/portfolio/PortfolioRequiredNotice'
 
@@ -19,7 +18,6 @@ export default async function DailyActionsPage() {
   return (
     <div className="min-h-screen bg-gray-950 p-4 md:p-8">
       <InactivityPinLock />
-      <InvestingSinceBadge />
       <AppTabs />
       {portfolio.mode === 'empty' ? (
         <PortfolioRequiredNotice />
