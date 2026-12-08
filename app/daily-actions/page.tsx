@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { resolveActivePortfolio } from '@/lib/portfolio-context'
 import AppTabs from '@/components/navigation/AppTabs'
+import MarketSentimentSummary from '@/components/portfolio/MarketSentimentSummary'
 import DailyActionsWorkspace from '@/components/portfolio/DailyActionsWorkspace'
 import InactivityPinLock from '@/components/auth/InactivityPinLock'
 import PortfolioRequiredNotice from '@/components/portfolio/PortfolioRequiredNotice'
@@ -23,6 +24,7 @@ export default async function DailyActionsPage() {
         <PortfolioRequiredNotice />
       ) : (
         <div className="mx-auto w-full max-w-5xl">
+          <MarketSentimentSummary />
           <DailyActionsWorkspace />
         </div>
       )}

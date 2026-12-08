@@ -11,16 +11,14 @@ import { CurrencyToggle, HEADER_ACTIONS_ID, MarketStatusBadge, VersionBadge } fr
 
 const TABS = [
   { href: '/dashboard', label: 'พอร์ต', icon: '📊' },
-  { href: '/daily-actions', label: 'คำแนะนำวันนี้', icon: '✅' },
+  { href: '/daily-actions', label: 'คำแนะนำวันนี้', icon: '✅', alsoActive: ['/intelligence'] },
   { href: '/command-center', label: 'ศูนย์ลงทุน', icon: '🧭' },
-  { href: '/scanner', label: 'สแกนหุ้น', icon: '🔎' },
-  { href: '/discovery', label: 'ค้นหาโอกาส', icon: '🧭' },
-  { href: '/intelligence', label: 'วิเคราะห์ตลาด', icon: '🧠' },
+  { href: '/scanner', label: 'ค้นหาหุ้น', icon: '🔎', alsoActive: ['/discovery'] },
   { href: '/transactions', label: 'ธุรกรรม', icon: '🧾' },
   { href: '/performance', label: 'ผลงาน', icon: '📈' },
   { href: '/trade-plan', label: 'แผน', icon: '🎯' },
   { href: '/risk', label: 'ความเสี่ยง', icon: '🛡️' },
-] as const
+] as ReadonlyArray<{ href: string; label: string; icon: string; alsoActive?: readonly string[] }>
 
 const PLAN_SUBTABS = [
   { href: '/trade-plan', label: 'แผนเทรด', icon: '🎯' },
@@ -216,7 +214,7 @@ export default function AppTabs() {
         {TABS.map(tab => {
           const active = tab.href === '/trade-plan'
             ? planWorkspace
-            : pathname === tab.href || pathname.startsWith(`${tab.href}/`)
+            : [tab.href, ...(tab.alsoActive ?? [])].some(href => pathname === href || pathname.startsWith(`${href}/`))
           return (
             <Link
               key={tab.href}

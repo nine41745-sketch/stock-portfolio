@@ -1,5 +1,12 @@
 # Production Release Status
 
+## In review — v1.41.74 (ไม่มี SQL; รวมแท็บค้นหาหุ้น + การ์ดอารมณ์ตลาดในหน้าคำแนะนำวันนี้)
+
+- Scope: เมนูหลัก "สแกนหุ้น"+"ค้นหาโอกาส" → แท็บเดียว "ค้นหาหุ้น" (/scanner, active ที่ /discovery ด้วย) มีสวิตช์ 2 โหมดในหน้า (`ScanModeSwitch`); เอาแท็บ "วิเคราะห์ตลาด" ออกจากเมนู (หน้า /intelligence ยังเข้าได้ ไฮไลต์แท็บคำแนะนำวันนี้)
+  - ใหม่: `components/portfolio/MarketSentimentSummary.tsx` (คะแนนข่าว 7/30 วันจาก `GET /api/market-intelligence` ไม่เรียก AI) วางในหน้า /daily-actions พร้อมลิงก์ไปหน้าเต็ม
+  - ไม่ลบ route ใด; ไม่แตะสูตร/API; ไม่มี SQL
+- Rollback: revert PR; ต้อง Stage/Promote ถึงจะเห็นบนเว็บ
+
 ## In review — v1.41.73 (ไม่มี SQL; Header กลาง + สวิตช์ USD/THB ทุกหน้า)
 
 - Scope: `AppTabs` เป็น Header กลาง: แถวบน (พอร์ต + อายุพอร์ต | USD-THB + เรท, เพิ่มพอร์ต, มืด, ล็อก, บัญชี) และ Sub-header (สถานะตลาด + เวอร์ชัน | ปุ่มเฉพาะหน้า)
