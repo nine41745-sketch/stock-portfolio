@@ -1,5 +1,14 @@
 # Production Release Status
 
+## Released — v1.41.74 (Production; รวม v1.41.72–v1.41.74; ไม่มี SQL)
+
+- Merged: PR #267 (v1.41.72) squash `31511564008490be579c50cb82c1efe3fdb590d0` head `68f4b7ee8bb1b365a605ab7fac0430e4d0995ed5`; PR #268 (v1.41.73) squash `e8fd126f98fb038f5ec652b7f5655083e7869ba4` head `d62fe396d70b4275f61af4d7882ee894fcf0daa3`; PR #269 (v1.41.74) squash `77a10d3ada9d214a3c40a80e45987138e9ff5c54` head `f46a6ae81bfc5a3abfad32634da1cae7cc3bed04` (CI `verify`/`security-audit`/`guard` ผ่านทุก PR) รายละเอียดงานดูหัวข้อ "In review" ของแต่ละรุ่นด้านบน
+- Staged: `dpl_4hiGqfyE8mSUDgo17Wcw1EmfisDp` สร้าง 2026-12-08T04:23:50Z (11:23:50 +07:00) ครั้งเดียวจาก worktree สะอาดที่ `77a10d3a…`; READY/STAGED, `meta.sourceGitSha` = `77a10d3ada9d214a3c40a80e45987138e9ff5c54`, alias ของ deployment ว่าง, build log รัน `test:critical` ครบ ไม่มี error
+- Promoted: **2026-12-08T04:31:40Z (11:31:40 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` เท่านั้น เจ้าของอนุมัติ Stage และ Promote แยกกัน; ไม่ได้เพิ่ม/ลบโดเมน ไม่แตะ env หรือ DB
+- Rollback target: `dpl_HAeNH6VCGJRkBNmfFrbAvsmTgQHa` (v1.41.71, Promote 2026-12-07T17:05:57Z) ถัดไป `dpl_8pBKv8YKRetmg8B5rdVeWBV7QJAK` (v1.41.70)
+- ไม่ได้ทำ: Staged functional QA (URL ตอบ 503 จาก guard), Production DB read-only checks: NOT APPROVED
+- ยังไม่ได้ตรวจ: หน้าตา Header/Sub-header และ Responsive บนเว็บจริงหลังล็อกอิน (เจ้าของดูหลัง Ctrl+F5); ยังไม่ได้ดูรอบ cron 06:15 UTC บนโค้ดใหม่
+
 ## In review — v1.41.74 (ไม่มี SQL; รวมแท็บค้นหาหุ้น + การ์ดอารมณ์ตลาดในหน้าคำแนะนำวันนี้)
 
 - Scope: เมนูหลัก "สแกนหุ้น"+"ค้นหาโอกาส" → แท็บเดียว "ค้นหาหุ้น" (/scanner, active ที่ /discovery ด้วย) มีสวิตช์ 2 โหมดในหน้า (`ScanModeSwitch`); เอาแท็บ "วิเคราะห์ตลาด" ออกจากเมนู (หน้า /intelligence ยังเข้าได้ ไฮไลต์แท็บคำแนะนำวันนี้)
