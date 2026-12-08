@@ -4,7 +4,6 @@ import { resolveActivePortfolio } from '@/lib/portfolio-context'
 import AppTabs from '@/components/navigation/AppTabs'
 import TransactionLedger from '@/components/portfolio/TransactionLedger'
 import TradingJournal from '@/components/portfolio/TradingJournal'
-import DividendIntelligence from '@/components/portfolio/DividendIntelligence'
 import AutoTradeEntry from '@/components/portfolio/AutoTradeEntry'
 import InactivityPinLock from '@/components/auth/InactivityPinLock'
 import PortfolioRequiredNotice from '@/components/portfolio/PortfolioRequiredNotice'
@@ -37,7 +36,6 @@ export default async function TransactionsPage() {
               portfolioName={portfolio.mode === 'portfolio' ? portfolio.portfolio.name : 'หลัก'}
             />
           </div>
-          <div className="mt-6"><DividendIntelligence /></div>
         </div>
       </div>
     </div>

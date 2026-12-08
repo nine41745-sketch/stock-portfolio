@@ -206,16 +206,8 @@ export default function InvestmentCommandCenter() {
 
       {loading && <p role="status" className="rounded-lg border border-blue-500/30 bg-blue-500/10 px-4 py-3 text-sm text-blue-300">กำลังสร้าง Snapshot ใหม่; ซ่อนข้อมูลเดิมจนกว่าจะยืนยันพอร์ตสำเร็จ</p>}
 
-      <section aria-label="ภาพรวมพอร์ต" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {[
-          ['จำนวน Holdings', String(snapshot.overview.holdingCount)],
-          ['ต้นทุน Holdings', formatMoney(snapshot.overview.investedCostBasis)],
-          ['มูลค่าตลาด', formatMoney(snapshot.overview.marketValue)],
-          ['กำไร/ขาดทุนที่ยังไม่เกิดขึ้น', formatMoney(snapshot.overview.unrealizedPnl)],
-        ].map(([label, value]) => <div key={label} className="min-w-0 rounded-2xl border border-gray-800 bg-gray-900 p-4">
-          <p className="break-words text-xs text-gray-400">{label}</p><p className="mt-2 break-words text-xl font-bold text-white">{value}</p>
-        </div>)}
-      </section>
+      {/* v1.41.78: ตัดการ์ดภาพรวม (ซ้ำหน้าพอร์ต) และการ์ดตลาด/Risk Intelligence (ซ้ำหน้าความเสี่ยง/วิเคราะห์ตลาด) คงคำเตือนราคาไม่ครบไว้ */}
+      {snapshot.sections.market.data?.missingHoldingSymbols.length ? <p className="break-words rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-3 py-2 text-xs text-yellow-300">ราคา Holdings ไม่ครบ: {snapshot.sections.market.data.missingHoldingSymbols.join(', ')}</p> : null}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
         <SectionCard title="เงินสดใน DIME" status={snapshot.sections.balances.status} source={snapshot.sections.balances.source} observedAt={snapshot.sections.balances.observedAt} fetchedAt={snapshot.sections.balances.fetchedAt} message={snapshot.sections.balances.message}>
@@ -231,7 +223,7 @@ export default function InvestmentCommandCenter() {
               const quote = quoteObservations[item.symbol]
               return <li key={item.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-gray-800 pb-2 last:border-0">
                 <span className="min-w-0 break-all font-semibold text-white">{item.symbol}<span className="ml-2 break-words text-xs font-normal text-gray-400">{item.collectionId ? collectionNames.get(item.collectionId) ?? 'คอลเลกชัน' : 'ไม่มีคอลเลกชัน'}</span></span>
-                <span className="text-right text-sm text-gray-300">เป้า {formatMoney(item.targetPrice)}{quote?.price ? <span className="block text-xs text-gray-400">ราคา {formatMoney(quote.price)} · {quote.freshness}</span> : null}</span>
+                <span className="text-right text-sm text-gray-300">เป้า {formatMoney(item.targetPrice)}{quote?.price ? <span className="block text-xs text-gray-400">ราคา {formatMoney(quote.price)} · {quote.freshness} · พบข้อมูลเมื่อ {formatTime(quote.providerTimestamp)}</span> : null}</span>
               </li>
             })}
           </ul> : <p className="text-sm text-gray-400">ยังไม่มี Watchlist ในพอร์ตนี้</p>}
@@ -259,21 +251,6 @@ export default function InvestmentCommandCenter() {
           <p className="mt-2 text-xs text-gray-400">แสดงข้อมูลเพื่อช่วยตัดสินใจเท่านั้น ไม่มีการส่งคำสั่งซื้อขาย</p>
         </SectionCard>
 
-        <SectionCard title="ตลาดและ Risk Intelligence" status={snapshot.sections.risk.status} source={snapshot.sections.risk.source} message={snapshot.sections.risk.message}>
-          <p className="text-sm text-gray-300">Market: <StatusPill status={snapshot.sections.market.status} /></p>
-          {snapshot.sections.market.fetchedAt && <p className="mt-2 text-xs text-gray-400">แอปเรียกข้อมูลเมื่อ: {formatTime(snapshot.sections.market.fetchedAt)} · เวลาจากผู้ให้บริการแสดงแยกราย Ticker</p>}
-          {snapshot.sections.market.data && Object.entries(snapshot.sections.market.data.observations).length > 0 && <ul className="mt-3 space-y-1 border-t border-gray-800 pt-3 text-xs text-gray-300" aria-label="เวลาราคาจากผู้ให้บริการ">
-            {Object.entries(snapshot.sections.market.data.observations).slice(0, 12).map(([symbol, quote]) => <li key={symbol} className="flex min-w-0 flex-wrap justify-between gap-2"><span className="font-semibold">{symbol} · {quote.source} · {quote.freshness}</span><span className="break-words text-gray-400">พบข้อมูลเมื่อ: {formatTime(quote.providerTimestamp)}</span></li>)}
-          </ul>}
-          {snapshot.sections.market.data?.missingHoldingSymbols.length ? <p className="mt-2 break-words text-xs text-yellow-400">ราคา Holdings ไม่ครบ: {snapshot.sections.market.data.missingHoldingSymbols.join(', ')}</p> : null}
-          <p className="mt-2 text-xs text-gray-400">Finnhub ถูกเรียกเฉพาะเมื่อกดอัปเดตราคา; ไม่มี SEC Live, AI Summary, Scanner เต็มตลาด หรือ Polling ตอนเปิดหน้านี้</p>
-          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm font-semibold">
-            <Link className="min-h-10 text-blue-400 underline underline-offset-4" href="/risk">Risk Dashboard</Link>
-            <Link className="min-h-10 text-blue-400 underline underline-offset-4" href="/discovery">Investment Discovery</Link>
-            <Link className="min-h-10 text-blue-400 underline underline-offset-4" href="/intelligence">Market Intelligence</Link>
-            <Link className="min-h-10 text-blue-400 underline underline-offset-4" href="/performance">Performance</Link>
-          </div>
-        </SectionCard>
       </div>
 
       {snapshot.sections.holdings.status !== 'READY' && <section role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">{snapshot.sections.holdings.message ?? 'ไม่สามารถยืนยัน Holdings ของพอร์ตที่เลือกได้'}</section>}
