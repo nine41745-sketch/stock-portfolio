@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import type { SmartDipPlan } from '@/lib/smart-dip-buying'
+import { useMoneyFormatter } from '@/lib/currency-store'
 
 interface CandidateResponse {
   portfolio: { id: string; name: string }
@@ -38,6 +39,8 @@ async function readError(response: Response, fallback: string): Promise<string> 
 }
 
 export default function SmartDipBuying() {
+  // v1.41.80: ยอดเงินแสดงตามสกุลที่เลือก (ราคาต่อหุ้นคง USD)
+  const amount = useMoneyFormatter(value => money(value))
   const [candidateState, setCandidateState] = useState<CandidateResponse | null>(null)
   const [symbol, setSymbol] = useState('')
   const [inputs, setInputs] = useState({ budget: '100', cash_reserve: '0', max_position_pct: '30', fee_per_order: '1', tranche_count: '2' as '1' | '2' | '3' })
@@ -180,18 +183,18 @@ export default function SmartDipBuying() {
           <div className="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
             <p><span className="text-gray-400">ราคาสังเกต ({scenario.quoteSource})</span><br /><strong className="text-white">{money(scenario.currentPrice)}</strong></p>
             <p><span className="text-gray-400">โซนเฝ้าดู ({scenario.entryZone.supportSource})</span><br /><strong className="text-white">{money(scenario.entryZone.low)}–{money(scenario.entryZone.high)}</strong></p>
-            <p><span className="text-gray-400">มูลค่า Holdings + DIME</span><br /><strong className="text-white">{money(plan.portfolioValue)}</strong></p>
-            <p><span className="text-gray-400">DIME ที่ยืนยัน / Reserve</span><br /><strong className="text-white">{money(plan.confirmedSpendableDime)} / {money(plan.effectiveReserve)}</strong></p>
-            <p><span className="text-gray-400">ยอดซื้อรวมค่าธรรมเนียม</span><br /><strong className="text-white">{money(scenario.totalSpendIncludingFees)}</strong></p>
-            <p><span className="text-gray-400">DIME คงเหลือโดยประมาณ</span><br /><strong className="text-white">{money(scenario.remainingDime)}</strong></p>
+            <p><span className="text-gray-400">มูลค่า Holdings + DIME</span><br /><strong className="text-white">{amount(plan.portfolioValue)}</strong></p>
+            <p><span className="text-gray-400">DIME ที่ยืนยัน / Reserve</span><br /><strong className="text-white">{amount(plan.confirmedSpendableDime)} / {amount(plan.effectiveReserve)}</strong></p>
+            <p><span className="text-gray-400">ยอดซื้อรวมค่าธรรมเนียม</span><br /><strong className="text-white">{amount(scenario.totalSpendIncludingFees)}</strong></p>
+            <p><span className="text-gray-400">DIME คงเหลือโดยประมาณ</span><br /><strong className="text-white">{amount(scenario.remainingDime)}</strong></p>
             <p><span className="text-gray-400">น้ำหนักก่อน / หลังจำลอง</span><br /><strong className="text-white">{percent(scenario.currentPositionWeightPct)} / {percent(scenario.projectedPositionWeightPct)}</strong></p>
-            <p><span className="text-gray-400">Stop-loss exposure ของแผนใหม่</span><br /><strong className="text-white">{scenario.stopRiskAvailability === 'AVAILABLE' ? money(scenario.stopRiskAmount) : 'ไม่พร้อม — ไม่มี Stop ที่ยืนยันได้'}</strong></p>
+            <p><span className="text-gray-400">Stop-loss exposure ของแผนใหม่</span><br /><strong className="text-white">{scenario.stopRiskAvailability === 'AVAILABLE' ? amount(scenario.stopRiskAmount) : 'ไม่พร้อม — ไม่มี Stop ที่ยืนยันได้'}</strong></p>
           </div>
           <div className="mt-4 overflow-x-auto">
             <table className="w-full min-w-[560px] text-left text-sm text-gray-300">
               <caption className="mb-2 text-left text-xs text-gray-400">Tranche เป็นราคาจำลอง ไม่ถือว่ามีการจับคู่คำสั่ง</caption>
               <thead className="text-xs text-gray-400"><tr><th scope="col" className="p-2">ขั้น</th><th scope="col" className="p-2">ราคา indicative</th><th scope="col" className="p-2">วงเงิน</th><th scope="col" className="p-2">หุ้นโดยประมาณ</th><th scope="col" className="p-2">ค่าธรรมเนียม</th></tr></thead>
-              <tbody>{scenario.tranches.map(leg => <tr key={leg.index} className="border-t border-gray-800"><th scope="row" className="p-2">{leg.index}</th><td className="p-2">{money(leg.indicativePrice)}</td><td className="p-2">{money(leg.estimatedPurchaseAmount)}</td><td className="p-2">{leg.estimatedShares.toFixed(6)}</td><td className="p-2">{money(leg.fee)}</td></tr>)}</tbody>
+              <tbody>{scenario.tranches.map(leg => <tr key={leg.index} className="border-t border-gray-800"><th scope="row" className="p-2">{leg.index}</th><td className="p-2">{money(leg.indicativePrice)}</td><td className="p-2">{amount(leg.estimatedPurchaseAmount)}</td><td className="p-2">{leg.estimatedShares.toFixed(6)}</td><td className="p-2">{amount(leg.fee)}</td></tr>)}</tbody>
             </table>
           </div>
           <ul className="mt-4 list-disc space-y-1 pl-5 text-xs leading-5 text-gray-300">
