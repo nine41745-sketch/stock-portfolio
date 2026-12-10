@@ -183,6 +183,9 @@ assert.ok(tabs.includes("{ href: '/daily-actions', label: 'คำแนะนำ
 const page = read('app/daily-actions/page.tsx')
 assert.ok(page.includes('<AppTabs />') && page.includes('<InactivityPinLock />') && page.includes('<DailyActionsWorkspace />'), 'the page has the nav and the inactivity lock')
 assert.ok(page.includes("redirect('/login')") && page.includes('resolveActivePortfolio'), 'the page requires a login and an active portfolio')
+// v1.41.83: the content uses the same width as the header (max-w-7xl), like the other pages
+assert.ok(page.includes('mx-auto w-full max-w-7xl') && !page.includes('max-w-5xl'), 'v1.41.83: the daily actions content matches the header width')
+assert.ok(read('components/portfolio/DailyActionsWorkspace.tsx').includes('md:grid-cols-2 xl:grid-cols-3'), 'v1.41.83: wide screens show three cards per row')
 
 const workspace = read('components/portfolio/DailyActionsWorkspace.tsx')
 assert.equal(workspace.split("fetch('/api/analyze'").length - 1, 1, 'only the re-analyse button calls the analysis API')

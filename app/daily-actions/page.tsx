@@ -23,7 +23,7 @@ export default async function DailyActionsPage() {
       {portfolio.mode === 'empty' ? (
         <PortfolioRequiredNotice />
       ) : (
-        <div className="mx-auto w-full max-w-5xl">
+        <div className="mx-auto w-full max-w-7xl">
           <MarketSentimentSummary />
           <DailyActionsWorkspace />
         </div>

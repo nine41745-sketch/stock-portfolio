@@ -1,5 +1,12 @@
 # Production Release Status
 
+## In review — v1.41.83 (ไม่มี SQL; ความกว้างหน้าคำแนะนำวันนี้)
+
+- สาเหตุ: `app/daily-actions/page.tsx` ใช้ `max-w-5xl` ขณะที่แถบเมนูและหน้าอื่นใช้ `max-w-7xl` เนื้อหาจึงแคบกว่าแถบด้านบน
+- Scope: เปลี่ยนเป็น `max-w-7xl` และกริดการ์ดหุ้นเป็น `md:grid-cols-2 xl:grid-cols-3`; เทสต์ใน `scripts/test-daily-actions.mjs`
+  - แสดงผลอย่างเดียว: ไม่แตะ API/prompt/cron/SQL
+- Rollback: revert PR และ Promote deployment ก่อนหน้า
+
 ## In review — v1.41.82 (ไม่มี SQL; กล่องเตือนเมื่อ bar รายวันล่าช้า)
 
 - สาเหตุ: PR #256 (Draft, อ้าง v1.41.67) ชนเลขเวอร์ชันและมี conflict จึงย้ายเฉพาะฟีเจอร์มาเป็นรุ่นใหม่จาก main ล่าสุด

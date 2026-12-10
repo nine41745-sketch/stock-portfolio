@@ -355,7 +355,7 @@ export default function DailyActionsWorkspace() {
             return (
               <section key={group} className="space-y-2" data-testid={`daily-actions-group-${group}`}>
                 <h2 className="text-sm font-semibold text-gray-300">{GROUP_ICON[group]} {PLAN_GROUP_LABEL[group]} ({rows.length})</h2>
-                <div className="grid gap-3 md:grid-cols-2">
+                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                   {rows.map(row => <RowCard key={row.symbol} row={row} />)}
                 </div>
               </section>
