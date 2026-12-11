@@ -2,6 +2,9 @@
 
 import { useEffect, useState } from 'react'
 import type { Benchmark, Insight, Trend, Impact } from '@/lib/market-intelligence'
+import NumberTicker from '@/components/magicui/NumberTicker'
+
+const formatPrice = (n: number) => '$' + n.toFixed(2)
 
 type NewsItem = { symbol: string; headline: string; headlineTh: string; source: string; datetime: number; url: string; impact: Impact }
 type Payload = {
@@ -101,7 +104,7 @@ export default function MarketIntelligenceWorkspace() {
               {data.benchmarks.map(b => (
                 <article key={b.symbol} className="rounded-lg border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-950 p-4">
                   <p className="font-bold text-gray-950 dark:text-white">{b.symbol} <span className="text-xs font-normal text-gray-600 dark:text-gray-400">{b.quotedAt ? new Date(b.quotedAt).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' }) : 'เวลาไม่ทราบ'}</span></p>
-                  <p className="mt-1 text-xl font-bold text-gray-950 dark:text-white">{b.price === null ? 'ไม่มีราคา' : '$' + b.price.toFixed(2)}</p>
+                  <p className="mt-1 text-xl font-bold text-gray-950 dark:text-white">{b.price === null ? 'ไม่มีราคา' : <NumberTicker value={b.price} format={formatPrice} />}</p>
                   <p className={b.changePct === null ? 'text-gray-600 dark:text-gray-400' : b.changePct >= 0 ? 'text-green-700 dark:text-green-300' : 'text-red-700 dark:text-red-300'}>
                     {b.changePct === null ? 'ไม่มีข้อมูลการเปลี่ยนแปลง' : (b.changePct > 0 ? '+' : '') + b.changePct.toFixed(2) + '%'}
                   </p>

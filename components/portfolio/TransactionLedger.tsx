@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import ConfirmPanel from '@/components/ui/ConfirmPanel'
 import SyncedTradeCorrection from './SyncedTradeCorrection'
 import { useMoneyFormatter } from '@/lib/currency-store'
+import NumberTicker from '@/components/magicui/NumberTicker'
 
 type TransactionType = 'BUY' | 'SELL' | 'OPENING_POSITION' | 'DIVIDEND' | 'DEPOSIT' | 'WITHDRAW'
 
@@ -351,7 +352,7 @@ export default function TransactionLedger() {
         ].map(([label, value]) => (
           <div key={String(label)} className="rounded-xl border border-gray-800 bg-gray-900 p-4">
             <div className="text-xs text-gray-400">{label}</div>
-            <div className="mt-1 text-lg font-bold text-white">{amount(Number(value))}</div>
+            <div className="mt-1 text-lg font-bold text-white">{loading ? amount(Number(value)) : <NumberTicker value={Number(value)} format={amount} />}</div>
           </div>
         ))}
       </div>
