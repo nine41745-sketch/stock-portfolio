@@ -31,10 +31,23 @@ function dateLabel(value: string | null): string {
   if (!value || Number.isNaN(Date.parse(value))) return 'เวลาไม่ทราบ'
   return new Date(value).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' }) + ' ICT'
 }
+// v1.42.3: the standout list is a short strip that links to the full card below, so no stock appears as two full cards
+function TrendingStrip({ data }: { data: Item[] }) {
+  if (!data.length) return <p className="rounded-xl border border-gray-300 p-4 text-sm dark:border-gray-700">ไม่พบหุ้นที่เข้าเกณฑ์จากกลุ่มตัวอย่างนี้ ไม่ได้หมายถึงทั้งตลาด</p>
+  return <ul className="flex flex-wrap gap-2" data-testid="discovery-trending-strip">
+    {data.map(item => <li key={item.symbol}>
+      <a href={'#discovery-card-' + item.symbol} className="flex items-center gap-2 rounded-full border border-gray-300 bg-white py-1 pl-2 pr-3 text-sm font-semibold hover:border-blue-500 dark:border-gray-700 dark:bg-gray-900">
+        {item.score !== null && <CircularProgress value={item.score} sizeClassName="h-6 w-6" />}
+        <span>{item.symbol}</span>
+        <span className="text-xs font-normal text-gray-700 dark:text-gray-400">{item.score === null ? 'คะแนนไม่พร้อม' : item.score + '/100'}</span>
+      </a>
+    </li>)}
+  </ul>
+}
 function Results({ data }: { data: Item[] }) {
   if (!data.length) return <p className="rounded-xl border border-gray-300 p-4 text-sm dark:border-gray-700">ไม่พบหุ้นที่เข้าเกณฑ์จากกลุ่มตัวอย่างนี้ ไม่ได้หมายถึงทั้งตลาด</p>
   return <div className="grid gap-3 md:grid-cols-2">
-    {data.map(item => <article key={item.symbol} className="space-y-2 rounded-xl border border-gray-300 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
+    {data.map(item => <article key={item.symbol} id={'discovery-card-' + item.symbol} className="scroll-mt-24 space-y-2 rounded-xl border border-gray-300 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
       <div className="flex flex-wrap justify-between gap-2"><h3 className="font-bold">{item.symbol}</h3><span className="flex items-center gap-2">{item.score !== null && <CircularProgress value={item.score} sizeClassName="h-7 w-7" />}<b>{item.score === null ? 'คะแนนไม่พร้อม' : item.score + '/100'}</b></span></div>
       <p className="text-sm">{item.status === 'unavailable' ? 'ข้อมูลไม่เพียงพอ' : (item.label ?? '') + ' · ' + (item.setup ?? '')}</p>
       <p className="text-sm">แนวโน้ม (Trend): {item.trend ?? 'ไม่มีข้อมูล'} · คะแนน (Score) ตามเกณฑ์ระบบ</p>
@@ -127,7 +140,7 @@ export default function DiscoveryWorkspace({ activePortfolioId }: { activePortfo
           <div className="mt-3 flex flex-wrap gap-2">{visible.coverage.byTheme.map(row=><span className="rounded border border-gray-400 px-2 py-1 text-xs dark:border-gray-600" key={row.theme}>{THEME_NAMES[row.theme]} {row.attempted}/{row.total}</span>)}</div>
           <ul className="mt-3 list-inside list-disc text-xs text-amber-700 dark:text-amber-300">{visible.warnings.map((warning,i)=><li key={i}>{warning}</li>)}</ul>
         </div>
-        <div className="space-y-2"><h2 className="text-lg font-bold">โอกาสที่มีแนวโน้มเด่น <span className="text-sm font-normal">(เฉพาะผลสแกนครั้งนี้)</span></h2><p className="text-sm">Scanner Score ≥58 · ขาขึ้น · Relative Strength 20 วันเหนือ SPY · ไม่ AVOID · ทราบวันประกาศงบและไม่มี Earnings Risk ภายใน 7 วัน</p><Results data={visible.trending}/></div>
+        <div className="space-y-2"><h2 className="text-lg font-bold">โอกาสที่มีแนวโน้มเด่น <span className="text-sm font-normal">(เฉพาะผลสแกนครั้งนี้)</span></h2><p className="text-sm">Scanner Score ≥58 · ขาขึ้น · Relative Strength 20 วันเหนือ SPY · ไม่ AVOID · ทราบวันประกาศงบและไม่มี Earnings Risk ภายใน 7 วัน</p><TrendingStrip data={visible.trending}/><p className="text-xs text-gray-700 dark:text-gray-400">กดชื่อหุ้นเพื่อดูรายละเอียดเต็มในผลสำรวจด้านล่าง</p></div>
         <div className="space-y-2"><h2 className="text-lg font-bold">ผลสำรวจหุ้นกลุ่มคัดสรร</h2><p className="text-sm">น่าสนใจ {visible.coverage.interesting} · เฝ้าดู {visible.coverage.watch} · AVOID {visible.coverage.avoid} · ไม่พร้อม {visible.coverage.unavailable}</p><Results data={visible.items}/></div>
       </section>}
     </>}
