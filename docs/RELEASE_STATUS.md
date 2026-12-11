@@ -31,6 +31,17 @@
   - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
 - Rollback: revert PR และ Promote deployment ก่อนหน้า
 
+## Released — v1.42.0 (Production; ไม่มี SQL)
+
+- Merged: PR #286 squash `ca72af88935671907e6ffac529b5b46b83b2022c` head `64e51e6279a289a3b43b211fdec3b03045416013` (CI `verify`/`security-audit`/`guard`/`guard-bootstrap` ผ่าน) รายละเอียดงานดูหัวข้อ "In review — v1.42.0"
+- ก่อน Stage: diff จาก Production `c8d25c40…` ไม่แตะ `vercel.json`/cron handler/การตรวจ `CRON_SECRET`; dependency ใหม่ (`motion`, `framer-motion`, `motion-dom`, `motion-utils`) ไม่มี install script; Preview ของ head ตรวจหลังล็อกอินแบบอ่านอย่างเดียวแล้ว (การ์ดเงิน 4 ใบ, วงแหวน 2 วง, ธีมมืด/สว่าง, จอ 375px, ไม่มี console error)
+- Staged: `dpl_4HZybRAUy4XMfLQgCA7oQdJXinG3` สร้าง 2026-12-11T04:59:24Z (2026-12-11 11:59:24 +07:00) ครั้งเดียวจาก worktree สะอาดที่ `ca72af88…`; READY, `meta.sourceGitSha` = `ca72af88935671907e6ffac529b5b46b83b2022c`, alias ของ deployment ว่าง, build log: `stock-portfolio@1.42.0`, Critical regression tests passed + Magic UI regression tests passed
+- Promoted: **2026-12-11T05:03:02Z (2026-12-11 12:03:02 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` เท่านั้น นอกชั่วโมง cron; เจ้าของอนุมัติ Stage และ Promote แยกกัน; ไม่เพิ่ม/ลบโดเมน ไม่แตะ env หรือ DB
+- หลัง Promote: ทั้งสองโดเมนชี้ `dpl_4HZybRAUy4XMfLQgCA7oQdJXinG3`; `/dashboard` และ `/risk` แบบไม่ล็อกอิน redirect (307) ไป `/login`, `/login` ตอบ 200 ทั้งสองโดเมน
+- Rollback target: `dpl_BkhpMXM6uFEQ797Z624NVXYCy3YY` (v1.41.83) — ยังไม่ได้อนุมัติ rollback
+- ไม่ได้ทำ: QA หลังล็อกอินบน Production, Production DB read-only checks: NOT APPROVED
+- ยังไม่ได้ตรวจ: แอนิเมชันตอนยอดเปลี่ยน และโหมด `prefers-reduced-motion` บนหน้าจริง (มีเทสต์อ่าน source ยืนยัน)
+
 ## Released — v1.41.83 (Production; ไม่มี SQL)
 
 - Merged: PR #284 squash `c8d25c40934c42f4bc96f5119ac5940a0be5ba54` head `c10cdbff509ac46d1a122b7652f72da218203e1d` (CI `verify`/`security-audit`/`guard` ผ่าน) รายละเอียดงานดูหัวข้อ "In review — v1.41.83"
