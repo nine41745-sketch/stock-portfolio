@@ -81,8 +81,8 @@ function ChangelogModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => v
         </div>
         <p className="mb-4 text-xs text-gray-500">เวลาเป็นเวลาไทย · “ขึ้นระบบ” คือเวลาที่เวอร์ชันนั้นเริ่มใช้งานจริง</p>
         <div className="space-y-3" data-testid="changelog-list">
-          {changelog.slice(0, shown).map(entry => {
-            const time = describeChangelogTime(entry.date, PRODUCTION_RELEASED_AT[entry.version])
+          {changelog.slice(0, shown).map((entry, index) => {
+            const time = describeChangelogTime(entry.date, PRODUCTION_RELEASED_AT[entry.version], index === 0)
             return (
               <section key={entry.version} className="rounded-xl border border-gray-800 bg-gray-950/50 p-3">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
@@ -92,12 +92,12 @@ function ChangelogModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => v
                 <ul className="mt-2 space-y-1.5">
                   {entry.changes.map((c, i) => (
                     <li key={i} className="text-sm text-gray-200 leading-relaxed flex gap-2">
-                      <span className="shrink-0 text-gray-500">•</span><span>{c}</span>
+                      <span className="shrink-0 text-gray-500">•</span><span className="min-w-0 [overflow-wrap:anywhere]">{c}</span>
                     </li>
                   ))}
                 </ul>
                 {entry.notes && entry.notes.length > 0 && (
-                  <p className="mt-2 text-[11px] leading-relaxed text-gray-500">{entry.notes.join(' · ')}</p>
+                  <p className="mt-2 text-[11px] leading-relaxed text-gray-500 [overflow-wrap:anywhere]">{entry.notes.join(' · ')}</p>
                 )}
               </section>
             )

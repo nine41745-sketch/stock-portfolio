@@ -34,11 +34,13 @@ function thaiFromUtc(iso: string): string | null {
  * Short Thai time line for the update history. A recorded Production time wins;
  * otherwise the entry's own time is shown with what it really is (development or Preview).
  * Never invents a time: text it cannot read is returned as written.
+ * isNewest: only the newest entry can still be waiting for release.
  */
-export function describeChangelogTime(value: string, releasedAt?: string): ChangelogTime {
+export function describeChangelogTime(value: string, releasedAt?: string, isNewest = true): ChangelogTime {
   const released = releasedAt ? thaiFromUtc(releasedAt) : null
   if (released) return { label: `ขึ้นระบบ ${released}`, tone: 'production' }
-  if (value.startsWith('Unreleased')) return { label: 'รอขึ้นระบบ', tone: 'pending' }
+  // An older entry still marked Unreleased has shipped since (newer versions exist), but its time was never recorded
+  if (value.startsWith('Unreleased')) return isNewest ? { label: 'รอขึ้นระบบ', tone: 'pending' } : { label: 'ไม่มีบันทึกเวลา', tone: 'development' }
   const match = value.match(/(\d{4}-\d{2}-\d{2})(?: (\d{2}:\d{2})(?::\d{2})?)?/)
   if (!match) return { label: value, tone: 'development' }
   const when = thaiDateTime(match[1], match[2])
