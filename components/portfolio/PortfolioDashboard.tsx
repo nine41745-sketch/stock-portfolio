@@ -10,6 +10,7 @@ import CapitalHistoryPanel from './CapitalHistoryPanel'
 import Skeleton from './Skeleton'
 import TrendMark from './TrendMark'
 import NumberTicker from '@/components/magicui/NumberTicker'
+import CircularProgress from '@/components/magicui/CircularProgress'
 import TradingViewChart from './TradingViewChart'
 import { AUTO_LOGOUT_MS, AUTO_LOGOUT_WARN_MS, FALLBACK_USD_THB_RATE } from '@/lib/constants'
 import { refreshExchangeRate, useCurrency } from '@/lib/currency-store'
@@ -273,7 +274,8 @@ function TrackRecordCard() {
         </p>
       ) : (
         <>
-          <div className="flex items-baseline gap-2 mb-3">
+          <div className="flex items-center gap-2 mb-3">
+            {winRate !== null && <CircularProgress value={winRate} colorClassName={winColor} />}
             <span className={`text-2xl font-bold ${winColor}`}>{winRate}%</span>
             <span className="text-gray-500 text-xs">ความแม่นยำของสัญญาณ ({data.overall.correct}/{data.overall.total} ครั้งถูก ใน {days} วัน)</span>
           </div>
@@ -281,10 +283,13 @@ function TrackRecordCard() {
             {data.bySymbol.map(s => {
               const c = s.winRatePct >= 60 ? 'text-green-400' : s.winRatePct >= 40 ? 'text-yellow-400' : 'text-red-400'
               return (
-                <div key={s.symbol} className="rounded-lg bg-gray-950/50 border border-gray-800 px-3 py-2">
-                  <p className="text-gray-300 text-xs font-semibold">{s.symbol}</p>
-                  <p className={`text-sm font-bold ${c}`}>{s.winRatePct}%</p>
-                  <p className="text-gray-600 text-[10px]">{s.correct}/{s.total} ครั้ง</p>
+                <div key={s.symbol} className="flex items-center justify-between gap-2 rounded-lg bg-gray-950/50 border border-gray-800 px-3 py-2">
+                  <div>
+                    <p className="text-gray-300 text-xs font-semibold">{s.symbol}</p>
+                    <p className={`text-sm font-bold ${c}`}>{s.winRatePct}%</p>
+                    <p className="text-gray-600 text-[10px]">{s.correct}/{s.total} ครั้ง</p>
+                  </div>
+                  <CircularProgress value={s.winRatePct} colorClassName={c} sizeClassName="h-8 w-8" />
                 </div>
               )
             })}
