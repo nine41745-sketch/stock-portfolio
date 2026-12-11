@@ -81,6 +81,18 @@
   - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
 - Rollback: revert PR และ Promote deployment ก่อนหน้า
 
+## Released — v1.42.6 (Production; ไม่มี SQL)
+
+- Merged: PR #297 squash `b9e159b87ddb50010e507c038a0cd658c229df7f` head `c0393f1f458f1da4ca586a4d99789a7491324984` (CI `verify`/`security-audit`/`guard`/`guard-bootstrap` ผ่าน) รายละเอียดงานดูหัวข้อ "In review — v1.42.6"
+- ระหว่างตรวจ Preview: คำยาวใน v1.9.1 ทำหน้าต่างประวัติเลื่อนซ้ายขวาได้ และ v1.41.0/v1.41.1 ขึ้น "รอขึ้นระบบ" ผิด แก้ใน commit `c0393f1` แล้วตรวจซ้ำบน Preview ใหม่ (163 รุ่น ไม่ล้นทั้งธีมมืด/สว่าง/จอ 375px, ไม่มีป้ายอังกฤษเหลือ)
+- ก่อน Stage: diff จาก Production `0f6ef030…` ไม่แตะ `vercel.json`/cron/`app/api`/dependency (`package.json` เปลี่ยนเฉพาะเลขเวอร์ชัน)
+- Staged: `dpl_De5KHH7bRArSjqDW3KUogBriihok` สร้าง 2026-12-11T18:57:07Z (2026-12-12 01:57:07 +07:00) ครั้งเดียวจาก worktree สะอาดที่ `b9e159b8…`; READY, `meta.sourceGitSha` = `b9e159b87ddb50010e507c038a0cd658c229df7f`, alias ของ deployment ว่าง
+- Promoted: **2026-12-11T18:59:52Z (2026-12-12 01:59:52 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` เท่านั้น นอกชั่วโมง cron; เจ้าของอนุมัติ Stage และ Promote แยกกัน; ไม่เพิ่ม/ลบโดเมน ไม่แตะ env หรือ DB
+- หลัง Promote: ทั้งสองโดเมนชี้ `dpl_De5KHH7bRArSjqDW3KUogBriihok`; `/dashboard`, `/transactions` แบบไม่ล็อกอินตอบ 307, `/login` ตอบ 200 ทั้งสองโดเมน
+- Rollback target: `dpl_44BFNRgBynTznrYCJhw5m1R1A3E5` (v1.42.5) — ยังไม่ได้อนุมัติ rollback
+- ไม่ได้ทำ: QA หลังล็อกอินบน Production, Production DB read-only checks: NOT APPROVED
+- ต่อไป: เวลา Promote ของ v1.42.6 (`2026-12-11T18:59:52Z`) ต้องเพิ่มใน `config/production-releases.ts` ในรุ่นถัดไป
+
 ## Released — v1.42.5 (Production; ไม่มี SQL)
 
 - Merged: PR #295 squash `0f6ef030f685613b82ae6940c0d95b382cd2bcaf` head `9057e2ac1edb879c39a71961d2285ded74e6c0b9` (CI `verify`/`security-audit`/`guard`/`guard-bootstrap` ผ่าน) รายละเอียดงานดูหัวข้อ "In review — v1.42.5"
