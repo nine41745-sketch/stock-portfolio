@@ -62,6 +62,17 @@
   - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
 - Rollback: revert PR และ Promote deployment ก่อนหน้า
 
+## Released — v1.42.4 (Production; ไม่มี SQL)
+
+- Merged: PR #293 squash `f68f0ca222f5eda92fae7074230ad491bec0f4d6` head `5daa88d148c1c963a7e621cbbc7f541b716e570a` (CI `verify`/`security-audit`/`guard`/`guard-bootstrap` ผ่าน) รายละเอียดงานดูหัวข้อ "In review — v1.42.4"
+- ก่อน Stage: diff จาก Production `d980186e…` ไม่แตะ `vercel.json`/cron/`app/api`/dependency (`package.json` เปลี่ยนเฉพาะเลขเวอร์ชัน); Preview ของ head ตรวจหลังล็อกอินแบบอ่านอย่างเดียวแล้ว (วงแหวน Track Record 13 วงตรงกับตัวเลขและสีเดิม, วงแหวนรวมเป้าหมาย 100% สีเขียว, ธีมมืด/สว่าง, จอ 375px)
+- Staged: `dpl_887XJpXBTSbWgeb1mUsMeQyGuVWY` สร้าง 2026-12-11T10:43:51Z (2026-12-11 17:43:51 +07:00) ครั้งเดียวจาก worktree สะอาดที่ `f68f0ca2…`; READY, `meta.sourceGitSha` = `f68f0ca222f5eda92fae7074230ad491bec0f4d6`, alias ของ deployment ว่าง
+- Promoted: **2026-12-11T10:46:06Z (2026-12-11 17:46:06 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` เท่านั้น นอกชั่วโมง cron; เจ้าของอนุมัติ Stage และ Promote แยกกัน; ไม่เพิ่ม/ลบโดเมน ไม่แตะ env หรือ DB
+- หลัง Promote: ทั้งสองโดเมนชี้ `dpl_887XJpXBTSbWgeb1mUsMeQyGuVWY`; `/dashboard` และ `/risk` แบบไม่ล็อกอินตอบ 307 (ไป `/login`), `/login` ตอบ 200 ทั้งสองโดเมน
+- Rollback target: `dpl_8g9pWM4H9Jw4HYgqrWCAF2Xhv8mi` (v1.42.3) — ยังไม่ได้อนุมัติ rollback
+- ไม่ได้ทำ: QA หลังล็อกอินบน Production, Production DB read-only checks: NOT APPROVED
+- ยังไม่ได้ตรวจ: สีเหลืองของวงแหวนรวมเป้าหมายเมื่อไม่ครบ/เกิน 100% บนหน้าจริง (ต้องแก้ช่องกรอก; มีเทสต์อ่าน source ยืนยัน)
+
 ## Released — v1.42.3 (Production; ไม่มี SQL; รวม v1.42.2)
 
 - Merged: PR #290 squash `b2102ef9b4093513cc55176fda0e02f94f319aae` head `4c74a9f4d581d5f375109139085a87bbfc8bbb93` (v1.42.2) และ PR #291 squash `d980186e768e2da8f3bd6bcae0bd66b2927a263a` head `6f746cb6c798369f7f2b0e2da1914de4cd90c114` (v1.42.3); CI `verify`/`security-audit`/`guard`/`guard-bootstrap` ผ่านทั้งสอง PR รายละเอียดงานดูหัวข้อ "In review — v1.42.2" และ "In review — v1.42.3"
