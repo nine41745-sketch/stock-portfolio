@@ -114,10 +114,17 @@ assert.match(tradePlanUi, /const amount = useMoneyFormatter\(/, 'trade plan mone
 const ledgerUi = read('components/portfolio/TransactionLedger.tsx')
 assert.ok(ledgerUi.includes('<NumberTicker value={Number(value)} format={amount} />'), 'ledger summary totals use the currency-aware formatter')
 assert.equal((ledgerUi.match(/<NumberTicker /g) ?? []).length, 1)
+// The summaries are 0 until the data arrives: the ticker mounts only after loading, so money never counts up from $0
+assert.ok(ledgerUi.includes('{loading ? amount(Number(value)) : <NumberTicker value={Number(value)} format={amount} />}'), 'ledger totals show plain text while loading')
+for (const snippet of ['{loading ? formatCount(summary.active) : <NumberTicker', '{loading ? formatCount(summary.entered) : <NumberTicker', '{loading ? amount(summary.budget) : <NumberTicker', '{loading ? amount(summary.risk) : <NumberTicker']) {
+  assert.ok(tradePlanUi.includes(snippet), `trade plan shows plain text while loading: ${snippet}`)
+}
+assert.ok(alerts.includes('if (error || !data) {'), 'alerts render the tickers only after their data has loaded')
 const intelligence = read('components/portfolio/MarketIntelligenceWorkspace.tsx')
 assert.ok(intelligence.includes("const formatPrice = (n: number) => '$' + n.toFixed(2)"), 'benchmark prices keep 2 decimals in USD')
 assert.ok(intelligence.includes("{b.price === null ? 'ไม่มีราคา' : <NumberTicker value={b.price} format={formatPrice} />}"), 'no ticker when the price is missing')
 assert.equal((intelligence.match(/<NumberTicker /g) ?? []).length, 1)
+assert.ok(intelligence.includes('{data && (') && intelligence.includes('data.benchmarks.map'), 'market summary renders the ticker only after its data has loaded')
 
 // ---------- not touched ----------
 for (const file of ['lib/finnhub.ts', 'proxy.ts', 'app/api/risk/route.ts', 'lib/risk.ts', 'app/api/performance/route.ts', 'lib/performance.ts', 'app/api/track-record/route.ts', 'lib/allocation.ts', 'lib/currency-store.ts', 'lib/market-intelligence.ts']) {
