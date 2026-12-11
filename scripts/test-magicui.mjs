@@ -85,8 +85,19 @@ assert.ok(discovery.includes("id={'discovery-card-' + item.symbol}") && discover
 assert.ok(discovery.includes('<CircularProgress value={item.score} sizeClassName="h-6 w-6" />'), 'the strip ring is smaller than the card ring')
 assert.equal((discovery.match(/<Results /g) ?? []).length, 1, 'full cards are rendered only once per stock')
 
+// v1.42.4: AI Track Record rings on the dashboard, target total ring in the allocation planner
+assert.match(dashboard, /import CircularProgress from '@\/components\/magicui\/CircularProgress'/)
+assert.ok(dashboard.includes('{winRate !== null && <CircularProgress value={winRate} colorClassName={winColor} />}'), 'overall accuracy ring is hidden when there is no win rate')
+assert.ok(dashboard.includes('<CircularProgress value={s.winRatePct} colorClassName={c} sizeClassName="h-8 w-8" />'), 'each symbol shows its own accuracy ring')
+assert.ok(dashboard.includes("<span className={`text-2xl font-bold ${winColor}`}>{winRate}%</span>"), 'the accuracy text stays')
+assert.equal((dashboard.match(/<CircularProgress /g) ?? []).length, 2)
+const allocation = read('components/portfolio/AllocationPlanner.tsx')
+assert.match(allocation, /import CircularProgress from '@\/components\/magicui\/CircularProgress'/)
+assert.ok(allocation.includes("<CircularProgress value={draftSnapshot.target_total_pct} colorClassName={draftSnapshot.targets_valid ? 'text-green-300' : 'text-yellow-300'} sizeClassName=\"h-6 w-6\" />"), 'target total ring follows the same valid/invalid colour as the text')
+assert.ok(allocation.includes("{draftSnapshot.target_total_pct.toFixed(2)}%</span>"), 'the target total text stays')
+assert.equal((allocation.match(/<CircularProgress /g) ?? []).length, 1)
 // ---------- not touched ----------
-for (const file of ['lib/finnhub.ts', 'proxy.ts', 'app/api/risk/route.ts', 'lib/risk.ts', 'app/api/performance/route.ts', 'lib/performance.ts']) {
+for (const file of ['lib/finnhub.ts', 'proxy.ts', 'app/api/risk/route.ts', 'lib/risk.ts', 'app/api/performance/route.ts', 'lib/performance.ts', 'app/api/track-record/route.ts', 'lib/allocation.ts']) {
   assert.doesNotMatch(read(file), /NumberTicker|CircularProgress|motion\/react/, `${file} is not part of this change`)
 }
 

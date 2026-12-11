@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import CircularProgress from '@/components/magicui/CircularProgress'
 import { useMoneyFormatter } from '@/lib/currency-store'
 import {
   calculateAllocationSnapshot,
@@ -233,7 +234,8 @@ export default function AllocationPlanner({
             className="mt-1 block w-40 rounded-lg border border-gray-700 bg-gray-950 px-3 py-2 text-sm text-white" />
         </label>
         <button type="button" onClick={addSymbol} className="rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-xs font-semibold text-gray-300 hover:bg-gray-800">+ เพิ่มหุ้น</button>
-        <div className="ml-auto rounded-lg bg-gray-950/60 px-3 py-2 text-xs">
+        <div className="ml-auto flex items-center gap-2 rounded-lg bg-gray-950/60 px-3 py-2 text-xs">
+          <CircularProgress value={draftSnapshot.target_total_pct} colorClassName={draftSnapshot.targets_valid ? 'text-green-300' : 'text-yellow-300'} sizeClassName="h-6 w-6" />
           <span className="text-gray-500">รวมเป้าหมาย </span>
           <span className={draftSnapshot.targets_valid ? 'font-bold text-green-300' : 'font-bold text-yellow-300'}>{draftSnapshot.target_total_pct.toFixed(2)}%</span>
         </div>
