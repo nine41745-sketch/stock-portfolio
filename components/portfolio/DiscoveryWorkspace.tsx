@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import CircularProgress from '@/components/magicui/CircularProgress'
 import { CURRENT_VERSION } from '@/config/changelog'
 import { DISCOVERY_THEMES, type DiscoveryTheme } from '@/lib/discovery-contract'
 
@@ -34,7 +35,7 @@ function Results({ data }: { data: Item[] }) {
   if (!data.length) return <p className="rounded-xl border border-gray-300 p-4 text-sm dark:border-gray-700">ไม่พบหุ้นที่เข้าเกณฑ์จากกลุ่มตัวอย่างนี้ ไม่ได้หมายถึงทั้งตลาด</p>
   return <div className="grid gap-3 md:grid-cols-2">
     {data.map(item => <article key={item.symbol} className="space-y-2 rounded-xl border border-gray-300 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
-      <div className="flex flex-wrap justify-between gap-2"><h3 className="font-bold">{item.symbol}</h3><b>{item.score === null ? 'คะแนนไม่พร้อม' : item.score + '/100'}</b></div>
+      <div className="flex flex-wrap justify-between gap-2"><h3 className="font-bold">{item.symbol}</h3><span className="flex items-center gap-2">{item.score !== null && <CircularProgress value={item.score} sizeClassName="h-7 w-7" />}<b>{item.score === null ? 'คะแนนไม่พร้อม' : item.score + '/100'}</b></span></div>
       <p className="text-sm">{item.status === 'unavailable' ? 'ข้อมูลไม่เพียงพอ' : (item.label ?? '') + ' · ' + (item.setup ?? '')}</p>
       <p className="text-sm">แนวโน้ม (Trend): {item.trend ?? 'ไม่มีข้อมูล'} · คะแนน (Score) ตามเกณฑ์ระบบ</p>
       <p className="text-sm">ราคาจากข้อมูลย้อนหลัง: {item.price === null ? 'ไม่ทราบ' : '$' + item.price.toFixed(2)}</p>

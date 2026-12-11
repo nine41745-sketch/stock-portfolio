@@ -1,5 +1,13 @@
 # Production Release Status
 
+## In review — v1.42.2 (ไม่มี SQL; วงแหวนหน้าคำแนะนำวันนี้และ Discovery)
+
+- ที่มา: เจ้าของขอให้ใส่ Magic UI ในทุกหน้าที่เข้ากับข้อมูล; สำรวจทุกหน้าแล้วใส่เฉพาะจุดที่มีตัวเลขสัดส่วนจริง
+- Scope: `CircularProgress` รับ `sizeClassName` (ค่าเดิม `h-10 w-10`); `DailyActionsWorkspace` แสดงวงแหวนในปุ่มวิเคราะห์ใหม่ระหว่างวิเคราะห์ (ตัวที่เสร็จ ÷ ทั้งหมด); `DiscoveryWorkspace` แสดงวงแหวนคะแนนข้าง `/100` (ซ่อนเมื่อคะแนนไม่พร้อม); เทสต์เพิ่มใน `scripts/test-magicui.mjs`
+  - หน้าอื่นไม่ใส่: ตัวเลขเป็นค่าบวก/ลบ (Alerts, Intelligence, Sentiment) หรือเป็นตาราง/ฟอร์ม ซึ่งวงแหวนหรือตัวเลขเลื่อนไม่ช่วยอ่าน
+  - แสดงผลอย่างเดียว: ไม่แตะ API/prompt/cron/SQL/env, ไม่เพิ่ม dependency, ไม่เปลี่ยนการเรียก `/api/analyze`
+- Rollback: revert PR และ Promote deployment ก่อนหน้า
+
 ## In review — v1.42.1 (ไม่มี SQL; วงแหวน Win Rate หน้าผลงาน)
 
 - ที่มา: เจ้าของขอให้ใส่ Magic UI ในหน้าผลงานต่อจาก v1.42.0

@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import CircularProgress from '@/components/magicui/CircularProgress'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { buildActionPlan, MIN_BUY_STEP_PCT, PLAN_GROUP_LABEL, PLAN_GROUP_ORDER, type ActionPlanRow, type PlanGroup } from '@/lib/action-plan'
 import type { DetailedAnalysisResult } from '@/types'
@@ -284,9 +285,10 @@ export default function DailyActionsWorkspace() {
           type="button"
           onClick={() => setConfirming(true)}
           disabled={loading || running !== null || confirming || (data?.heldSymbols?.length ?? 0) === 0}
-          className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
+          className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
           data-testid="daily-actions-reanalyze"
         >
+          {running && <CircularProgress value={((running.index - 1) / running.total) * 100} colorClassName="text-white" sizeClassName="h-5 w-5" />}
           {running ? `กำลังวิเคราะห์ ${running.symbol} (${running.index}/${running.total})` : '🔄 วิเคราะห์ใหม่'}
         </button>
       </header>
