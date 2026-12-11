@@ -5,6 +5,7 @@ import AllocationPlanner from './AllocationPlanner'
 import SmartDcaPlanner from './SmartDcaPlanner'
 import SmartDipBuying from './SmartDipBuying'
 import { useMoneyFormatter } from '@/lib/currency-store'
+import CircularProgress from '@/components/magicui/CircularProgress'
 
 interface RiskPosition {
   symbol: string
@@ -156,12 +157,18 @@ export default function RiskDashboard() {
         </div>
         <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4">
           <p className="text-xs uppercase tracking-wider text-gray-500">สัดส่วนเงินสด</p>
-          <p className="mt-1 text-xl font-bold text-white">{percent(data.summary.cash_pct)}</p>
+          <div className="mt-1 flex items-center justify-between gap-2">
+            <p className="text-xl font-bold text-white">{percent(data.summary.cash_pct)}</p>
+            <CircularProgress value={data.summary.cash_pct} colorClassName="text-cyan-400" />
+          </div>
           <p className="mt-1 text-xs text-gray-500">Dime {amount(data.balances.dime_balance)} ไม่รวมในฐาน Risk</p>
         </div>
         <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4">
           <p className="text-xs uppercase tracking-wider text-gray-500">สัดส่วนหุ้นใหญ่สุด</p>
-          <p className="mt-1 text-xl font-bold text-white">{percent(data.summary.largest_position_pct)}</p>
+          <div className="mt-1 flex items-center justify-between gap-2">
+            <p className="text-xl font-bold text-white">{percent(data.summary.largest_position_pct)}</p>
+            <CircularProgress value={data.summary.largest_position_pct} colorClassName={(data.summary.largest_position_pct ?? 0) >= 30 ? 'text-red-400' : (data.summary.largest_position_pct ?? 0) >= 20 ? 'text-yellow-400' : 'text-blue-400'} />
+          </div>
           <p className="mt-1 text-xs text-gray-500">{data.positions[0]?.symbol ?? '—'}</p>
         </div>
         <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4">

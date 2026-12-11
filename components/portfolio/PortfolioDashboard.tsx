@@ -9,6 +9,7 @@ import HoldingModal from './HoldingModal'
 import CapitalHistoryPanel from './CapitalHistoryPanel'
 import Skeleton from './Skeleton'
 import TrendMark from './TrendMark'
+import NumberTicker from '@/components/magicui/NumberTicker'
 import TradingViewChart from './TradingViewChart'
 import { AUTO_LOGOUT_MS, AUTO_LOGOUT_WARN_MS, FALLBACK_USD_THB_RATE } from '@/lib/constants'
 import { refreshExchangeRate, useCurrency } from '@/lib/currency-store'
@@ -1085,7 +1086,7 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
             </div>
           ) : (
             <>
-              <p className="text-lg font-bold text-white">{fmtAmt(cashBalanceUSD)}</p>
+              <p className="text-lg font-bold text-white"><NumberTicker value={cashBalanceUSD} format={n => fmtAmt(n)} /></p>
               <p className="text-xs text-amber-200/80">ยอดนี้ไม่ถูกนับแล้ว ถ้าเงินอยู่ใน Dime ให้รวมไว้ในเงินสด Dime แล้วแก้ช่องนี้เป็น 0 (การ์ดจะหายไป)</p>
               <button
                 onClick={() => { setEditingCash(true); setCashInput(currency === 'thb' ? String(Math.round(cashBalanceUSD * exchangeRate)) : String(cashBalanceUSD)) }}
@@ -1115,7 +1116,7 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
             </div>
           ) : (
             <>
-              <p className="text-lg font-bold text-white">{fmtAmt(dimeBalanceUSD)}</p>
+              <p className="text-lg font-bold text-white"><NumberTicker value={dimeBalanceUSD} format={n => fmtAmt(n)} /></p>
               <p className="text-xs text-gray-500">เงินสดคงเหลือ / Buying Power ใน DIME</p>
               {dimeUpdatedAt && <p className="mt-1 text-xs text-gray-600">🕐 อัปเดตล่าสุด {fmtDateTime(dimeUpdatedAt)}</p>}
               <button
@@ -1144,7 +1145,7 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
             </div>
           ) : (
             <>
-              <p className="text-lg font-bold text-white">{fmtAmt(initialCapital)}</p>
+              <p className="text-lg font-bold text-white"><NumberTicker value={initialCapital} format={n => fmtAmt(n)} /></p>
               {capitalLedger ? (
                 <>
                   <p className="text-xs text-gray-500">รวมจากประวัติเติมทุน · ยอดซื้อหุ้นไม่นับเพิ่ม</p>
@@ -1202,7 +1203,7 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
                 </>
               ) : (
                 <>
-                  <p className={`text-lg font-bold ${pos ? 'text-green-400' : 'text-red-400'}`}>{pos ? '+' : ''}{fmtAmt(realPnl)}</p>
+                  <p className={`text-lg font-bold ${pos ? 'text-green-400' : 'text-red-400'}`}><NumberTicker value={realPnl} format={n => `${n >= 0 ? '+' : ''}${fmtAmt(n)}`} /></p>
                   <p className={`text-sm font-medium ${pos ? 'text-green-400' : 'text-red-400'}`}>{pos ? '+' : ''}{realPct.toFixed(2)}%</p>
                   <p className="mt-1 text-xs text-gray-500">คำนวณจากหุ้น + DIME</p>
                 </>

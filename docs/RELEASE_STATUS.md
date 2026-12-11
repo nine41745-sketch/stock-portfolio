@@ -1,5 +1,14 @@
 # Production Release Status
 
+## In review — v1.42.0 (ไม่มี SQL; Magic UI แบบคัดลอกโค้ด 2 ตัว)
+
+- ที่มา: เจ้าของอนุมัติตัวเลือก 1 จากการประเมิน Magic UI — repo ใช้ Tailwind 3.4 แต่ Magic UI รุ่นปัจจุบันเป็น Tailwind v4 จึงไม่รัน `shadcn init` (จะเปลี่ยน `darkMode`, เพิ่ม CSS vars/`border-border` ใน `globals.css` ชนธีมเดิม)
+- Scope: `components/magicui/NumberTicker.tsx` (ปรับจาก Magic UI, MIT) ใช้ในการ์ดเงิน 4 ใบของ `PortfolioDashboard`; `components/magicui/CircularProgress.tsx` (SVG + CSS transition) ใช้ในการ์ดสัดส่วนเงินสด/หุ้นใหญ่สุดของ `RiskDashboard`; dependency ใหม่ `motion` 15.0.2 (pin exact); เทสต์ `scripts/test-magicui.mjs`
+  - ครั้งแรกแสดงค่าจริงทันที (ไม่นับจาก 0); ขยับเฉพาะเมื่อค่าเปลี่ยน; `prefers-reduced-motion` แสดงค่าใหม่ทันที; ใช้ formatter เดิม (สกุลเงิน/เครื่องหมาย/การปัดเศษไม่เปลี่ยน)
+  - แสดงผลอย่างเดียว: ไม่แตะ API/prompt/cron/SQL/env, ไม่แก้ `globals.css` หรือ `tailwind.config.ts`
+- ข้อจำกัด: ยังไม่ได้ดูหน้าจริงหลังล็อกอิน (ต้อง PIN); ขนาด bundle ที่เพิ่มดูจาก build output
+- Rollback: revert PR และ Promote deployment ก่อนหน้า
+
 ## In review — v1.41.83 (ไม่มี SQL; ความกว้างหน้าคำแนะนำวันนี้)
 
 - สาเหตุ: `app/daily-actions/page.tsx` ใช้ `max-w-5xl` ขณะที่แถบเมนูและหน้าอื่นใช้ `max-w-7xl` เนื้อหาจึงแคบกว่าแถบด้านบน

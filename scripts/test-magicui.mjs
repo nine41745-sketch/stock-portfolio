@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+
+const read = file => fs.readFileSync(file, 'utf8')
+
+// ---------- scope: copy-in only, no shadcn init ----------
+assert.equal(fs.existsSync('components.json'), false, 'shadcn init is not used: no components.json')
+assert.equal(fs.existsSync('lib/utils.ts'), false, 'shadcn init is not used: no lib/utils.ts')
+const tailwind = read('tailwind.config.ts')
+assert.match(tailwind, /darkMode: \['selector', '\[data-theme="dark"\]'\]/, 'dark mode stays on data-theme')
+assert.match(tailwind, /plugins: \[\]/, 'no tailwind plugin was added')
+const css = read('app/globals.css')
+assert.doesNotMatch(css, /@apply border-border|bg-background|--background:/, 'no shadcn theme variables in globals.css')
+
+const pkg = JSON.parse(read('package.json'))
+const lock = JSON.parse(read('package-lock.json'))
+assert.equal(pkg.dependencies?.motion, '15.0.2', 'motion is pinned to the reviewed version')
+assert.equal(lock.packages?.['node_modules/motion']?.version, '15.0.2')
+assert.ok(lock.packages?.['node_modules/motion']?.integrity, 'motion keeps an integrity hash')
+for (const name of ['framer-motion', 'clsx', 'tailwind-merge', 'tailwindcss-animate', 'class-variance-authority', 'lucide-react']) {
+  assert.equal(pkg.dependencies?.[name], undefined, `${name} is not a direct dependency`)
+}
+assert.match(pkg.devDependencies?.tailwindcss ?? '', /^\^3\./, 'Tailwind stays on v3')
+
+// ---------- NumberTicker ----------
+const ticker = read('components/magicui/NumberTicker.tsx')
+assert.match(ticker, /^'use client'/)
+assert.match(ticker, /Magic UI NumberTicker \(MIT License/, 'keeps the MIT attribution')
+assert.match(ticker, /from 'motion\/react'/)
+assert.match(ticker, /useReducedMotion\(\)/, 'respects prefers-reduced-motion')
+assert.match(ticker, /if \(reduceMotion\) \{\r?\n\s+motionValue\.jump\(value\)\r?\n\s+spring\.jump\(value\)/, 'reduced motion jumps straight to the value')
+assert.match(ticker, /useState\(\(\) => format\(value\)\)/, 'the first render shows the real value')
+assert.doesNotMatch(ticker, /startValue|useInView/, 'no count-up from 0 on mount')
+assert.match(ticker, /tabular-nums/)
+
+// ---------- CircularProgress ----------
+const ring = read('components/magicui/CircularProgress.tsx')
+assert.match(ring, /AnimatedCircularProgressBar \(MIT License/)
+assert.match(ring, /aria-hidden="true"/, 'decorative: the percentage text carries the meaning')
+assert.match(ring, /motion-reduce:transition-none/)
+assert.match(ring, /Math\.max\(0, Math\.min\(100, value\)\)/, 'value is clamped to 0-100')
+assert.doesNotMatch(ring, /motion\/react|'use client'/, 'the ring needs no client JS of its own')
+
+// ---------- placement ----------
+const dashboard = read('components/portfolio/PortfolioDashboard.tsx')
+assert.match(dashboard, /import NumberTicker from '@\/components\/magicui\/NumberTicker'/)
+for (const v of ['cashBalanceUSD', 'dimeBalanceUSD', 'initialCapital']) {
+  assert.ok(dashboard.includes(`<NumberTicker value={${v}} format={n => fmtAmt(n)} />`), `${v} card uses the ticker with the same formatter`)
+}
+assert.ok(dashboard.includes("<NumberTicker value={realPnl} format={n => `${n >= 0 ? '+' : ''}${fmtAmt(n)}`} />"), 'return card keeps its sign rule')
+assert.equal((dashboard.match(/<NumberTicker /g) ?? []).length, 4)
+
+const risk = read('components/portfolio/RiskDashboard.tsx')
+assert.match(risk, /import CircularProgress from '@\/components\/magicui\/CircularProgress'/)
+assert.ok(risk.includes('<CircularProgress value={data.summary.cash_pct}'))
+assert.ok(risk.includes('<CircularProgress value={data.summary.largest_position_pct}'))
+assert.ok(risk.includes('{percent(data.summary.cash_pct)}') && risk.includes('{percent(data.summary.largest_position_pct)}'), 'the percentage text stays')
+
+// ---------- not touched ----------
+for (const file of ['lib/finnhub.ts', 'proxy.ts', 'app/api/risk/route.ts', 'lib/risk.ts']) {
+  assert.doesNotMatch(read(file), /NumberTicker|CircularProgress|motion\/react/, `${file} is not part of this change`)
+}
+
+console.log('✓ Magic UI copy-in (NumberTicker, CircularProgress, reduced motion, no shadcn init) regression tests passed')
