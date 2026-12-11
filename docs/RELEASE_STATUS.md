@@ -39,6 +39,16 @@
   - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
 - Rollback: revert PR และ Promote deployment ก่อนหน้า
 
+## Released — v1.42.1 (Production; ไม่มี SQL)
+
+- Merged: PR #288 squash `d0267fc00bb96846b28001e6b186fce352d0cc46` head `d0d29ff207388b557c4f807ea1bdc6ee33dc970c` (CI `verify`/`security-audit`/`guard`/`guard-bootstrap` ผ่าน) รายละเอียดงานดูหัวข้อ "In review — v1.42.1"
+- ก่อน Stage: diff จาก Production `ca72af88…` ไม่แตะ `vercel.json`/cron/dependency; Preview ของ head ตรวจหลังล็อกอินแบบอ่านอย่างเดียวแล้ว (วงแหวน Win Rate ตรงกับตัวเลข, ธีมมืด/สว่าง, จอ 375px)
+- Staged: `dpl_BHstQwW7XzKzZhLQKSVqUVCpS4TE` สร้าง 2026-12-11T05:34:54Z (2026-12-11 12:34:54 +07:00) ครั้งเดียวจาก worktree สะอาดที่ `d0267fc0…`; READY, `meta.sourceGitSha` = `d0267fc00bb96846b28001e6b186fce352d0cc46`, alias ของ deployment ว่าง, build log: `stock-portfolio@1.42.1`, Critical regression tests passed + Magic UI regression tests passed
+- Promoted: **2026-12-11T05:47:20Z (2026-12-11 12:47:20 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` เท่านั้น ก่อนชั่วโมง cron 06 UTC; เจ้าของอนุมัติ Stage และ Promote แยกกัน; ไม่เพิ่ม/ลบโดเมน ไม่แตะ env หรือ DB
+- หลัง Promote: ทั้งสองโดเมนชี้ `dpl_BHstQwW7XzKzZhLQKSVqUVCpS4TE`; `/performance` แบบไม่ล็อกอิน redirect (307) ไป `/login`, `/login` ตอบ 200 ทั้งสองโดเมน
+- Rollback target: `dpl_4HZybRAUy4XMfLQgCA7oQdJXinG3` (v1.42.0) — ยังไม่ได้อนุมัติ rollback
+- ไม่ได้ทำ: QA หลังล็อกอินบน Production, Production DB read-only checks: NOT APPROVED
+
 ## Released — v1.42.0 (Production; ไม่มี SQL)
 
 - Merged: PR #286 squash `ca72af88935671907e6ffac529b5b46b83b2022c` head `64e51e6279a289a3b43b211fdec3b03045416013` (CI `verify`/`security-audit`/`guard`/`guard-bootstrap` ผ่าน) รายละเอียดงานดูหัวข้อ "In review — v1.42.0"
