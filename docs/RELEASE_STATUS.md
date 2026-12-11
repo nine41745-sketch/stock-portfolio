@@ -71,6 +71,18 @@
   - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
 - Rollback: revert PR และ Promote deployment ก่อนหน้า
 
+## Released — v1.42.5 (Production; ไม่มี SQL)
+
+- Merged: PR #295 squash `0f6ef030f685613b82ae6940c0d95b382cd2bcaf` head `9057e2ac1edb879c39a71961d2285ded74e6c0b9` (CI `verify`/`security-audit`/`guard`/`guard-bootstrap` ผ่าน) รายละเอียดงานดูหัวข้อ "In review — v1.42.5"
+- ระหว่างตรวจ Preview: เจอยอดรวมหน้าธุรกรรมไต่จาก $0.00 นานราว 8 วินาที (ยอดสรุปเป็น 0 ระหว่างโหลด) แก้ใน commit `9057e2a` ให้แสดงข้อความปกติระหว่างโหลดแล้วค่อยใส่ตัวเลขเลื่อน; ตรวจซ้ำบน Preview ใหม่แล้วขึ้นค่าจริงทันที
+- ก่อน Stage: diff จาก Production `f68f0ca2…` ไม่แตะ `vercel.json`/cron/`app/api`/`lib`/dependency (`package.json` เปลี่ยนเฉพาะเลขเวอร์ชัน); Preview ตรวจหลังล็อกอินแบบอ่านอย่างเดียว (แจ้งเตือน 3/2/1/0, แผนเทรด 0 เพราะยังไม่มีแผน, ธุรกรรม 6 ช่อง + สลับ USD/THB, ราคา SPY/QQQ, ธีมมืด/สว่าง, จอ 375px)
+- Staged: `dpl_44BFNRgBynTznrYCJhw5m1R1A3E5` สร้าง 2026-12-11T15:49:49Z (2026-12-11 22:49:49 +07:00) ครั้งเดียวจาก worktree สะอาดที่ `0f6ef030…`; READY, `meta.sourceGitSha` = `0f6ef030f685613b82ae6940c0d95b382cd2bcaf`, alias ของ deployment ว่าง
+- Promoted: **2026-12-11T15:52:02Z (2026-12-11 22:52:02 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` เท่านั้น นอกชั่วโมง cron; เจ้าของอนุมัติ Stage และ Promote แยกกัน; ไม่เพิ่ม/ลบโดเมน ไม่แตะ env หรือ DB
+- หลัง Promote: ทั้งสองโดเมนชี้ `dpl_44BFNRgBynTznrYCJhw5m1R1A3E5`; `/alerts`, `/transactions`, `/trade-plan`, `/intelligence` แบบไม่ล็อกอินตอบ 307 (ไป `/login`), `/login` ตอบ 200 ทั้งสองโดเมน
+- Rollback target: `dpl_887XJpXBTSbWgeb1mUsMeQyGuVWY` (v1.42.4) — ยังไม่ได้อนุมัติ rollback
+- ไม่ได้ทำ: QA หลังล็อกอินบน Production, Production DB read-only checks: NOT APPROVED
+- ยังไม่ได้ตรวจ: ตัวเลขเลื่อนตอนค่าเปลี่ยนจริง (ต้องบันทึกข้อมูล; ใช้เวลานิ่งราว 5–8 วินาทีเท่ากับหน้าพอร์ต)
+
 ## Released — v1.42.4 (Production; ไม่มี SQL)
 
 - Merged: PR #293 squash `f68f0ca222f5eda92fae7074230ad491bec0f4d6` head `5daa88d148c1c963a7e621cbbc7f541b716e570a` (CI `verify`/`security-audit`/`guard`/`guard-bootstrap` ผ่าน) รายละเอียดงานดูหัวข้อ "In review — v1.42.4"
