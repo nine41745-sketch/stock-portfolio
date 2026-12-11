@@ -64,6 +64,19 @@ assert.ok(performance.includes("value={summary.win_rate_pct === null ? '—' : `
 assert.equal((performance.match(/<CircularProgress /g) ?? []).length, 1, 'only the Win Rate card has a ring')
 assert.doesNotMatch(performance, /NumberTicker/, 'performance data loads once, so no ticker here')
 
+// v1.42.2: progress ring on daily actions, score ring on discovery
+assert.match(ring, /sizeClassName = 'h-10 w-10'/, 'default ring size stays as before')
+const daily = read('components/portfolio/DailyActionsWorkspace.tsx')
+assert.match(daily, /import CircularProgress from '@\/components\/magicui\/CircularProgress'/)
+assert.ok(daily.includes('{running && <CircularProgress value={((running.index - 1) / running.total) * 100} colorClassName="text-white" sizeClassName="h-5 w-5" />}'), 'the ring shows finished stocks / total only while analysing')
+assert.ok(daily.includes("{running ? `กำลังวิเคราะห์ ${running.symbol} (${running.index}/${running.total})` : '🔄 วิเคราะห์ใหม่'}"), 'the button text stays')
+assert.equal((daily.match(/<CircularProgress /g) ?? []).length, 1)
+const discovery = read('components/portfolio/DiscoveryWorkspace.tsx')
+assert.match(discovery, /import CircularProgress from '@\/components\/magicui\/CircularProgress'/)
+assert.ok(discovery.includes('{item.score !== null && <CircularProgress value={item.score} sizeClassName="h-7 w-7" />}'), 'no ring when the score is not ready')
+assert.ok(discovery.includes("<b>{item.score === null ? 'คะแนนไม่พร้อม' : item.score + '/100'}</b>"), 'the score text stays')
+assert.equal((discovery.match(/<CircularProgress /g) ?? []).length, 1)
+
 // ---------- not touched ----------
 for (const file of ['lib/finnhub.ts', 'proxy.ts', 'app/api/risk/route.ts', 'lib/risk.ts', 'app/api/performance/route.ts', 'lib/performance.ts']) {
   assert.doesNotMatch(read(file), /NumberTicker|CircularProgress|motion\/react/, `${file} is not part of this change`)
