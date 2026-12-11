@@ -1,9 +1,10 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useCurrency } from '@/lib/currency-store'
 import type { DisplayCurrency } from '@/lib/currency-store'
+import CircularProgress from '@/components/magicui/CircularProgress'
 
 interface ClosedTrade {
   symbol: string
@@ -252,11 +253,18 @@ function PnlChart({ points }: { points: CurvePoint[] }) {
   )
 }
 
-function StatCard({ label, value, sub, valueClass = 'text-white', className = '' }: { label: string; value: string; sub?: string; valueClass?: string; className?: string }) {
+function StatCard({ label, value, sub, valueClass = 'text-white', className = '', ring }: { label: string; value: string; sub?: string; valueClass?: string; className?: string; ring?: ReactNode }) {
   return (
     <div className={`rounded-xl border border-gray-800 bg-gray-900/50 p-4 ${className}`}>
       <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">{label}</p>
-      <p className={`mt-2 text-xl font-bold ${valueClass}`}>{value}</p>
+      {ring ? (
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <p className={`text-xl font-bold ${valueClass}`}>{value}</p>
+          {ring}
+        </div>
+      ) : (
+        <p className={`mt-2 text-xl font-bold ${valueClass}`}>{value}</p>
+      )}
       {sub && <p className="mt-1 text-xs text-gray-600">{sub}</p>}
     </div>
   )
@@ -361,7 +369,7 @@ export default function PerformanceDashboard() {
         <StatCard label="P/L รวม" value={money(summary.total_pnl)} valueClass={pnlClass(summary.total_pnl)} sub="รับรู้แล้ว + ยังไม่รับรู้ + ปันผล" />
         <StatCard label="กำไร/ขาดทุนที่รับรู้" value={money(summary.realized_pnl)} valueClass={pnlClass(summary.realized_pnl)} sub={`FIFO · ${summary.closed_trades} รายการขาย`} />
         <StatCard label="กำไร/ขาดทุนที่ยังไม่รับรู้" value={money(summary.unrealized_pnl)} valueClass={pnlClass(summary.unrealized_pnl)} sub="หุ้นที่ยังถืออยู่" />
-        <StatCard label="Win Rate" value={summary.win_rate_pct === null ? '—' : `${summary.win_rate_pct.toFixed(1)}%`} sub={`${summary.wins} ดีลกำไร ÷ ${summary.closed_trades} ดีลปิดทั้งหมด (รวมดีลเสมอ) · นับจาก SELL ที่ FIFO ยอมรับ`} />
+        <StatCard label="Win Rate" value={summary.win_rate_pct === null ? '—' : `${summary.win_rate_pct.toFixed(1)}%`} ring={summary.win_rate_pct === null ? undefined : <CircularProgress value={summary.win_rate_pct} colorClassName={summary.win_rate_pct >= 50 ? 'text-green-400' : 'text-yellow-400'} />} sub={`${summary.wins} ดีลกำไร ÷ ${summary.closed_trades} ดีลปิดทั้งหมด (รวมดีลเสมอ) · นับจาก SELL ที่ FIFO ยอมรับ`} />
         <StatCard label="กระแสเงินสุทธิ" value={money(summary.net_cash_flow)} sub={`ฝาก ${money(summary.deposits)} · ถอน ${money(summary.withdrawals)}`} />
         <StatCard className="col-span-2" label="มูลค่ารวมตามระบบ" value={money(data.balances.configured_total_value)} sub={`หุ้น + เงินสด Dime ${money(data.balances.dime_balance)}`} />
       </section>

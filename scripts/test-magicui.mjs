@@ -56,8 +56,16 @@ assert.ok(risk.includes('<CircularProgress value={data.summary.cash_pct}'))
 assert.ok(risk.includes('<CircularProgress value={data.summary.largest_position_pct}'))
 assert.ok(risk.includes('{percent(data.summary.cash_pct)}') && risk.includes('{percent(data.summary.largest_position_pct)}'), 'the percentage text stays')
 
+// v1.42.1: Win Rate ring on the performance page
+const performance = read('components/portfolio/PerformanceDashboard.tsx')
+assert.match(performance, /import CircularProgress from '@\/components\/magicui\/CircularProgress'/)
+assert.ok(performance.includes("ring={summary.win_rate_pct === null ? undefined : <CircularProgress value={summary.win_rate_pct} colorClassName={summary.win_rate_pct >= 50 ? 'text-green-400' : 'text-yellow-400'} />}"), 'Win Rate ring is hidden when there is no closed trade')
+assert.ok(performance.includes("value={summary.win_rate_pct === null ? '—' : `${summary.win_rate_pct.toFixed(1)}%`}"), 'the Win Rate text stays')
+assert.equal((performance.match(/<CircularProgress /g) ?? []).length, 1, 'only the Win Rate card has a ring')
+assert.doesNotMatch(performance, /NumberTicker/, 'performance data loads once, so no ticker here')
+
 // ---------- not touched ----------
-for (const file of ['lib/finnhub.ts', 'proxy.ts', 'app/api/risk/route.ts', 'lib/risk.ts']) {
+for (const file of ['lib/finnhub.ts', 'proxy.ts', 'app/api/risk/route.ts', 'lib/risk.ts', 'app/api/performance/route.ts', 'lib/performance.ts']) {
   assert.doesNotMatch(read(file), /NumberTicker|CircularProgress|motion\/react/, `${file} is not part of this change`)
 }
 
