@@ -75,7 +75,15 @@ const discovery = read('components/portfolio/DiscoveryWorkspace.tsx')
 assert.match(discovery, /import CircularProgress from '@\/components\/magicui\/CircularProgress'/)
 assert.ok(discovery.includes('{item.score !== null && <CircularProgress value={item.score} sizeClassName="h-7 w-7" />}'), 'no ring when the score is not ready')
 assert.ok(discovery.includes("<b>{item.score === null ? 'คะแนนไม่พร้อม' : item.score + '/100'}</b>"), 'the score text stays')
-assert.equal((discovery.match(/<CircularProgress /g) ?? []).length, 1)
+assert.equal((discovery.match(/<CircularProgress /g) ?? []).length, 2, 'one ring on the full card and one in the standout strip')
+
+// v1.42.3: the standout section is a compact strip that links to the full card (no stock shown as two full cards)
+assert.ok(discovery.includes('<TrendingStrip data={visible.trending}/>'), 'the standout section uses the strip')
+assert.ok(discovery.includes('<Results data={visible.trending}') === false, 'the standout section no longer renders full cards')
+assert.ok(discovery.includes('<Results data={visible.items}/>'), 'the full survey below still lists every stock')
+assert.ok(discovery.includes("id={'discovery-card-' + item.symbol}") && discovery.includes("href={'#discovery-card-' + item.symbol}"), 'each strip item links to its full card')
+assert.ok(discovery.includes('<CircularProgress value={item.score} sizeClassName="h-6 w-6" />'), 'the strip ring is smaller than the card ring')
+assert.equal((discovery.match(/<Results /g) ?? []).length, 1, 'full cards are rendered only once per stock')
 
 // ---------- not touched ----------
 for (const file of ['lib/finnhub.ts', 'proxy.ts', 'app/api/risk/route.ts', 'lib/risk.ts', 'app/api/performance/route.ts', 'lib/performance.ts']) {
