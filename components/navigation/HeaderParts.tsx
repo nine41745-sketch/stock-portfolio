@@ -6,7 +6,8 @@ import { createPortal } from 'react-dom'
 import { usePathname } from 'next/navigation'
 import { getMarketStatus, MarketStatus } from '@/lib/market-status'
 import { changelog, CURRENT_VERSION } from '@/config/changelog'
-import { formatChangelogDate } from '@/lib/changelog-date'
+import { describeChangelogTime, type ChangelogTimeTone } from '@/lib/changelog-date'
+import { PRODUCTION_RELEASED_AT } from '@/config/production-releases'
 import { useCurrency } from '@/lib/currency-store'
 
 // Pages whose numbers can be shown in THB. Every other page stays USD-only and says so.
@@ -56,35 +57,61 @@ export function VersionBadge() {
   )
 }
 
+// v1.42.6: newest versions first, each with its real Production time when recorded
+const CHANGELOG_PAGE_SIZE = 10
+const CHANGELOG_TONE_CLASS: Record<ChangelogTimeTone, string> = {
+  production: 'text-green-300',
+  pending: 'text-amber-300',
+  development: 'text-gray-500',
+}
+
 function ChangelogModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
+  const [shown, setShown] = useState(CHANGELOG_PAGE_SIZE)
   if (!isOpen) return null
+  const remaining = changelog.length - shown
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="w-full max-w-lg max-h-[85vh] overflow-y-auto rounded-2xl bg-gray-900 border border-gray-700 shadow-2xl p-6">
-        <div className="flex items-center justify-between mb-4">
+      <div className="w-full max-w-lg max-h-[85vh] overflow-y-auto rounded-2xl bg-gray-900 border border-gray-700 shadow-2xl p-4 sm:p-6">
+        <div className="flex items-center justify-between mb-1">
           <h2 className="text-lg font-bold text-white">📋 ประวัติการอัปเดตระบบ</h2>
-          <button onClick={onClose} className="text-gray-500 hover:text-white text-sm">✕</button>
+          <button onClick={onClose} aria-label="ปิด" className="text-gray-500 hover:text-white text-sm">✕</button>
         </div>
-        <div className="space-y-5">
-          {changelog.map(entry => (
-            <div key={entry.version} className="border-l-2 border-purple-600/40 pl-3">
-              <div className="flex items-center gap-2 mb-1.5">
-                <span className="text-sm font-bold text-purple-300">{entry.version}</span>
-                <span className="text-xs text-gray-600">{formatChangelogDate(entry.date)}</span>
-              </div>
-              <ul className="space-y-1">
-                {entry.changes.map((c, i) => (
-                  <li key={i} className="text-xs text-gray-300 leading-relaxed flex gap-2">
-                    <span className="shrink-0 opacity-50">•</span><span>{c}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+        <p className="mb-4 text-xs text-gray-500">เวลาเป็นเวลาไทย · “ขึ้นระบบ” คือเวลาที่เวอร์ชันนั้นเริ่มใช้งานจริง</p>
+        <div className="space-y-3" data-testid="changelog-list">
+          {changelog.slice(0, shown).map(entry => {
+            const time = describeChangelogTime(entry.date, PRODUCTION_RELEASED_AT[entry.version])
+            return (
+              <section key={entry.version} className="rounded-xl border border-gray-800 bg-gray-950/50 p-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                  <span className="text-sm font-bold text-purple-300">{entry.version}</span>
+                  <span className={`text-xs ${CHANGELOG_TONE_CLASS[time.tone]}`}>{time.label}</span>
+                </div>
+                <ul className="mt-2 space-y-1.5">
+                  {entry.changes.map((c, i) => (
+                    <li key={i} className="text-sm text-gray-200 leading-relaxed flex gap-2">
+                      <span className="shrink-0 text-gray-500">•</span><span>{c}</span>
+                    </li>
+                  ))}
+                </ul>
+                {entry.notes && entry.notes.length > 0 && (
+                  <p className="mt-2 text-[11px] leading-relaxed text-gray-500">{entry.notes.join(' · ')}</p>
+                )}
+              </section>
+            )
+          })}
         </div>
+        {remaining > 0 && (
+          <button
+            type="button"
+            onClick={() => setShown(n => n + CHANGELOG_PAGE_SIZE)}
+            className="mt-4 w-full rounded-lg border border-gray-700 py-2 text-xs text-gray-300 hover:bg-gray-800"
+          >
+            แสดงเวอร์ชันเก่ากว่า ({remaining} เวอร์ชัน)
+          </button>
+        )}
       </div>
     </div>
   )

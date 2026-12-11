@@ -9,6 +9,8 @@ export interface ChangelogEntry {
   version: string
   date: string   // YYYY-MM-DD HH:MM ICT
   changes: string[]
+  // Technical notes (SQL, licences, dependencies), shown small under the changes
+  notes?: string[]
 }
 
 export const changelog: ChangelogEntry[] = [
