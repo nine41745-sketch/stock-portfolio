@@ -1,5 +1,13 @@
 # Production Release Status
 
+## In review — v1.42.1 (ไม่มี SQL; วงแหวน Win Rate หน้าผลงาน)
+
+- ที่มา: เจ้าของขอให้ใส่ Magic UI ในหน้าผลงานต่อจาก v1.42.0
+- Scope: `StatCard` ใน `components/portfolio/PerformanceDashboard.tsx` รับ `ring` (ไม่บังคับ) และการ์ด Win Rate ใช้ `CircularProgress` ตัวเดิม (เขียว ≥ 50%, เหลือง < 50%, ซ่อนเมื่อยังไม่มีดีลปิด); เทสต์เพิ่มใน `scripts/test-magicui.mjs`
+  - ไม่ใส่ NumberTicker ในหน้านี้ เพราะข้อมูลโหลดครั้งเดียว ตัวเลขจึงไม่มีจังหวะเปลี่ยนให้เลื่อน
+  - แสดงผลอย่างเดียว: ไม่แตะ API/prompt/cron/SQL/env, ไม่เพิ่ม dependency
+- Rollback: revert PR และ Promote deployment ก่อนหน้า
+
 ## In review — v1.42.0 (ไม่มี SQL; Magic UI แบบคัดลอกโค้ด 2 ตัว)
 
 - ที่มา: เจ้าของอนุมัติตัวเลือก 1 จากการประเมิน Magic UI — repo ใช้ Tailwind 3.4 แต่ Magic UI รุ่นปัจจุบันเป็น Tailwind v4 จึงไม่รัน `shadcn init` (จะเปลี่ยน `darkMode`, เพิ่ม CSS vars/`border-border` ใน `globals.css` ชนธีมเดิม)
