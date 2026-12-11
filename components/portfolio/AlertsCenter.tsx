@@ -4,6 +4,9 @@ import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import type { AlertItem, AlertKind, AlertSeverity } from '@/lib/alerts'
 import { evaluationTime, levelLabel } from '@/lib/alert-presentation'
+import NumberTicker from '@/components/magicui/NumberTicker'
+// Counts are whole numbers; the ticker passes in-between values while it moves.
+const formatCount = (n: number) => String(Math.round(n))
 
 interface AlertsResponse {
   generatedAt: string
@@ -117,19 +120,19 @@ export default function AlertsCenter() {
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4">
           <p className="text-xs text-gray-500">ทั้งหมด</p>
-          <p className="mt-1 text-2xl font-bold text-white">{data.summary.total}</p>
+          <p className="mt-1 text-2xl font-bold text-white"><NumberTicker value={data.summary.total} format={formatCount} /></p>
         </div>
         <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-4">
           <p className="text-xs text-red-300/70">ด่วน</p>
-          <p className="mt-1 text-2xl font-bold text-red-200">{data.summary.critical}</p>
+          <p className="mt-1 text-2xl font-bold text-red-200"><NumberTicker value={data.summary.critical} format={formatCount} /></p>
         </div>
         <div className="rounded-xl border border-yellow-500/20 bg-yellow-500/5 p-4">
           <p className="text-xs text-yellow-300/70">เฝ้าระวัง</p>
-          <p className="mt-1 text-2xl font-bold text-yellow-200">{data.summary.warning}</p>
+          <p className="mt-1 text-2xl font-bold text-yellow-200"><NumberTicker value={data.summary.warning} format={formatCount} /></p>
         </div>
         <div className="rounded-xl border border-blue-500/20 bg-blue-500/5 p-4">
           <p className="text-xs text-blue-300/70">ข้อมูล</p>
-          <p className="mt-1 text-2xl font-bold text-blue-200">{data.summary.info}</p>
+          <p className="mt-1 text-2xl font-bold text-blue-200"><NumberTicker value={data.summary.info} format={formatCount} /></p>
         </div>
       </section>
 

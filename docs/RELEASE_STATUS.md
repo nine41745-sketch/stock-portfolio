@@ -1,5 +1,14 @@
 # Production Release Status
 
+## In review — v1.42.5 (ไม่มี SQL; ตัวเลขสรุปเลื่อนใน 4 หน้า)
+
+- ที่มา: เจ้าของขอให้ใส่ Magic UI ทุกหน้า แล้วเลือก "ตัวเลขเลื่อนเฉพาะที่เหมาะ" (ไม่ใส่แอนิเมชันเปิดหน้าทุกหน้า)
+- Scope: `NumberTicker` ตัวเดิมใน `AlertsCenter` (จำนวน 4 ช่อง), `TradePlanWorkspace` (สรุป 4 ช่อง), `TransactionLedger` (ยอดรวม 6 ช่อง), `MarketIntelligenceWorkspace` (ราคาดัชนีอ้างอิง ไม่แสดงเมื่อไม่มีราคา); จำนวนใช้ `formatCount` ปัดเป็นเลขเต็ม; ยอดเงินใช้ `amount` (สลับ USD/THB ตามหัวหน้า) เหมือนเดิม
+  - `scripts/test-global-header.mjs`: เปลี่ยนการตรวจยอดรวมของ ledger จาก `{amount(Number(value))}` เป็น `<NumberTicker value={Number(value)} format={amount} />` (ยังบังคับใช้ formatter ตามสกุลเงินเหมือนเดิม)
+  - ไม่ใส่: ปฏิทิน, ศูนย์ลงทุน, Scanner (ตัวเลขอยู่ในประโยคหรือตาราง), หน้านำเข้า (ไม่มีตัวเลขสรุป)
+  - แสดงผลอย่างเดียว: ไม่แตะ API/SQL/cron/env, `lib/currency-store.ts`, `lib/market-intelligence.ts`; ไม่เพิ่ม dependency
+- Rollback: revert PR และ Promote deployment ก่อนหน้า
+
 ## In review — v1.42.4 (ไม่มี SQL; วงแหวน Track Record และรวมเป้าหมายสัดส่วน)
 
 - ที่มา: เจ้าของขอให้ใส่ Magic UI ในหน้าอื่นต่อ; สำรวจรอบสองแล้วเจอค่าที่เป็นสัดส่วน 0–100 อีก 2 จุด

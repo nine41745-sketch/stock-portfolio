@@ -96,8 +96,31 @@ assert.match(allocation, /import CircularProgress from '@\/components\/magicui\/
 assert.ok(allocation.includes("<CircularProgress value={draftSnapshot.target_total_pct} colorClassName={draftSnapshot.targets_valid ? 'text-green-300' : 'text-yellow-300'} sizeClassName=\"h-6 w-6\" />"), 'target total ring follows the same valid/invalid colour as the text')
 assert.ok(allocation.includes("{draftSnapshot.target_total_pct.toFixed(2)}%</span>"), 'the target total text stays')
 assert.equal((allocation.match(/<CircularProgress /g) ?? []).length, 1)
+// v1.42.5: NumberTicker on summary numbers of alerts, trade plan, transactions and market intelligence
+const alerts = read('components/portfolio/AlertsCenter.tsx')
+assert.match(alerts, /import NumberTicker from '@\/components\/magicui\/NumberTicker'/)
+assert.ok(alerts.includes('const formatCount = (n: number) => String(Math.round(n))'), 'counts never show a fraction while moving')
+for (const key of ['total', 'critical', 'warning', 'info']) {
+  assert.ok(alerts.includes(`<NumberTicker value={data.summary.${key}} format={formatCount} />`), `alerts ${key} count uses the ticker`)
+}
+assert.equal((alerts.match(/<NumberTicker /g) ?? []).length, 4)
+const tradePlanUi = read('components/portfolio/TradePlanWorkspace.tsx')
+assert.ok(tradePlanUi.includes('const formatCount = (n: number) => String(Math.round(n))'))
+for (const snippet of ['<NumberTicker value={summary.active} format={formatCount} />', '<NumberTicker value={summary.entered} format={formatCount} />', '<NumberTicker value={summary.budget} format={amount} />', '<NumberTicker value={summary.risk} format={amount} />']) {
+  assert.ok(tradePlanUi.includes(snippet), `trade plan summary: ${snippet}`)
+}
+assert.equal((tradePlanUi.match(/<NumberTicker /g) ?? []).length, 4)
+assert.match(tradePlanUi, /const amount = useMoneyFormatter\(/, 'trade plan money still follows the header currency')
+const ledgerUi = read('components/portfolio/TransactionLedger.tsx')
+assert.ok(ledgerUi.includes('<NumberTicker value={Number(value)} format={amount} />'), 'ledger summary totals use the currency-aware formatter')
+assert.equal((ledgerUi.match(/<NumberTicker /g) ?? []).length, 1)
+const intelligence = read('components/portfolio/MarketIntelligenceWorkspace.tsx')
+assert.ok(intelligence.includes("const formatPrice = (n: number) => '$' + n.toFixed(2)"), 'benchmark prices keep 2 decimals in USD')
+assert.ok(intelligence.includes("{b.price === null ? 'ไม่มีราคา' : <NumberTicker value={b.price} format={formatPrice} />}"), 'no ticker when the price is missing')
+assert.equal((intelligence.match(/<NumberTicker /g) ?? []).length, 1)
+
 // ---------- not touched ----------
-for (const file of ['lib/finnhub.ts', 'proxy.ts', 'app/api/risk/route.ts', 'lib/risk.ts', 'app/api/performance/route.ts', 'lib/performance.ts', 'app/api/track-record/route.ts', 'lib/allocation.ts']) {
+for (const file of ['lib/finnhub.ts', 'proxy.ts', 'app/api/risk/route.ts', 'lib/risk.ts', 'app/api/performance/route.ts', 'lib/performance.ts', 'app/api/track-record/route.ts', 'lib/allocation.ts', 'lib/currency-store.ts', 'lib/market-intelligence.ts']) {
   assert.doesNotMatch(read(file), /NumberTicker|CircularProgress|motion\/react/, `${file} is not part of this change`)
 }
 

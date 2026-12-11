@@ -5,6 +5,9 @@ import { calculateTradePlanMetrics, type TradePlanSource, type TradePlanStatus }
 import ConfirmPanel from '@/components/ui/ConfirmPanel'
 import TradePlanExecutionPanel from './TradePlanExecutionPanel'
 import { useMoneyFormatter } from '@/lib/currency-store'
+import NumberTicker from '@/components/magicui/NumberTicker'
+// Counts are whole numbers; the ticker passes in-between values while it moves.
+const formatCount = (n: number) => String(Math.round(n))
 
 export interface TradePlanPrefill {
   symbol?: string
@@ -335,10 +338,10 @@ export default function TradePlanWorkspace({ initialDraft }: { initialDraft?: Tr
       )}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4"><p className="text-xs text-gray-500">แผนที่กำลังใช้งาน</p><p className="mt-1 text-2xl font-bold text-white">{summary.active}</p></div>
-        <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4"><p className="text-xs text-gray-500">เข้าแล้ว</p><p className="mt-1 text-2xl font-bold text-green-400">{summary.entered}</p></div>
-        <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4"><p className="text-xs text-gray-500">งบแผนที่ใช้งาน</p><p className="mt-1 text-2xl font-bold text-white">{amount(summary.budget)}</p></div>
-        <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4"><p className="text-xs text-gray-500">ขาดทุนสูงสุดตาม Stop</p><p className="mt-1 text-2xl font-bold text-red-400">{amount(summary.risk)}</p></div>
+        <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4"><p className="text-xs text-gray-500">แผนที่กำลังใช้งาน</p><p className="mt-1 text-2xl font-bold text-white"><NumberTicker value={summary.active} format={formatCount} /></p></div>
+        <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4"><p className="text-xs text-gray-500">เข้าแล้ว</p><p className="mt-1 text-2xl font-bold text-green-400"><NumberTicker value={summary.entered} format={formatCount} /></p></div>
+        <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4"><p className="text-xs text-gray-500">งบแผนที่ใช้งาน</p><p className="mt-1 text-2xl font-bold text-white"><NumberTicker value={summary.budget} format={amount} /></p></div>
+        <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4"><p className="text-xs text-gray-500">ขาดทุนสูงสุดตาม Stop</p><p className="mt-1 text-2xl font-bold text-red-400"><NumberTicker value={summary.risk} format={amount} /></p></div>
       </div>
 
       <form onSubmit={submit} className="rounded-xl border border-gray-800 bg-gray-950/40 p-4">

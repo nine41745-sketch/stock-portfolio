@@ -42,7 +42,8 @@ assert.ok(dca.includes('{amount(row.amount)} / {amount(row.fee)}') && dca.includ
 const dip = pageUi('SmartDipBuying')
 assert.ok(dip.includes('{amount(scenario.totalSpendIncludingFees)}') && dip.includes('{amount(leg.estimatedPurchaseAmount)}') && dip.includes('{money(scenario.currentPrice)}') && dip.includes('{money(leg.indicativePrice)}'), 'Smart Dip amounts follow the currency, quote and tranche prices stay USD')
 const ledger = pageUi('TransactionLedger')
-assert.ok(ledger.includes('{amount(Number(value))}') && ledger.includes('{amount(rowValue(item))}') && ledger.includes('{amount(item.fee)}') && ledger.includes('{money(item.price)}'), 'ledger totals/values follow the currency, price per share stays USD')
+// v1.42.5: summary totals animate through NumberTicker but still use the currency-aware `amount` formatter
+assert.ok(ledger.includes('<NumberTicker value={Number(value)} format={amount} />') &&ledger.includes('{amount(rowValue(item))}') && ledger.includes('{amount(item.fee)}') && ledger.includes('{money(item.price)}'), 'ledger totals/values follow the currency, price per share stays USD')
 const tradePlan = pageUi('TradePlanWorkspace')
 assert.ok(!tradePlan.includes('{fmtMoney(') && tradePlan.includes('{amount(metrics.risk_amount)}') && tradePlan.includes('{fmtPrice(item.stop_loss)}'), 'trade plan budgets/max loss follow the currency, entry/stop/target stay USD')
 const commandCenter = pageUi('InvestmentCommandCenter')
