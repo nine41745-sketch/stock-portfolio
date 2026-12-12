@@ -48,14 +48,15 @@ const GUARD_LABEL: Record<string, string> = {
   SELL_ALL_EVIDENCE: 'ไม่มีหลักฐานว่าพื้นฐานบริษัทเสียจริง (กฎ SELL_ALL)',
   BUY_CASH: 'เงินที่พร้อมใช้ไม่พอไม้ขั้นต่ำ',
   BUY_CAPACITY: 'ชนเพดานสัดส่วนหุ้นในพอร์ต',
-  EXECUTION_GUARD: 'เพิ่งขายไปใน 24 ชั่วโมง (Execution Guard)',
+  EXECUTION_GUARD: 'เพิ่งบันทึกขายในแอปไม่ถึง 24 ชั่วโมง (Execution Guard)',
   SCALE_IN_GUARD: 'ด่านกันซื้อซ้ำ (Scale-in Guard)',
 }
 
+// v1.43.4: ด่าน 24 ชม. นับจากเวลาที่บันทึกในแอป (created_at ของรายการ Auto Sync) ไม่ใช่เวลาซื้อขายจริง
 // v1.43.3: บรรทัดหลักของการ์ดถือต่อ เมื่อด่านของระบบเป็นตัวเปลี่ยนคำแนะนำของ AI (BUY_CASH แยกไปกลุ่มรอเงินแล้ว)
 const HOLD_GUARD_HEADLINE: Record<string, string> = {
-  SCALE_IN_GUARD: 'ถือต่อ · เพิ่งซื้อใน 24 ชม. ยังไม่ซื้อซ้ำ',
-  EXECUTION_GUARD: 'ถือต่อ · เพิ่งขายใน 24 ชม.',
+  SCALE_IN_GUARD: 'ถือต่อ · เพิ่งบันทึกซื้อในแอปไม่ถึง 24 ชม. ยังไม่ซื้อซ้ำ',
+  EXECUTION_GUARD: 'ถือต่อ · เพิ่งบันทึกขายในแอปไม่ถึง 24 ชม.',
   BUY_CAPACITY: 'ถือต่อ · สัดส่วนหุ้นนี้เต็มเพดานแล้ว',
   SELL_ALL_EVIDENCE: 'ถือต่อ · ยังไม่มีหลักฐานพอให้ขายทั้งหมด',
 }
@@ -144,6 +145,14 @@ function RowCard({ row }: { row: ActionPlanRow }) {
           ) : (
             <p className="text-xs text-gray-500">ไม่มีจำนวนหุ้น กด “วิเคราะห์ใหม่” เพื่อคำนวณ</p>
           )}
+          {/* v1.43.4: ด่านกันซื้อ/ขายซ้ำเห็นเฉพาะรายการที่บันทึกในแอป — ไม่บันทึก รอบหน้าอาจแนะนำซ้ำ */}
+          {hasNumbers && (
+            <p className="mt-1 text-[11px] text-amber-300/90" data-testid="daily-action-record">
+              📝 {row.group === 'BUY' ? 'ซื้อ' : 'ขาย'}ใน Dime แล้ว{' '}
+              <Link href="/transactions" className="underline hover:text-amber-200">บันทึกในแอป</Link>{' '}
+              ทันที ไม่งั้นระบบอาจแนะนำ{row.group === 'BUY' ? 'ซื้อ' : 'ขาย'}ซ้ำ
+            </p>
+          )}
         </div>
       )}
       {headline && (
@@ -157,7 +166,7 @@ function RowCard({ row }: { row: ActionPlanRow }) {
             {isOrder && row.pct !== null && (
               <p className="text-gray-400" data-testid="daily-action-size">
                 ขนาด {row.pct}% ของหุ้นที่ถือ (ไม่ใช่ของทั้งพอร์ต) · คิดจากจำนวนที่ถือวันนี้
-                {row.group === 'BUY' && ' · ระบบกันซื้อซ้ำเฉพาะ 24 ชม. หลังมีรายการซื้อในระบบ'}
+                {row.group === 'BUY' && ' · ระบบกันซื้อซ้ำ 24 ชม. นับจากเวลาที่บันทึกในแอป (ไม่ใช่เวลาที่ซื้อจริง)'}
               </p>
             )}
             {row.reason && <p className="text-gray-300">{row.reason}</p>}
