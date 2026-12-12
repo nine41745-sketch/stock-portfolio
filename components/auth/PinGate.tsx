@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { PIN_LENGTH, shouldAutoSubmitPin } from '@/lib/pin-auto-submit'
 
 type Screen = 'loading' | 'setup' | 'enter' | 'locked'
 
@@ -146,7 +147,7 @@ function EyeIcon({ open }: { open: boolean }) {
   )
 }
 
-function PinInput({ value, onChange, autoFocus }: { value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
+function PinInput({ value, onChange, autoFocus, readOnly }: { value: string; onChange: (v: string) => void; autoFocus?: boolean; readOnly?: boolean }) {
   // v1.11.0 (Show/Hide PIN): visibility เป็น local state ล้วนๆ ต่อ input instance เดียว — ไม่ persist ลง
   // localStorage/sessionStorage/cookie ที่ไหนเลย ปิดหน้า/เปิด component ใหม่ค่าจะรีเซ็ตเป็นซ่อน (false)
   // เสมอโดยธรรมชาติของ React state ไม่ต้องเขียนโค้ด reset เพิ่ม ไม่กระทบ PIN value/validation/hashing/
@@ -165,7 +166,9 @@ function PinInput({ value, onChange, autoFocus }: { value: string; onChange: (v:
         pattern="[0-9]{6}"
         autoComplete="off"
         autoFocus={autoFocus}
-        maxLength={6}
+        // v1.43.1: ระหว่างรอผลตรวจ PIN ล็อกช่องแบบ readOnly (ไม่ใช่ disabled เพื่อให้ focus อยู่ที่ช่องเดิม)
+        readOnly={readOnly}
+        maxLength={PIN_LENGTH}
         value={value}
         onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, 6))}
         className="w-full rounded-lg bg-gray-800 border border-gray-700 pl-4 pr-11 py-3 text-white text-center text-2xl tracking-[0.5em] focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
@@ -254,8 +257,19 @@ function EnterPinForm({
   const [loading, setLoading] = useState(false)
   const submittingRef = useRef(false)
 
-  async function handleSubmit(e: React.FormEvent) {
+  function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    void submitPin(pin)
+  }
+
+  // v1.43.1: พิมพ์/วางครบ 6 หลักแล้วส่งตรวจเอง — เรียกจาก onChange เท่านั้น (ไม่ใช้ useEffect) จึงส่งครั้งเดียว
+  // ต่อการพิมพ์ครบ; ระหว่างรอผลไม่ส่งซ้ำ; รหัสผิดช่องถูกล้างจึงไม่วนส่งรหัสเดิม; ปุ่มยังกดส่งเองได้
+  function handlePinChange(value: string) {
+    setPin(value)
+    if (shouldAutoSubmitPin(value, submittingRef.current)) void submitPin(value)
+  }
+
+  async function submitPin(pin: string) {
     setError(null)
 
     if (!/^\d{6}$/.test(pin)) { setError('PIN ต้องเป็นตัวเลข 6 หลัก'); return }
@@ -296,13 +310,13 @@ function EnterPinForm({
     <form onSubmit={handleSubmit} className="rounded-lg bg-gray-900 border border-gray-800 p-6 space-y-4">
       <div className="text-center mb-2">
         <p className="text-white font-medium">ใส่ PIN 6 หลัก</p>
-        <p className="text-gray-500 text-xs mt-1">{userEmail}</p>
+        <p className="text-gray-500 text-xs mt-1">พิมพ์ครบ 6 หลักแล้วระบบตรวจให้ทันที · {userEmail}</p>
       </div>
-      <PinInput value={pin} onChange={setPin} autoFocus />
+      <PinInput value={pin} onChange={handlePinChange} autoFocus readOnly={loading} />
       {error && <p className="text-red-400 text-xs text-center">{error}</p>}
       <button
         type="submit"
-        disabled={loading || pin.length !== 6}
+        disabled={loading || pin.length !== PIN_LENGTH}
         className="w-full rounded-lg bg-blue-600 py-2.5 font-semibold text-white hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
       >
         {loading ? 'กำลังตรวจสอบ...' : 'เข้าสู่พอร์ต'}

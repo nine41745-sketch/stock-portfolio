@@ -1,5 +1,17 @@
 # Production Release Status
 
+## In review — v1.43.1 (ไม่มี SQL; ส่งตรวจ PIN อัตโนมัติเมื่อครบ 6 หลัก)
+
+- ที่มา: เจ้าของถามว่าใส่ PIN ถูกแล้วเข้าได้เลยโดยไม่ต้องกดปลดล็อกอีกรอบได้ไหม; ตรวจโค้ดแล้ว PIN ยาวคงที่ 6 หลัก (`maxLength`/`pattern` ฝั่ง client และ `/^\d{6}$/` ใน `lib/pin.ts`)
+- Scope: `components/auth/PinGate.tsx` (`EnterPinForm`) เรียก `submitPin` จาก `onChange` เมื่อ `shouldAutoSubmitPin` (`lib/pin-auto-submit.ts`) ผ่าน = เลข 6 หลักและไม่มีคำขอค้าง (`submittingRef`); ไม่ใช้ `useEffect` จึงส่งครั้งเดียวต่อการพิมพ์ครบ
+  - ปุ่ม "เข้าสู่พอร์ต" ยังส่งเองได้ (ใช้ `submitPin` เดียวกัน); ช่องเป็น `readOnly` ระหว่างรอผล
+  - รหัสผิด: ข้อความเดิมและล้างช่อง จึงไม่ส่งรหัสเดิมวนซ้ำ; 429 ยังไปหน้าล็อกนับถอยหลัง; network ล้มเหลวคงรหัสไว้ให้กดปุ่มส่งใหม่ (ไม่ส่งเอง)
+  - หน้าตั้ง PIN และฟอร์มเปลี่ยน PIN ยังต้องกดปุ่มเหมือนเดิม
+  - ไม่แตะ `/api/pin/*`, `record_pin_attempt`, การนับครั้งผิด/ล็อก 5 ครั้ง, cookie/session
+  - เทสต์ใหม่ `scripts/test-pin-auto-submit.mjs` (อยู่ใน `test:critical`); เพิ่มเวลา Promote ของ v1.43.0 ใน `config/production-releases.ts`
+- ข้อจำกัด: พฤติกรรมหลังล็อกอินจริงตรวจได้บน Preview เท่านั้น (QA อ่านอย่างเดียว ไม่แก้ PIN)
+- Rollback: revert PR และ Promote deployment ก่อนหน้า
+
 ## In review — v1.43.0 (มี SQL; งบเติมเงินต่อเดือน)
 
 - ที่มา: เจ้าของเติมเงินเข้า Dime ได้ตลอด แต่ด่าน `BUY_CASH` เปลี่ยน BUY เป็น HOLD เมื่อเงินใน Dime ขาดเพียงเล็กน้อย; เทียบคำตอบ AI 4 ตัวแล้วเลือกงบเติมเงินรวมทั้งพอร์ตแบบรายเดือน
