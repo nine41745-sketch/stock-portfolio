@@ -97,6 +97,20 @@
   - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
 - Rollback: revert PR และ Promote deployment ก่อนหน้า
 
+## Released — v1.43.0 (Production; มี SQL)
+
+- Merged: PR #299 squash `f58fbe0425d37a40c52511d0fa00205be2725de0` head `495074fd1ca23f27cdef5c22874d05617f70f204` (CI `verify`/`security-audit`/`guard`/`guard-bootstrap` ผ่าน) รายละเอียดงานดูหัวข้อ "In review — v1.43.0"
+- Migration (เจ้าของอนุมัติแยก): `supabase/migration_topup_budget_v1.43.0.sql` รันบน Production ผ่าน Supabase `apply_migration` ชื่อ `topup_budget_v1_43_0` ก่อน Stage (ตัวเครื่องมือครอบ transaction ให้ จึงตัดเฉพาะบรรทัด `BEGIN;`/`COMMIT;` เนื้อ SQL ตรงกับไฟล์) สำเร็จ
+  - `verify_topup_budget_v1.43.0.sql` ผ่าน 4/5: คอลัมน์และค่าเริ่มต้น 0, CHECK, ไม่มีค่าติดลบ/NaN, RLS เปิด
+  - ไม่ผ่าน 1/5 "client grants unchanged": ตรวจต่อแบบอ่านอย่างเดียวพบว่า `anon`/`authenticated` มีสิทธิ์ตารางกว้างอยู่ก่อนแล้ว (เช่น DELETE บน `user_settings`) และยังมี policy เดิม "Users can manage own settings" (ALL, `auth.uid() = user_id`) — เป็นสภาพเดิมก่อน v1.43.0 (migration นี้ไม่แตะสิทธิ์); RLS ยังจำกัดแถวตาม `auth.uid()`; ยังไม่แก้ ต้องตรวจและอนุมัติแยก
+- ก่อน Stage: diff จาก Production `b9e159b8…` ไม่แตะ `vercel.json`/cron schedule/dependency (`package.json` เปลี่ยนเฉพาะเลขเวอร์ชันและเพิ่ม `test-topup-budget.mjs` ใน `test:critical`)
+- Staged: `dpl_4KcV3Wy7VCvhq2e6eNWSPGbsMYsw` สร้าง 2026-12-12T08:29:37Z (2026-12-12 15:29:37 +07:00) ครั้งเดียวจาก worktree สะอาดที่ `f58fbe04…`; READY, `meta.sourceGitSha` = `f58fbe0425d37a40c52511d0fa00205be2725de0`, alias ของ deployment ว่าง
+- Promoted: **2026-12-12T08:31:51Z (2026-12-12 15:31:51 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` เท่านั้น นอกชั่วโมง cron; เจ้าของอนุมัติ Stage และ Promote แยกกัน; ไม่เพิ่ม/ลบโดเมน ไม่แตะ env
+- หลัง Promote: ทั้งสองโดเมนชี้ `dpl_4KcV3Wy7VCvhq2e6eNWSPGbsMYsw`; `/`, `/daily-actions` แบบไม่ล็อกอินตอบ 307, `/login` ตอบ 200 ทั้งสองโดเมน
+- Rollback target: `dpl_De5KHH7bRArSjqDW3KUogBriihok` (v1.42.6) — ยังไม่ได้อนุมัติ rollback; คอลัมน์ใหม่มีค่าเริ่มต้น 0 จึงไม่ต้อง rollback SQL เมื่อย้อนโค้ด
+- ไม่ได้ทำ: QA หลังล็อกอินบน Production, ตั้งงบเติมเงินจริง (เจ้าของตั้งเอง)
+- ต่อไป: เวลา Promote ของ v1.43.0 (`2026-12-12T08:31:51Z`) ต้องเพิ่มใน `config/production-releases.ts` ในรุ่นถัดไป
+
 ## Released — v1.42.6 (Production; ไม่มี SQL)
 
 - Merged: PR #297 squash `b9e159b87ddb50010e507c038a0cd658c229df7f` head `c0393f1f458f1da4ca586a4d99789a7491324984` (CI `verify`/`security-audit`/`guard`/`guard-bootstrap` ผ่าน) รายละเอียดงานดูหัวข้อ "In review — v1.42.6"
