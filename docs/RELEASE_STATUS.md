@@ -109,6 +109,18 @@
   - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
 - Rollback: revert PR และ Promote deployment ก่อนหน้า
 
+## Released — v1.43.3 (Production; ไม่มี SQL)
+
+- งาน: การ์ดหน้าคำแนะนำวันนี้ขึ้นต้นด้วยตัวเลขที่ต้องกรอก (ซื้อ = จำนวนเงิน USD, ขาย = จำนวนหุ้น); ถ้าต้องเติมเงินขึ้นบรรทัด "โอนเข้า Dime $X ก่อน" แล้วค่อย "แล้วซื้อ"; รอเงินเปลี่ยนเป็น "ยังไม่ซื้อ · เติมเงินอีก ~$X แล้ววิเคราะห์ใหม่"; ถือต่อบอกเหตุผลตาม guard (เพิ่งซื้อ/เพิ่งขายใน 24 ชม., สัดส่วนเต็มเพดาน, หลักฐานขายทั้งหมดไม่พอ); % ของหุ้นที่ถือย้ายไปใน "ดูเหตุผล"; แสดงผลอย่างเดียว กลุ่ม/ตัวเลข/กติกาไม่เปลี่ยน; เพิ่มเวลา Production ของ v1.43.2
+- Merged: PR #305 squash `40016df3a4ba384e061a789a1a09511fef27a2dd` head `e5bde96bcce66af70e5ecd8c5148414512d90c47` (CI `verify`/`security-audit`/`guard`/`guard-bootstrap` ผ่าน)
+- ก่อน Stage: diff จาก Production `9ec78aa3…` ไม่แตะ `vercel.json`/cron handler (`app/api/cron`)
+- Staged: `dpl_ETVXLewGJos7rH3qscz2jquZ9syv` สร้าง 2026-12-12T11:50:24Z (2026-12-12 18:50:24 +07:00) ครั้งเดียวจาก worktree สะอาดที่ `40016df3…`; READY, `meta.sourceGitSha` = `40016df3a4ba384e061a789a1a09511fef27a2dd`, alias ของ deployment ว่าง; build log รัน `test:critical` (stock-portfolio@1.43.3)
+- Promoted: **2026-12-12T11:52:18Z (2026-12-12 18:52:18 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` เท่านั้น นอกชั่วโมง cron; เจ้าของอนุมัติ merge+Stage และ Promote แยกกัน; ไม่เพิ่ม/ลบโดเมน ไม่แตะ env
+- หลัง Promote: ทั้งสองโดเมนชี้ `dpl_ETVXLewGJos7rH3qscz2jquZ9syv`; `/`, `/daily-actions`, `/pin` แบบไม่ล็อกอินตอบ 307, `/login` ตอบ 200
+- Rollback target: `dpl_98UvBKp7WR9FQ68RtRZStyMhjuFg` (v1.43.2) — เจ้าของอนุญาต rollback ถ้ามีปัญหา (ยังไม่ได้ใช้)
+- ไม่ได้ทำ: QA หลังล็อกอินบน Production (เปิดหน้าคำแนะนำวันนี้ดูการ์ด — เจ้าของลองเองได้)
+- ต่อไป: เวลา Promote ของ v1.43.3 (`2026-12-12T11:52:18Z`) ต้องเพิ่มใน `config/production-releases.ts` ในรุ่นถัดไป
+
 ## Released — v1.43.2 (Production; ไม่มี SQL)
 
 - งาน: การ์ดหน้าคำแนะนำวันนี้สั้นลง เหลือบรรทัดเดียวว่าต้องทำอะไร (ซื้อ/ขาย N หุ้น, เติมเงินอีก ~$X ถึงจะช้อนได้, ถือต่อ ยังไม่ต้องทำอะไร); เหตุผล AI, AI เสนอ → ระบบสั่ง, ไม้ขั้นต่ำ และเกณฑ์ซื้อ ย้ายไปไว้ใน "ดูเหตุผล" ที่พับไว้; แสดงผลอย่างเดียว กลุ่ม/ตัวเลข/กติกาไม่เปลี่ยน; เพิ่มเวลา Production ของ v1.43.1
