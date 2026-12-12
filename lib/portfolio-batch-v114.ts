@@ -4,33 +4,9 @@ import {
 } from './portfolio-batch'
 import { applyPositionSizing } from './position-sizing'
 import { evaluateBuyRuleChecklist } from './buy-rule-checklist'
+import { buyAllocationOrder } from './topup-budget'
 
 export * from './portfolio-batch'
-
-// v1.43.0: ลำดับจัดสรรเงินให้หุ้นที่ AI เสนอ BUY — สัดส่วนในพอร์ตน้อยก่อน แล้วตามชื่อหุ้น
-// ผลจึงซ้ำได้ทุกรอบและไม่ขึ้นกับลำดับที่ฐานข้อมูลคืนมา (หุ้นที่ไม่รู้มูลค่าไปท้ายสุด)
-export function buyAllocationOrder(
-  inputs: PortfolioBatchHoldingInput[],
-  isBuy: (symbol: string) => boolean,
-  totalPortfolioValue: number | null,
-): PortfolioBatchHoldingInput[] {
-  const weight = (input: PortfolioBatchHoldingInput): number => {
-    const value = input.holding.market_value
-    if (totalPortfolioValue === null || totalPortfolioValue <= 0 || value == null || !Number.isFinite(value)) {
-      return Number.POSITIVE_INFINITY
-    }
-    return value / totalPortfolioValue
-  }
-  const buys = inputs.filter(input => isBuy(input.holding.symbol))
-  const others = inputs.filter(input => !isBuy(input.holding.symbol))
-  const sortedBuys = buys.slice().sort((a, b) => {
-    const diff = weight(a) - weight(b)
-    if (diff !== 0 && Number.isFinite(diff)) return diff
-    if (weight(a) !== weight(b)) return weight(a) === Number.POSITIVE_INFINITY ? 1 : -1
-    return a.holding.symbol < b.holding.symbol ? -1 : a.holding.symbol > b.holding.symbol ? 1 : 0
-  })
-  return [...others, ...sortedBuys]
-}
 
 // Daily Batch wrapper: ใช้ action/SELL_ALL safeguard/parser เดิมทั้งหมด แล้วเติม sizing หลัง parse สำเร็จ
 // BUY หลายตัวแชร์เงินใน Dime ก้อนเดียวกันและงบเติมเดือนนี้ก้อนเดียวกัน (หักสะสม ไม่นับซ้ำ)

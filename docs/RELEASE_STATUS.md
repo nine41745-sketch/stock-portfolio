@@ -1,5 +1,20 @@
 # Production Release Status
 
+## In review — v1.43.0 (มี SQL; งบเติมเงินต่อเดือน)
+
+- ที่มา: เจ้าของเติมเงินเข้า Dime ได้ตลอด แต่ด่าน `BUY_CASH` เปลี่ยน BUY เป็น HOLD เมื่อเงินใน Dime ขาดเพียงเล็กน้อย; เทียบคำตอบ AI 4 ตัวแล้วเลือกงบเติมเงินรวมทั้งพอร์ตแบบรายเดือน
+- SQL (ต้องอนุมัติรันบน Production แยก): `supabase/migration_topup_budget_v1.43.0.sql` เพิ่ม `user_settings.monthly_topup_budget NUMERIC(15,2) NOT NULL DEFAULT 0` + CHECK (ไม่ติดลบ ไม่ใช่ NaN); ไม่แตะตาราง policy หรือสิทธิ์; มี `rollback_` และ `verify_`; อัปเดต `schema.sql`
+  - โค้ดทนกรณียังไม่รัน migration: อ่านคอลัมน์ไม่ได้ = งบ 0 (พฤติกรรมเดิม); บันทึกงบตอบ 503 พร้อมข้อความ
+- Scope: `lib/topup-budget.ts` งบเดือนนี้ที่เหลือ = max(0, งบ − ยอด DEPOSIT ของ `portfolio_capital_movements` ในเดือนนี้ตามเวลาไทย); อ่านยอดฝากไม่ได้ = ไม่ใช้งบ
+  - `applyPositionSizing` รับงบที่เหลือ: เงินพร้อมช้อน = Dime + งบ (ยังจำกัดด้วยเพดาน concentration); ใช้งบเฉพาะส่วนที่เกิน Dime เก็บใน `sizing.topUpUsd` (action ยังเป็น BUY ไม่ใช่ guard override); รวมแล้วไม่พอยังเป็น `BUY_CASH` → HOLD และข้อความบอกยอดรวม
+  - `portfolio-batch-v114` หัก Dime และงบแยกกันแบบสะสม; หุ้นที่ AI เสนอ BUY ได้เงินตามสัดส่วนในพอร์ตน้อยก่อนแล้วตามชื่อ (ผลซ้ำได้)
+  - ส่งงบทั้ง 3 ทาง: cron daily, cron premarket, ปุ่มวิเคราะห์ (แคชแยกตามงบที่เหลือ); AI prompt ไม่เปลี่ยน
+  - `/api/user-settings` GET คืนงบ/ยอดฝาก/ที่เหลือ, PUT รับ `monthly_topup_budget` ด้วย `parseSettingAmount` (เฉพาะโหมดพอร์ต)
+  - UI: หน้าคำแนะนำวันนี้มีแถบงบพร้อมปุ่มตั้ง/แก้งบ และป้าย "ต้องเติมเข้า Dime $X ก่อนซื้อ"; การ์ดวิเคราะห์ใน Dashboard มีป้าย "ต้องเติม $X"
+  - เทสต์ใหม่ `scripts/test-topup-budget.mjs` (อยู่ใน `test:critical`); เพิ่มเวลา Promote ของ v1.42.6 ใน `config/production-releases.ts`
+- ข้อจำกัด: ผลจริงต่อการวิเคราะห์เห็นได้หลังรัน migration ตั้งงบ และรอบวิเคราะห์ถัดไปบน Production; ตรวจ Preview อ่านอย่างเดียว ไม่บันทึกงบ ไม่กดวิเคราะห์
+- Rollback: revert PR และ Promote deployment ก่อนหน้า; คอลัมน์ลบได้ด้วย `rollback_topup_budget_v1.43.0.sql` (แยกอนุมัติ)
+
 ## In review — v1.42.6 (ไม่มี SQL; เวลาขึ้นระบบในประวัติการอัปเดต)
 
 - ที่มา: เจ้าของแจ้งว่าหน้าประวัติการอัปเดตระบบอ่านยากและไม่บอกเวลา; v1.42.0–v1.42.5 เขียนวันที่ไม่มีเวลา ตัวจัดรูปแบบจึงแสดงข้อความอังกฤษดิบ

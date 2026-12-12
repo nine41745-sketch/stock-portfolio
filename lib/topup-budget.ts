@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import type { HoldingWithPrice } from '@/types'
 
 // v1.43.0: งบเติมเงินต่อเดือน (user_settings.monthly_topup_budget)
 // เงินพร้อมช้อน = เงินใน Dime + งบเดือนนี้ที่ยังไม่ได้ใช้
@@ -81,4 +82,29 @@ export async function loadTopupBudget(
     (deposits.data ?? []).reduce((sum, row) => sum + toNonNegative((row as { amount?: unknown }).amount), 0) * 100,
   ) / 100
   return { budget, depositsThisMonth, remaining: remainingTopupBudget(budget, depositsThisMonth), month: range.month }
+}
+
+// v1.43.0: ลำดับจัดสรรเงินให้หุ้นที่ AI เสนอ BUY — สัดส่วนในพอร์ตน้อยก่อน แล้วตามชื่อหุ้น
+// ผลจึงซ้ำได้ทุกรอบและไม่ขึ้นกับลำดับที่ฐานข้อมูลคืนมา (หุ้นที่ไม่รู้มูลค่าไปท้ายสุด)
+export function buyAllocationOrder<T extends { holding: Pick<HoldingWithPrice, 'symbol' | 'market_value'> }>(
+  inputs: T[],
+  isBuy: (symbol: string) => boolean,
+  totalPortfolioValue: number | null,
+): T[] {
+  const weight = (input: T): number => {
+    const value = input.holding.market_value
+    if (totalPortfolioValue === null || totalPortfolioValue <= 0 || value == null || !Number.isFinite(value)) {
+      return Number.POSITIVE_INFINITY
+    }
+    return value / totalPortfolioValue
+  }
+  const buys = inputs.filter(input => isBuy(input.holding.symbol))
+  const others = inputs.filter(input => !isBuy(input.holding.symbol))
+  const sortedBuys = buys.slice().sort((a, b) => {
+    const diff = weight(a) - weight(b)
+    if (diff !== 0 && Number.isFinite(diff)) return diff
+    if (weight(a) !== weight(b)) return weight(a) === Number.POSITIVE_INFINITY ? 1 : -1
+    return a.holding.symbol < b.holding.symbol ? -1 : a.holding.symbol > b.holding.symbol ? 1 : 0
+  })
+  return [...others, ...sortedBuys]
 }

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createHash } from 'crypto'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { noPortfolioResponse, resolveActivePortfolio } from '@/lib/portfolio-context'
-import { analyzeHoldingDetailed, translateAndClassifyNews, summarizeOtherHoldings } from '@/lib/groq'
+import { analyzeHoldingDetailedWithTopup, translateAndClassifyNews, summarizeOtherHoldings } from '@/lib/groq'
 import { getTechnicalIndicators, TechnicalIndicators } from '@/lib/indicators'
 import { getMultipleQuotesWithMetrics, getMultipleQuotes, getUpcomingEarnings, UpcomingEarnings } from '@/lib/finnhub'
 import { cacheGet, cacheSet } from '@/lib/cache'
@@ -14,6 +14,7 @@ import { applyRecentTradeExecutionGuard, recentTradeFingerprint, type RecentSync
 import { applyPortfolioAiClaimGuard } from '@/lib/portfolio-ai-claim-guard'
 import { loadLatestSyncedTrades } from '@/lib/synced-trade-context'
 import { resolveBuyingPower } from '@/lib/buying-power'
+import { loadTopupBudget } from '@/lib/topup-budget'
 
 interface RawNewsItem {
   symbol: string
@@ -75,6 +76,7 @@ function buildAnalysisFingerprint(input: {
   shares: number
   cost_basis: number | null
   buyingPower: number
+  topupRemaining: number
   totalPortfolioValue: number | null
   current_price: number | null
   pe: number | null
@@ -105,6 +107,7 @@ function buildAnalysisFingerprint(input: {
     input.shares,
     input.cost_basis,
     input.buyingPower.toFixed(2),
+    input.topupRemaining.toFixed(2),
     input.totalPortfolioValue === null ? 'null' : input.totalPortfolioValue.toFixed(2),
     input.current_price,
     input.pe,
@@ -181,6 +184,7 @@ export async function POST(request: NextRequest) {
       { data: allHoldings, error: holdErr },
       { data: settings, error: settingsErr },
       recentTradeBySymbol,
+      topup,
     ] = await Promise.all([
       serviceClient.rpc('get_decrypted_holdings', holdingArgs),
       supabase
@@ -191,6 +195,10 @@ export async function POST(request: NextRequest) {
           : { user_id: user.id })
         .maybeSingle(),
       recentTradesPromise,
+      loadTopupBudget(supabase, {
+        userId: user.id,
+        portfolioId: portfolio.mode === 'portfolio' ? portfolio.portfolioId : null,
+      }),
     ])
 
     if (holdErr) {
@@ -293,6 +301,7 @@ export async function POST(request: NextRequest) {
       shares: own.shares,
       cost_basis: own.cost_basis,
       buyingPower,
+      topupRemaining: topup.remaining,
       totalPortfolioValue,
       current_price: cp,
       pe: holding.pe ?? null,
@@ -323,7 +332,8 @@ export async function POST(request: NextRequest) {
       impact: (translations[i]?.impact ?? 'LOW') as NewsItem['impact'],
     }))
 
-    const rawResult = await analyzeHoldingDetailed(
+    const rawResult = await analyzeHoldingDetailedWithTopup(
+      topup.remaining,
       holding,
       technical,
       buyingPower,

@@ -10,6 +10,14 @@ export * from './groq'
 export async function analyzeHoldingDetailed(
   ...args: Parameters<typeof analyzeHoldingDetailedBase>
 ) {
+  return analyzeHoldingDetailedWithTopup(0, ...args)
+}
+
+// v1.43.0: เหมือน analyzeHoldingDetailed แต่จัดไม้ซื้อโดยนับงบเติมเดือนนี้ที่เหลือด้วย (AI prompt ยังเห็นเฉพาะเงินใน Dime)
+export async function analyzeHoldingDetailedWithTopup(
+  topupBudget: number,
+  ...args: Parameters<typeof analyzeHoldingDetailedBase>
+) {
   const result = await analyzeHoldingDetailedBase(...args)
   const [holding, technical, cashBalance = 0, totalPortfolioValue = 0, , earnings = null] = args
   const investablePortfolioValue = totalPortfolioValue === null
@@ -25,6 +33,7 @@ export async function analyzeHoldingDetailed(
     earnings,
     cashBalance,
     investablePortfolioValue,
+    topupBudget,
   ).result
   // v1.41.59: เช็กลิสต์เงื่อนไข BUY ที่ระบบคำนวณเอง (แสดงผลอย่างเดียว ไม่เปลี่ยน action)
   return sized.error ? sized : { ...sized, buyRuleCheck: evaluateBuyRuleChecklist(holding, technical, earnings, cashBalance) }

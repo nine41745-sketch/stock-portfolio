@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { noPortfolioResponse, resolveActivePortfolio } from '@/lib/portfolio-context'
 import { InputValidationError, parseSettingAmount } from '@/lib/portfolio-validation'
+import { loadTopupBudget } from '@/lib/topup-budget'
 
 export async function GET() {
   const supabase = await createClient()
@@ -22,6 +23,12 @@ export async function GET() {
     return NextResponse.json({ error: 'โหลดข้อมูลเงินไม่สำเร็จ' }, { status: 500 })
   }
 
+  // v1.43.0: งบเติมเงินรายเดือน อ่านแยก เพื่อให้ GET เดิมทำงานได้แม้ migration ยังไม่รัน (คอลัมน์ไม่มี = งบ 0)
+  const topup = await loadTopupBudget(supabase, {
+    userId: user.id,
+    portfolioId: portfolio.mode === 'portfolio' ? portfolio.portfolioId : null,
+  })
+
   return NextResponse.json({
     cash_balance:          data?.cash_balance          ?? 0,
     dime_balance:          data?.dime_balance          ?? 0,
@@ -31,6 +38,10 @@ export async function GET() {
     cash_updated_at:       data?.cash_updated_at       ?? null,
     portfolio_updated_at:  data?.portfolio_updated_at  ?? null,
     capital_ledger:        portfolio.mode === 'portfolio' && await capitalLedgerState(supabase) === 'installed',
+    monthly_topup_budget:  topup.budget,
+    topup_deposits_this_month: topup.depositsThisMonth,
+    topup_remaining:       topup.remaining,
+    topup_month:           topup.month,
   }, { headers: { 'Cache-Control': 'no-store' } })
 }
 
@@ -70,6 +81,12 @@ export async function PUT(request: NextRequest) {
       update.dime_balance = parseSettingAmount(body.dime_balance, 'เงินใน Dime')
       update.dime_updated_at = now
     }
+    if (body.monthly_topup_budget !== undefined) {
+      if (portfolio.mode !== 'portfolio') {
+        return NextResponse.json({ error: 'งบเติมเงินรายเดือนใช้ได้เฉพาะพอร์ตที่มีประวัติเติมทุน' }, { status: 409 })
+      }
+      update.monthly_topup_budget = parseSettingAmount(body.monthly_topup_budget, 'งบเติมเงินต่อเดือน')
+    }
     if (body.initial_capital !== undefined) {
       const ledger = portfolio.mode === 'portfolio' ? await capitalLedgerState(supabase) : 'missing'
       if (ledger === 'installed') {
@@ -98,6 +115,9 @@ export async function PUT(request: NextRequest) {
   const onConflict = portfolio.mode === 'portfolio' ? 'user_id,portfolio_id' : 'user_id'
   const { error } = await supabase.from('user_settings').upsert(payload, { onConflict })
 
+  if (error && update.monthly_topup_budget !== undefined && ['42703', 'PGRST204'].includes(error.code ?? '')) {
+    return NextResponse.json({ error: 'ยังตั้งงบเติมเงินไม่ได้ (ระบบยังไม่ได้อัปเดตฐานข้อมูล)' }, { status: 503 })
+  }
   if (error) {
     console.error('[user-settings:PUT] upsert failed:', error)
     return NextResponse.json({ error: 'บันทึกข้อมูลเงินไม่สำเร็จ' }, { status: 500 })

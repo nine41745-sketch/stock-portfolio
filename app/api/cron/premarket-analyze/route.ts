@@ -3,6 +3,7 @@ import { createServiceClient } from '@/lib/supabase/server'
 import { isProductionCronRequestAllowed } from '@/lib/supabase/runtime-safety.mjs'
 import { isPortfolioFoundationMissing } from '@/lib/portfolio-context'
 import { analyzePortfolioBatch, PortfolioBatchHoldingInput } from '@/lib/portfolio-batch'
+import { loadTopupBudget } from '@/lib/topup-budget'
 import { getMultipleQuotesWithMetrics, getUpcomingEarningsForSymbols } from '@/lib/finnhub'
 import { getPreMarketSnapshots } from '@/lib/premarket'
 import { evaluatePremarketTriggers } from '@/lib/premarket-trigger'
@@ -123,10 +124,11 @@ export async function GET(request: NextRequest) {
         settingsQuery = settingsQuery.eq('portfolio_id', portfolioId)
         baselineQuery = baselineQuery.eq('portfolio_id', portfolioId)
       }
-      const [holdingsResponse, settingsResponse, baselineResponse] = await Promise.all([
+      const [holdingsResponse, settingsResponse, baselineResponse, topup] = await Promise.all([
         supabase.rpc('get_decrypted_holdings', holdingArgs),
         settingsQuery.maybeSingle(),
         baselineQuery,
+        loadTopupBudget(supabase, { userId, portfolioId }),
       ])
       if (holdingsResponse.error) throw new Error(holdingsResponse.error.message)
       if (settingsResponse.error) throw new Error(settingsResponse.error.message)
@@ -236,7 +238,7 @@ export async function GET(request: NextRequest) {
         continue
       }
       const tradeMap = await loadLatestSyncedTrades(supabase, { userId, portfolioId, symbols: inputs.map(i => i.holding.symbol), encryptionKey: process.env.SUPABASE_ENCRYPTION_KEY! })
-      const batch = await analyzePortfolioBatch(inputs, buyingPower, totalPortfolioValue)
+      const batch = await analyzePortfolioBatch(inputs, buyingPower, totalPortfolioValue, topup.remaining)
       if (batch.error) {
         if (batch.error === 'RATE_LIMIT') rateLimited += inputs.length; else failed += inputs.length
         errors.push(batch.message ?? String(batch.error))

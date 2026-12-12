@@ -106,6 +106,11 @@ function RowCard({ row }: { row: ActionPlanRow }) {
                 <p className="text-[11px] text-gray-500">
                   {row.pct !== null ? `${row.pct}% ของที่ถือ` : ''}{row.price !== null ? ` · ราคา ${fmtUsd(row.price)} ตอนวิเคราะห์` : ''}
                 </p>
+                {row.topUpUsd !== null && (
+                  <p className="mt-1 inline-block rounded-md border border-teal-500/30 bg-teal-500/10 px-2 py-0.5 text-[11px] font-semibold text-teal-200" data-testid="daily-action-topup">
+                    💵 ต้องเติมเข้า Dime {amount(row.topUpUsd)} ก่อนซื้อ
+                  </p>
+                )}
               </>
             ) : (
               <p className="max-w-xs text-xs text-gray-500">ผลนี้ไม่มีตัวเลขจำนวนหุ้น รอรอบวิเคราะห์ถัดไปหรือกด “วิเคราะห์ใหม่”</p>
@@ -152,6 +157,115 @@ function RowCard({ row }: { row: ActionPlanRow }) {
       {!hasNumbers && row.planText && row.group !== 'HOLD' && row.group !== 'AWAIT_CASH' && row.group !== 'NO_RESULT' && (
         <p className="mt-1 text-xs text-gray-500">แผนจาก AI: {row.planText}</p>
       )}
+    </div>
+  )
+}
+
+// v1.43.0: งบเติมเงินรายเดือน — แสดงยอดที่เหลือและแก้งบได้ (ค่า 0 = นับเฉพาะเงินใน Dime)
+interface TopupSettings {
+  budget: number
+  remaining: number
+  depositsThisMonth: number | null
+}
+
+function TopupBudgetBar({ plannedTopUpUsd }: { plannedTopUpUsd: number }) {
+  const amount = useMoneyFormatter(fmtUsd)
+  const [settings, setSettings] = useState<TopupSettings | null>(null)
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
+  const [reload, setReload] = useState(0)
+
+  useEffect(() => {
+    let cancelled = false
+    fetch('/api/user-settings', { cache: 'no-store' })
+      .then(response => (response.ok ? response.json() : null))
+      .then((payload: Record<string, unknown> | null) => {
+        if (cancelled || !payload) return
+        const num = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : 0)
+        setSettings({
+          budget: num(payload.monthly_topup_budget),
+          remaining: num(payload.topup_remaining),
+          depositsThisMonth: typeof payload.topup_deposits_this_month === 'number' ? payload.topup_deposits_this_month : null,
+        })
+      })
+      .catch(() => { /* แถบงบเป็นข้อมูลเสริม โหลดไม่ได้ก็ไม่แสดง */ })
+    return () => { cancelled = true }
+  }, [reload])
+
+  if (!settings) return null
+
+  const save = async () => {
+    const value = Number(draft.replace(/,/g, '').trim())
+    if (!Number.isFinite(value) || value < 0) {
+      setMessage('กรุณาใส่ตัวเลข USD ที่ไม่ติดลบ')
+      return
+    }
+    setSaving(true)
+    setMessage(null)
+    try {
+      const response = await fetch('/api/user-settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ monthly_topup_budget: value }),
+      })
+      if (!response.ok) throw new Error('save failed')
+      setEditing(false)
+      setMessage('บันทึกงบแล้ว · มีผลกับการวิเคราะห์รอบถัดไป')
+      setReload(key => key + 1)
+    } catch {
+      setMessage('บันทึกงบไม่สำเร็จ กรุณาลองใหม่')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="mt-3 rounded-lg border border-gray-800 bg-gray-950/40 px-3 py-2 text-sm text-gray-300" data-testid="daily-actions-topup-budget">
+      {editing ? (
+        <form className="flex flex-wrap items-center gap-2" onSubmit={event => { event.preventDefault(); void save() }}>
+          <label htmlFor="topup-budget-input" className="text-gray-300">งบเติมเงินต่อเดือน (USD)</label>
+          <input
+            id="topup-budget-input"
+            type="number"
+            inputMode="decimal"
+            min={0}
+            step="0.01"
+            value={draft}
+            onChange={event => setDraft(event.target.value)}
+            className="w-32 rounded-md border border-gray-700 bg-gray-900 px-2 py-1 text-white"
+            data-testid="daily-actions-topup-input"
+          />
+          <button type="submit" disabled={saving} className="rounded-md bg-blue-600 px-3 py-1 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-50">บันทึก</button>
+          <button type="button" disabled={saving} onClick={() => { setEditing(false); setMessage(null) }} className="rounded-md border border-gray-600 px-3 py-1 text-xs font-semibold text-gray-200 hover:bg-gray-800">ยกเลิก</button>
+        </form>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="min-w-0">
+            {settings.budget > 0 ? (
+              <>
+                งบเติมเดือนนี้ เหลือ <span className="font-semibold text-teal-200">{amount(settings.remaining)}</span> จาก {amount(settings.budget)}
+                {plannedTopUpUsd > 0 && <> · ต้องเติมตามแผนวันนี้ <span className="font-semibold text-teal-200">{amount(plannedTopUpUsd)}</span></>}
+              </>
+            ) : (
+              <>ยังไม่ได้ตั้งงบเติมเงินต่อเดือน · ระบบนับเฉพาะเงินใน Dime</>
+            )}
+          </p>
+          <button
+            type="button"
+            onClick={() => { setDraft(settings.budget > 0 ? String(settings.budget) : ''); setEditing(true); setMessage(null) }}
+            className="rounded-md border border-gray-600 px-3 py-1 text-xs font-semibold text-gray-200 hover:bg-gray-800"
+            data-testid="daily-actions-topup-edit"
+          >
+            {settings.budget > 0 ? 'แก้งบ' : 'ตั้งงบ'}
+          </button>
+        </div>
+      )}
+      <p className="mt-1 text-[11px] text-gray-500">
+        เงินพร้อมช้อน = เงินใน Dime + งบเดือนนี้ที่เหลือ (งบ − ยอดเติมทุนที่บันทึกในเดือนนี้ตามเวลาไทย) · ไม่ใช่คำแนะนำให้ซื้อ
+      </p>
+      {message && <p className="mt-1 text-xs text-gray-400" role="status">{message}</p>}
     </div>
   )
 }
@@ -346,6 +460,7 @@ export default function DailyActionsWorkspace() {
             {staleOrderCount > 0 && (
               <p className="mt-2 text-xs text-amber-300" data-testid="daily-actions-stale-totals">ยอดรวมนี้รวม {staleOrderCount} ตัวที่พอร์ตถูกแก้หลังวิเคราะห์ ตัวเลขอาจไม่ตรงกับพอร์ตตอนนี้</p>
             )}
+            <TopupBudgetBar plannedTopUpUsd={plan.totals.topUpUsd} />
             {hasManualBuy && (
               <p className="mt-2 text-xs text-gray-500">ผลที่วิเคราะห์เองคิดเงินซื้อแยกทีละตัว ยอดซื้อรวมอาจเกินเงินที่พร้อมใช้ โปรดเทียบกับเงินสดก่อนทำจริง</p>
             )}

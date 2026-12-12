@@ -3,6 +3,7 @@ import { createServiceClient } from '@/lib/supabase/server'
 import { isProductionCronRequestAllowed } from '@/lib/supabase/runtime-safety.mjs'
 import { isPortfolioFoundationMissing } from '@/lib/portfolio-context'
 import { analyzePortfolioBatch, PortfolioBatchHoldingInput } from '@/lib/portfolio-batch'
+import { loadTopupBudget } from '@/lib/topup-budget'
 import { getTechnicalIndicators } from '@/lib/indicators'
 import { getMultipleQuotesWithMetrics, getUpcomingEarnings } from '@/lib/finnhub'
 import { isNewsRelevantToTarget } from '@/lib/news-relevance'
@@ -147,9 +148,10 @@ export async function GET(request: NextRequest) {
 
       let settingsQuery = supabase.from('user_settings').select('dime_balance').eq('user_id', userId)
       if (portfolioId) settingsQuery = settingsQuery.eq('portfolio_id', portfolioId)
-      const [settingsResponse, quotes] = await Promise.all([
+      const [settingsResponse, quotes, topup] = await Promise.all([
         settingsQuery.maybeSingle(),
         getMultipleQuotesWithMetrics(symbols),
+        loadTopupBudget(supabase, { userId, portfolioId }),
       ])
       if (settingsResponse.error) throw new Error(`load user settings: ${settingsResponse.error.message}`)
       const buyingPower = resolveBuyingPower(settingsResponse.data?.dime_balance)
@@ -230,7 +232,7 @@ export async function GET(request: NextRequest) {
       }
 
       const technicalBySymbol = new Map(batchInputs.map(input => [input.holding.symbol, input.technical]))
-      const batch = await analyzePortfolioBatch(batchInputs, buyingPower, totalPortfolioValue)
+      const batch = await analyzePortfolioBatch(batchInputs, buyingPower, totalPortfolioValue, topup.remaining)
       if (batch.error) {
         if (batch.error === 'RATE_LIMIT') rateLimited += holdingsToAnalyze.length
         else failed += holdingsToAnalyze.length
