@@ -49,7 +49,7 @@ assert.ok(!tradePlan.includes('{fmtMoney(') && tradePlan.includes('{amount(metri
 const commandCenter = pageUi('InvestmentCommandCenter')
 assert.ok(commandCenter.includes("{amount(snapshot.overview.dimeBalance, 'ยังประเมินไม่ได้')}") && commandCenter.includes('เป้า {formatMoney(item.targetPrice)}'), 'Dime cash follows the currency, watchlist prices stay USD')
 const daily = pageUi('DailyActionsWorkspace')
-assert.ok(daily.includes('≈ {amount(row.usd)}') && daily.includes('ต้องเติมอีกประมาณ {amount(row.awaitCash.shortfallUsd)}') && daily.includes('{amount(plan.totals.buyUsd)}') && daily.includes('` · ราคา ${fmtUsd(row.price)} ตอนวิเคราะห์`'), 'daily action amounts follow the currency, analysis price stays USD')
+assert.ok(daily.includes('≈ {amount(row.usd)}') && daily.includes('ต้องเติมอีกประมาณ {amount(shortfall)}') && daily.includes('<>เติมเงินอีก ~{amount(shortfall)} ถึงจะช้อนได้</>') && daily.includes('{amount(plan.totals.buyUsd)}') && daily.includes('` · ราคา ${fmtUsd(row.price)}`'), 'daily action amounts follow the currency, analysis price stays USD')
 assert.match(dashboard, /useCurrency\(\)/, 'dashboard reads the shared currency state')
 assert.match(dashboard, /const val = currency === 'thb' \? n \* exchangeRate : n/, 'dashboard keeps converting from USD at render time')
 assert.ok(!dashboard.includes("setCurrency(e.target.value"), 'bottom currency select is removed from the dashboard')

@@ -34,8 +34,8 @@ for (const [version, iso] of Object.entries(PRODUCTION_RELEASED_AT)) {
   assert.match(iso, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/, `${version} uses a UTC time`)
   assert.ok(releaseStatus.includes(`- Promoted: **${iso}`), `${version} time ${iso} is a recorded Promote`)
 }
-for (const version of ['v1.43.0', 'v1.42.6', 'v1.42.5', 'v1.42.2', 'v1.41.78', 'v1.41.66']) assert.ok(PRODUCTION_RELEASED_AT[version], `${version} has its Production time`)
-assert.equal(PRODUCTION_RELEASED_AT['v1.43.1'], undefined, 'the version being released has no Production time yet')
+for (const version of ['v1.43.1', 'v1.43.0', 'v1.42.6', 'v1.42.5', 'v1.42.2', 'v1.41.78', 'v1.41.66']) assert.ok(PRODUCTION_RELEASED_AT[version], `${version} has its Production time`)
+assert.equal(PRODUCTION_RELEASED_AT['v1.43.2'], undefined, 'the version being released has no Production time yet')
 const header = fs.readFileSync('components/navigation/HeaderParts.tsx', 'utf8')
 assert.ok(header.includes('describeChangelogTime(entry.date, PRODUCTION_RELEASED_AT[entry.version], index === 0)'), 'the history uses the recorded Production time and only the newest entry can be pending')
 assert.ok(header.includes('<span className="min-w-0 [overflow-wrap:anywhere]">{c}</span>'), 'long words such as /api/... lists wrap instead of widening the window')

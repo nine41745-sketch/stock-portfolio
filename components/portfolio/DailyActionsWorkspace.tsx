@@ -74,88 +74,100 @@ function RowCard({ row }: { row: ActionPlanRow }) {
   // v1.41.79: ยอดเงินแสดงตามสกุลที่เลือก (ราคาตอนวิเคราะห์ต่อหุ้นคง USD)
   const amount = useMoneyFormatter(fmtUsd)
   const hasNumbers = row.shares !== null
+  const isOrder = row.group !== 'HOLD' && row.group !== 'AWAIT_CASH' && row.group !== 'NO_RESULT'
+  const shortfall = row.awaitCash?.shortfallUsd ?? null
+  const hasTrace = row.aiProposedAction !== null && row.guardSteps.length > 0
+  const hasDetails = hasTrace || row.awaitCash !== null || row.holdDespiteBuyRule !== null || row.reason !== '' || (!hasNumbers && isOrder && row.planText !== '')
+  // v1.43.2: บรรทัดเดียวบอกว่า "ต้องทำอะไร" — เหตุผล/ตัวเลขประกอบย้ายไปไว้ใน "ดูเหตุผล" (พับไว้)
+  const headline = row.group === 'AWAIT_CASH'
+    ? shortfall !== null && shortfall > 0
+      ? <>เติมเงินอีก ~{amount(shortfall)} ถึงจะช้อนได้</>
+      : 'เงินยังไม่พอไม้ขั้นต่ำ รอวิเคราะห์รอบใหม่'
+    : row.group === 'HOLD'
+      ? row.holdDespiteBuyRule ? 'ถือต่อ · ราคาเข้าเกณฑ์ซื้อ แต่ AI ยังไม่ให้ซื้อ' : 'ถือต่อ ยังไม่ต้องทำอะไร'
+      : row.group === 'NO_RESULT' ? 'ยังไม่มีผลวิเคราะห์ กด “วิเคราะห์ใหม่”' : null
   return (
     <div className="rounded-xl border border-gray-800 bg-gray-900/40 p-4" data-testid={`daily-action-row-${row.symbol}`}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-lg font-bold text-white">{row.symbol}</span>
-            <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${GROUP_STYLE[row.group]}`}>
-              {GROUP_ICON[row.group]} {row.label}
-            </span>
-            {row.stale && (
-              <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-300" data-testid="daily-action-stale">
-                ⚠️ พอร์ตถูกแก้หลังวิเคราะห์ ตัวเลขอาจไม่ตรง
-              </span>
-            )}
-          </div>
-          <p className="mt-1 text-xs text-gray-500" data-testid="daily-action-time">
-            {row.analysedAt
-              ? <>วิเคราะห์ล่าสุด {fmtDateTime(row.analysedAt)} · {MODE_LABEL[row.mode ?? 'MANUAL'] ?? 'วิเคราะห์เอง'}</>
-              : 'ยังไม่มีผลวิเคราะห์ของหุ้นตัวนี้'}
-          </p>
-        </div>
-
-        {row.group !== 'HOLD' && row.group !== 'AWAIT_CASH' && row.group !== 'NO_RESULT' && (
-          <div className="text-right" data-testid="daily-action-numbers">
-            {hasNumbers ? (
-              <>
-                <p className="text-base font-bold text-white">
-                  {fmtShares(row.shares as number)} หุ้น{row.usd !== null ? <span className="text-gray-300"> ≈ {amount(row.usd)}</span> : null}
-                </p>
-                <p className="text-[11px] text-gray-500">
-                  {row.pct !== null ? `${row.pct}% ของที่ถือ` : ''}{row.price !== null ? ` · ราคา ${fmtUsd(row.price)} ตอนวิเคราะห์` : ''}
-                </p>
-                {row.topUpUsd !== null && (
-                  <p className="mt-1 inline-block rounded-md border border-teal-500/30 bg-teal-500/10 px-2 py-0.5 text-[11px] font-semibold text-teal-200" data-testid="daily-action-topup">
-                    💵 ต้องเติมเข้า Dime {amount(row.topUpUsd)} ก่อนซื้อ
-                  </p>
-                )}
-              </>
-            ) : (
-              <p className="max-w-xs text-xs text-gray-500">ผลนี้ไม่มีตัวเลขจำนวนหุ้น รอรอบวิเคราะห์ถัดไปหรือกด “วิเคราะห์ใหม่”</p>
-            )}
-          </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-lg font-bold text-white">{row.symbol}</span>
+        <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${GROUP_STYLE[row.group]}`}>
+          {GROUP_ICON[row.group]} {row.label}
+        </span>
+        {row.stale && (
+          <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-300" data-testid="daily-action-stale">
+            ⚠️ พอร์ตเปลี่ยนหลังวิเคราะห์
+          </span>
         )}
       </div>
+      <p className="mt-0.5 text-[11px] text-gray-500" data-testid="daily-action-time">
+        {row.analysedAt ? <>{fmtDateTime(row.analysedAt)} · {MODE_LABEL[row.mode ?? 'MANUAL'] ?? 'วิเคราะห์เอง'}</> : 'ยังไม่เคยวิเคราะห์'}
+      </p>
 
-      {row.aiProposedAction && row.guardSteps.length > 0 && (
-        <p className="mt-2 rounded-lg border border-gray-800 bg-gray-950/50 px-3 py-2 text-xs text-gray-300" data-testid="daily-action-trace">
-          🤖 AI เสนอ: {ACTION_LABEL[row.aiProposedAction] ?? row.aiProposedAction} → ระบบสั่งสุทธิ: {ACTION_LABEL[row.action ?? 'HOLD'] ?? row.action} เพราะ{' '}
-          {row.guardSteps.map(step => GUARD_LABEL[step.guard] ?? step.guard).join(' แล้ว ')}
-        </p>
-      )}
-
-      {row.awaitCash && (
-        <p className="mt-2 rounded-lg border border-teal-500/30 bg-teal-500/10 px-3 py-2 text-xs text-teal-100" data-testid="daily-action-await-cash">
-          💵 ไม้ขั้นต่ำ {MIN_BUY_STEP_PCT}% ของที่ถือ{' '}
-          {row.awaitCash.minBuyUsd !== null ? <>≈ {amount(row.awaitCash.minBuyUsd)}</> : '(คำนวณไม่ได้ เพราะไม่มีราคา/จำนวนหุ้น)'}
-          {row.awaitCash.availableUsd !== null && <> · เงินที่พร้อมใช้ตอนวิเคราะห์ {amount(row.awaitCash.availableUsd)}</>}
-          {row.awaitCash.shortfallUsd !== null && row.awaitCash.shortfallUsd > 0 && (
-            <> · <span className="font-semibold text-teal-200">ต้องเติมอีกประมาณ {amount(row.awaitCash.shortfallUsd)}</span></>
+      {isOrder && (
+        <div className="mt-2" data-testid="daily-action-numbers">
+          {hasNumbers ? (
+            <>
+              <p className="text-base font-bold text-white">
+                {row.group === 'BUY' ? 'ซื้อ' : 'ขาย'} {fmtShares(row.shares as number)} หุ้น{row.usd !== null ? <span className="text-gray-300"> ≈ {amount(row.usd)}</span> : null}
+              </p>
+              <p className="text-[11px] text-gray-500">
+                {row.pct !== null ? `${row.pct}% ของที่ถือ` : ''}{row.price !== null ? ` · ราคา ${fmtUsd(row.price)}` : ''}
+              </p>
+              {row.topUpUsd !== null && (
+                <p className="mt-1 inline-block rounded-md border border-teal-500/30 bg-teal-500/10 px-2 py-0.5 text-[11px] font-semibold text-teal-200" data-testid="daily-action-topup">
+                  💵 เติมเงินเข้า Dime {amount(row.topUpUsd)} ก่อนซื้อ
+                </p>
+              )}
+            </>
+          ) : (
+            <p className="text-xs text-gray-500">ไม่มีจำนวนหุ้น กด “วิเคราะห์ใหม่” เพื่อคำนวณ</p>
           )}
-          <span className="mt-1 block text-[11px] text-gray-500">คิดจากราคาตอนวิเคราะห์และจำนวนหุ้นที่ถือตอนนี้ · ระบบยังสั่งถือต่อจนกว่าจะวิเคราะห์รอบใหม่หลังเติมเงิน · ไม่ใช่คำแนะนำให้ซื้อ</span>
-        </p>
-      )}
-
-      {row.holdDespiteBuyRule && (
-        <div className="mt-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-200" data-testid="daily-action-buy-rule">
-          <p>📋 เข้าเงื่อนไขซื้อตามกฎ: {row.holdDespiteBuyRule.met.join(' · ')} · งบซื้อตอนวิเคราะห์ {amount(row.holdDespiteBuyRule.buyingPower)}</p>
-          {/* ถ้า AI เสนอ action อื่นแล้ว guard เปลี่ยนเป็นถือต่อ เหตุผลอยู่ในบรรทัด "AI เสนอ → ระบบสั่งสุทธิ" ด้านบนแล้ว */}
-          {(row.aiProposedAction === null || row.aiProposedAction === 'HOLD') && (
-            <p className="mt-1 text-sky-100/80">
-              {row.holdDespiteBuyRule.holdReason
-                ? <>AI ให้ถือต่อเพราะ: {row.holdDespiteBuyRule.holdReason}</>
-                : 'AI ไม่ได้ระบุเหตุผลที่ไม่เลือกซื้อ'}
-            </p>
-          )}
-          <p className="mt-1 text-[11px] text-gray-500">ระบบตรวจเงื่อนไขเองโดยไม่รวมเรื่องข่าว (ข่าวลบรุนแรงเป็นส่วนที่ AI ตัดสิน) · ไม่ใช่คำแนะนำให้ซื้อ</p>
         </div>
       )}
+      {headline && (
+        <p className={`mt-2 text-sm font-semibold ${row.group === 'AWAIT_CASH' ? 'text-teal-200' : 'text-gray-200'}`} data-testid="daily-action-headline">{headline}</p>
+      )}
 
-      {row.reason && <p className="mt-2 text-sm text-gray-400">{row.reason}</p>}
-      {!hasNumbers && row.planText && row.group !== 'HOLD' && row.group !== 'AWAIT_CASH' && row.group !== 'NO_RESULT' && (
-        <p className="mt-1 text-xs text-gray-500">แผนจาก AI: {row.planText}</p>
+      {hasDetails && (
+        <details className="mt-2 text-xs">
+          <summary className="cursor-pointer text-gray-500 hover:text-gray-300">ดูเหตุผล</summary>
+          <div className="mt-2 space-y-2">
+            {row.reason && <p className="text-gray-300">{row.reason}</p>}
+            {!hasNumbers && isOrder && row.planText && <p className="text-gray-500">แผนจาก AI: {row.planText}</p>}
+
+            {hasTrace && (
+              <p className="text-gray-400" data-testid="daily-action-trace">
+                🤖 AI เสนอ {ACTION_LABEL[row.aiProposedAction as string] ?? row.aiProposedAction} → ระบบสั่ง {ACTION_LABEL[row.action ?? 'HOLD'] ?? row.action} เพราะ{' '}
+                {row.guardSteps.map(step => GUARD_LABEL[step.guard] ?? step.guard).join(' แล้ว ')}
+              </p>
+            )}
+
+            {row.awaitCash && (
+              <p className="text-teal-100" data-testid="daily-action-await-cash">
+                💵 ไม้ขั้นต่ำ {MIN_BUY_STEP_PCT}%{' '}
+                {row.awaitCash.minBuyUsd !== null ? <>≈ {amount(row.awaitCash.minBuyUsd)}</> : '(คำนวณไม่ได้)'}
+                {row.awaitCash.availableUsd !== null && <> · มีเงิน {amount(row.awaitCash.availableUsd)}</>}
+                {shortfall !== null && shortfall > 0 && <> · ต้องเติมอีกประมาณ {amount(shortfall)}</>}
+                <span className="mt-1 block text-[11px] text-gray-500">ระบบยังสั่งถือต่อจนกว่าจะวิเคราะห์รอบใหม่หลังเติมเงิน · ไม่ใช่คำแนะนำให้ซื้อ</span>
+              </p>
+            )}
+
+            {row.holdDespiteBuyRule && (
+              <div className="text-sky-200" data-testid="daily-action-buy-rule">
+                <p>📋 เข้าเกณฑ์ซื้อ: {row.holdDespiteBuyRule.met.join(' · ')}</p>
+                {/* ถ้า AI เสนอ action อื่นแล้ว guard เปลี่ยนเป็นถือต่อ เหตุผลอยู่ในบรรทัด "AI เสนอ → ระบบสั่ง" ด้านบนแล้ว */}
+                {(row.aiProposedAction === null || row.aiProposedAction === 'HOLD') && (
+                  <p className="mt-1 text-sky-100/80">
+                    {row.holdDespiteBuyRule.holdReason
+                      ? <>AI ให้ถือต่อเพราะ: {row.holdDespiteBuyRule.holdReason}</>
+                      : 'AI ไม่ได้ระบุเหตุผลที่ไม่เลือกซื้อ'}
+                  </p>
+                )}
+                <p className="mt-1 text-[11px] text-gray-500">ระบบตรวจเกณฑ์โดยไม่รวมข่าว · ไม่ใช่คำแนะนำให้ซื้อ</p>
+              </div>
+            )}
+          </div>
+        </details>
       )}
     </div>
   )
