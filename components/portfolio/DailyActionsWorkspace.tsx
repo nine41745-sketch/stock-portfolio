@@ -52,6 +52,14 @@ const GUARD_LABEL: Record<string, string> = {
   SCALE_IN_GUARD: 'ด่านกันซื้อซ้ำ (Scale-in Guard)',
 }
 
+// v1.43.3: บรรทัดหลักของการ์ดถือต่อ เมื่อด่านของระบบเป็นตัวเปลี่ยนคำแนะนำของ AI (BUY_CASH แยกไปกลุ่มรอเงินแล้ว)
+const HOLD_GUARD_HEADLINE: Record<string, string> = {
+  SCALE_IN_GUARD: 'ถือต่อ · เพิ่งซื้อใน 24 ชม. ยังไม่ซื้อซ้ำ',
+  EXECUTION_GUARD: 'ถือต่อ · เพิ่งขายใน 24 ชม.',
+  BUY_CAPACITY: 'ถือต่อ · สัดส่วนหุ้นนี้เต็มเพดานแล้ว',
+  SELL_ALL_EVIDENCE: 'ถือต่อ · ยังไม่มีหลักฐานพอให้ขายทั้งหมด',
+}
+
 const ACTION_LABEL: Record<string, string> = {
   BUY: 'ช้อนเพิ่ม',
   HOLD: 'ถือต่อ',
@@ -77,15 +85,20 @@ function RowCard({ row }: { row: ActionPlanRow }) {
   const isOrder = row.group !== 'HOLD' && row.group !== 'AWAIT_CASH' && row.group !== 'NO_RESULT'
   const shortfall = row.awaitCash?.shortfallUsd ?? null
   const hasTrace = row.aiProposedAction !== null && row.guardSteps.length > 0
-  const hasDetails = hasTrace || row.awaitCash !== null || row.holdDespiteBuyRule !== null || row.reason !== '' || (!hasNumbers && isOrder && row.planText !== '')
+  const hasDetails = (isOrder && row.pct !== null) || hasTrace ||row.awaitCash !== null || row.holdDespiteBuyRule !== null || row.reason !== '' || (!hasNumbers && isOrder && row.planText !== '')
   // v1.43.2: บรรทัดเดียวบอกว่า "ต้องทำอะไร" — เหตุผล/ตัวเลขประกอบย้ายไปไว้ใน "ดูเหตุผล" (พับไว้)
+  // v1.43.3: ถือต่อแยกตามด่านที่เปลี่ยนคำแนะนำ (ด่านล่าสุดเป็นตัวตัดสิน) เพื่อไม่ให้ทุกกรณีดูเหมือน "ไม่ต้องทำอะไร"
+  const lastGuard = row.guardSteps.length > 0 ? row.guardSteps[row.guardSteps.length - 1]?.guard : undefined
   const headline = row.group === 'AWAIT_CASH'
     ? shortfall !== null && shortfall > 0
-      ? <>เติมเงินอีก ~{amount(shortfall)} ถึงจะช้อนได้</>
-      : 'เงินยังไม่พอไม้ขั้นต่ำ รอวิเคราะห์รอบใหม่'
+      ? <>ยังไม่ซื้อ · เติมเงินอีก ~{amount(shortfall)} แล้ววิเคราะห์ใหม่</>
+      : 'ยังไม่ซื้อ · เงินยังไม่พอไม้ขั้นต่ำ รอวิเคราะห์รอบใหม่'
     : row.group === 'HOLD'
-      ? row.holdDespiteBuyRule ? 'ถือต่อ · ราคาเข้าเกณฑ์ซื้อ แต่ AI ยังไม่ให้ซื้อ' : 'ถือต่อ ยังไม่ต้องทำอะไร'
+      ? (lastGuard ? HOLD_GUARD_HEADLINE[lastGuard] : undefined)
+        ?? (row.holdDespiteBuyRule ? 'ถือต่อ · ราคาเข้าเกณฑ์ซื้อ แต่ AI ยังไม่ให้ซื้อ' : 'ถือต่อ · วันนี้ไม่ต้องทำอะไร')
       : row.group === 'NO_RESULT' ? 'ยังไม่มีผลวิเคราะห์ กด “วิเคราะห์ใหม่”' : null
+  const sharesText = row.shares !== null ? `${fmtShares(row.shares)} หุ้น` : ''
+  const priceText = row.price !== null ? ` · ราคา ${fmtUsd(row.price)}` : ''
   return (
     <div className="rounded-xl border border-gray-800 bg-gray-900/40 p-4" data-testid={`daily-action-row-${row.symbol}`}>
       <div className="flex flex-wrap items-center gap-2">
@@ -106,19 +119,28 @@ function RowCard({ row }: { row: ActionPlanRow }) {
       {isOrder && (
         <div className="mt-2" data-testid="daily-action-numbers">
           {hasNumbers ? (
-            <>
-              <p className="text-base font-bold text-white">
-                {row.group === 'BUY' ? 'ซื้อ' : 'ขาย'} {fmtShares(row.shares as number)} หุ้น{row.usd !== null ? <span className="text-gray-300"> ≈ {amount(row.usd)}</span> : null}
-              </p>
-              <p className="text-[11px] text-gray-500">
-                {row.pct !== null ? `${row.pct}% ของที่ถือ` : ''}{row.price !== null ? ` · ราคา ${fmtUsd(row.price)}` : ''}
-              </p>
-              {row.topUpUsd !== null && (
-                <p className="mt-1 inline-block rounded-md border border-teal-500/30 bg-teal-500/10 px-2 py-0.5 text-[11px] font-semibold text-teal-200" data-testid="daily-action-topup">
-                  💵 เติมเงินเข้า Dime {amount(row.topUpUsd)} ก่อนซื้อ
-                </p>
-              )}
-            </>
+            // v1.43.3: ตัวเลขใหญ่ตัวเดียวพร้อมหน่วย — ซื้อกรอกเป็นเงิน, ขายกรอกเป็นจำนวนหุ้น; ตัวเลขอื่นเป็นตัวเล็ก
+            row.group === 'BUY' ? (
+              row.topUpUsd !== null ? (
+                <div data-testid="daily-action-topup">
+                  <p className="text-base font-bold text-teal-200">💵 โอนเข้า Dime {amount(row.topUpUsd)} ก่อน</p>
+                  <p className="text-xs text-gray-300">
+                    แล้วซื้อ {row.usd !== null ? amount(row.usd) : sharesText}
+                    <span className="text-gray-500">{row.usd !== null ? ` · ≈ ${sharesText}` : ''}{priceText}</span>
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <p className="text-base font-bold text-white">ซื้อ {row.usd !== null ? amount(row.usd) : sharesText}</p>
+                  <p className="text-[11px] text-gray-500">{row.usd !== null ? `≈ ${sharesText}` : ''}{priceText}</p>
+                </>
+              )
+            ) : (
+              <>
+                <p className="text-base font-bold text-white">{row.group === 'SELL_ALL' ? 'ขายทั้งหมด' : 'ขาย'} {sharesText}</p>
+                <p className="text-[11px] text-gray-500">{row.usd !== null ? <>≈ {amount(row.usd)}</> : null}{priceText}</p>
+              </>
+            )
           ) : (
             <p className="text-xs text-gray-500">ไม่มีจำนวนหุ้น กด “วิเคราะห์ใหม่” เพื่อคำนวณ</p>
           )}
@@ -132,6 +154,12 @@ function RowCard({ row }: { row: ActionPlanRow }) {
         <details className="mt-2 text-xs">
           <summary className="cursor-pointer text-gray-500 hover:text-gray-300">ดูเหตุผล</summary>
           <div className="mt-2 space-y-2">
+            {isOrder && row.pct !== null && (
+              <p className="text-gray-400" data-testid="daily-action-size">
+                ขนาด {row.pct}% ของหุ้นที่ถือ (ไม่ใช่ของทั้งพอร์ต) · คิดจากจำนวนที่ถือวันนี้
+                {row.group === 'BUY' && ' · ระบบกันซื้อซ้ำเฉพาะ 24 ชม. หลังมีรายการซื้อในระบบ'}
+              </p>
+            )}
             {row.reason && <p className="text-gray-300">{row.reason}</p>}
             {!hasNumbers && isOrder && row.planText && <p className="text-gray-500">แผนจาก AI: {row.planText}</p>}
 

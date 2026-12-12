@@ -217,9 +217,14 @@ assert.ok(workspace.includes('ไม่ใช่คำสั่งซื้อ�
 assert.ok(workspace.includes('heldShares: data?.heldShares') && workspace.includes("row.group !== 'AWAIT_CASH'"), 'v1.41.77: the page passes held shares and shows no order numbers for await-cash rows')
 assert.ok(workspace.includes('ต้องเติมอีกประมาณ') && workspace.includes('ระบบยังสั่งถือต่อจนกว่าจะวิเคราะห์รอบใหม่หลังเติมเงิน'), 'the await-cash card says the system still holds until a new analysis')
 // v1.43.2: one plain headline per card; the AI trace, min-step math and buy checklist sit inside a collapsed "ดูเหตุผล"
-assert.ok(workspace.includes('data-testid="daily-action-headline"') && workspace.includes('ถือต่อ ยังไม่ต้องทำอะไร') && workspace.includes('ถึงจะช้อนได้'), 'v1.43.2: each status has a one-line headline')
+assert.ok(workspace.includes('data-testid="daily-action-headline"') && workspace.includes('ถือต่อ · วันนี้ไม่ต้องทำอะไร') && workspace.includes('ยังไม่ซื้อ · เติมเงินอีก'), 'v1.43.2: each status has a one-line headline')
 const detailsAt = workspace.indexOf('<summary className="cursor-pointer text-gray-500 hover:text-gray-300">ดูเหตุผล</summary>')
 assert.ok(detailsAt > -1 && ['data-testid="daily-action-trace"', 'data-testid="daily-action-await-cash"', 'data-testid="daily-action-buy-rule"'].every(id => workspace.indexOf(id) > detailsAt), 'v1.43.2: trace, await-cash math and buy checklist are inside the collapsed details')
+// v1.43.3: one big number with its unit (buy = USD, sell = shares), top-up first, HOLD says which guard held it
+assert.ok(workspace.includes('>ซื้อ {row.usd !== null ? amount(row.usd) : sharesText}</p>') && workspace.includes("{row.group === 'SELL_ALL' ? 'ขายทั้งหมด' : 'ขาย'} {sharesText}"), 'v1.43.3: buy shows the USD amount, sell shows the share count')
+assert.ok(workspace.indexOf('โอนเข้า Dime {amount(row.topUpUsd)} ก่อน') > -1 && workspace.indexOf('โอนเข้า Dime {amount(row.topUpUsd)} ก่อน') < workspace.indexOf('แล้วซื้อ {row.usd'), 'v1.43.3: the top-up line comes before the buy amount')
+for (const guard of ['SCALE_IN_GUARD', 'EXECUTION_GUARD', 'BUY_CAPACITY', 'SELL_ALL_EVIDENCE']) assert.ok(new RegExp(`${guard}: 'ถือต่อ · `).test(workspace), `v1.43.3: HOLD headline for ${guard}`)
+assert.ok(workspace.indexOf('data-testid="daily-action-size"') > detailsAt && workspace.includes('% ของหุ้นที่ถือ (ไม่ใช่ของทั้งพอร์ต)'), 'v1.43.3: the size percentage lives in the collapsed details and says it is of the holding')
 for (const id of ['daily-action-await-cash', 'daily-actions-workspace', 'daily-actions-summary', 'daily-actions-reanalyze', 'daily-action-time', 'daily-action-numbers', 'daily-action-trace', 'daily-action-stale', 'daily-actions-cron-banner', 'daily-actions-load-failed']) {
   assert.ok(workspace.includes(`data-testid="${id}"`) || workspace.includes(`data-testid={\`${id}`), `the page exposes ${id}`)
 }
