@@ -109,6 +109,18 @@
   - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
 - Rollback: revert PR และ Promote deployment ก่อนหน้า
 
+## Released — v1.43.4 (Production; ไม่มี SQL)
+
+- งาน: การ์ดซื้อ/ขายในหน้าคำแนะนำวันนี้มีบรรทัดเตือน "ซื้อ/ขายใน Dime แล้วบันทึกในแอปทันที ไม่งั้นระบบอาจแนะนำซ้ำ" (ลิงก์ไปหน้าธุรกรรม); ข้อความด่านกันซื้อ/ขายซ้ำบอกว่า 24 ชม. นับจากเวลาที่บันทึกในแอป (`created_at` ของรายการ Auto Sync) ไม่ใช่เวลาซื้อขายจริง; แสดงผลอย่างเดียว กลุ่ม/ตัวเลข/กติกา guard ไม่เปลี่ยน; เพิ่มเวลา Production ของ v1.43.3
+- Merged: PR #307 squash `11b06c5a9e321a460347d504e969ab9025d9ebb5` head `f131249389a7363950c625c2dc3ad4f8958795a2` (CI `verify`/`security-audit`/`guard`/`guard-bootstrap` ผ่าน)
+- ก่อน Stage: diff จาก Production `40016df3…` ไม่แตะ `vercel.json`/cron handler (`app/api/cron`)
+- Staged: `dpl_DtPiPy5hT8XBpXB6KKZBujj7NwaW` สร้าง 2026-12-12T17:27:42Z (2026-12-13 00:27:42 +07:00) ครั้งเดียวจาก worktree สะอาดที่ `11b06c5a…`; READY, `meta.sourceGitSha` = `11b06c5a9e321a460347d504e969ab9025d9ebb5`, alias ของ deployment ว่าง; build log รัน `test:critical` (stock-portfolio@1.43.4)
+- Promoted: **2026-12-12T17:32:39Z (2026-12-13 00:32:39 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` เท่านั้น นอกชั่วโมง cron; เจ้าของอนุมัติ merge+Stage และ Promote แยกกัน; ไม่เพิ่ม/ลบโดเมน ไม่แตะ env
+- หลัง Promote: ทั้งสองโดเมนชี้ `dpl_DtPiPy5hT8XBpXB6KKZBujj7NwaW`; `/`, `/daily-actions`, `/pin` แบบไม่ล็อกอินตอบ 307, `/login` ตอบ 200 ทั้งสองโดเมน
+- Rollback target: `dpl_ETVXLewGJos7rH3qscz2jquZ9syv` (v1.43.3) — เจ้าของอนุญาต rollback ถ้ามีปัญหา (ยังไม่ได้ใช้)
+- ไม่ได้ทำ: QA หลังล็อกอินบน Production (เปิดหน้าคำแนะนำวันนี้ดูการ์ด — เจ้าของลองเองได้)
+- ต่อไป: เวลา Promote ของ v1.43.4 (`2026-12-12T17:32:39Z`) ต้องเพิ่มใน `config/production-releases.ts` ในรุ่นถัดไป
+
 ## Released — v1.43.3 (Production; ไม่มี SQL)
 
 - งาน: การ์ดหน้าคำแนะนำวันนี้ขึ้นต้นด้วยตัวเลขที่ต้องกรอก (ซื้อ = จำนวนเงิน USD, ขาย = จำนวนหุ้น); ถ้าต้องเติมเงินขึ้นบรรทัด "โอนเข้า Dime $X ก่อน" แล้วค่อย "แล้วซื้อ"; รอเงินเปลี่ยนเป็น "ยังไม่ซื้อ · เติมเงินอีก ~$X แล้ววิเคราะห์ใหม่"; ถือต่อบอกเหตุผลตาม guard (เพิ่งซื้อ/เพิ่งขายใน 24 ชม., สัดส่วนเต็มเพดาน, หลักฐานขายทั้งหมดไม่พอ); % ของหุ้นที่ถือย้ายไปใน "ดูเหตุผล"; แสดงผลอย่างเดียว กลุ่ม/ตัวเลข/กติกาไม่เปลี่ยน; เพิ่มเวลา Production ของ v1.43.2
