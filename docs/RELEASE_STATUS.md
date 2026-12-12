@@ -12,6 +12,7 @@
   - `/api/user-settings` GET คืนงบ/ยอดฝาก/ที่เหลือ, PUT รับ `monthly_topup_budget` ด้วย `parseSettingAmount` (เฉพาะโหมดพอร์ต)
   - UI: หน้าคำแนะนำวันนี้มีแถบงบพร้อมปุ่มตั้ง/แก้งบ และป้าย "ต้องเติมเข้า Dime $X ก่อนซื้อ"; การ์ดวิเคราะห์ใน Dashboard มีป้าย "ต้องเติม $X"
   - เทสต์ใหม่ `scripts/test-topup-budget.mjs` (อยู่ใน `test:critical`); เพิ่มเวลา Promote ของ v1.42.6 ใน `config/production-releases.ts`
+  - ตรวจ Preview แล้วแก้เพิ่ม: แถบงบในโหมดสว่างใช้พื้นที่มีสีโหมดสว่างแล้ว (`bg-gray-950/50`); ตัวอักษรสีเขียวอมฟ้า (`text-teal-100/200`) ของการ์ดรอเงินเดิมและป้ายต้องเติมอ่านไม่ออกในโหมดสว่าง จึงเพิ่มสีโหมดสว่างใน `globals.css`; วันที่ใน changelog ของ v1.43.0 มีเวลาแล้ว
 - ข้อจำกัด: ผลจริงต่อการวิเคราะห์เห็นได้หลังรัน migration ตั้งงบ และรอบวิเคราะห์ถัดไปบน Production; ตรวจ Preview อ่านอย่างเดียว ไม่บันทึกงบ ไม่กดวิเคราะห์
 - Rollback: revert PR และ Promote deployment ก่อนหน้า; คอลัมน์ลบได้ด้วย `rollback_topup_budget_v1.43.0.sql` (แยกอนุมัติ)
 

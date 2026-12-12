@@ -222,7 +222,7 @@ function TopupBudgetBar({ plannedTopUpUsd }: { plannedTopUpUsd: number }) {
   }
 
   return (
-    <div className="mt-3 rounded-lg border border-gray-800 bg-gray-950/40 px-3 py-2 text-sm text-gray-300" data-testid="daily-actions-topup-budget">
+    <div className="mt-3 rounded-lg border border-gray-800 bg-gray-950/50 px-3 py-2 text-sm text-gray-300" data-testid="daily-actions-topup-budget">
       {editing ? (
         <form className="flex flex-wrap items-center gap-2" onSubmit={event => { event.preventDefault(); void save() }}>
           <label htmlFor="topup-budget-input" className="text-gray-300">งบเติมเงินต่อเดือน (USD)</label>

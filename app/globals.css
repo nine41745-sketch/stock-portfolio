@@ -95,6 +95,9 @@
 [data-theme="light"] .text-orange-300 { color: #9a3412 !important; }
 [data-theme="light"] .text-red-300 { color: #991b1b !important; }
 [data-theme="light"] .text-cyan-300 { color: #155e75 !important; }
+/* v1.43.0: teal text of the await-cash card and top-up badges was light teal on a near-white background */
+[data-theme="light"] .text-teal-100,
+[data-theme="light"] .text-teal-200 { color: #115e59 !important; }
 [data-theme="light"] .text-purple-200 { color: #6b21a8 !important; }
 [data-theme="light"] .text-purple-300,
 [data-theme="light"] .text-purple-400 { color: #7e22ce !important; }

@@ -3,7 +3,7 @@ import type { ChangelogEntry } from './changelog'
 
 const current: ChangelogEntry = {
   version: 'v1.43.0',
-  date: 'Development History — Feature commit 2026-12-12 +07:00 (ไม่ใช่ Production)',
+  date: 'Development History — Feature commit 2026-12-12 13:16:06 +07:00 (ไม่ใช่ Production)',
   changes: [
     'งบเติมเงินต่อเดือน: ตั้งได้ที่หน้าคำแนะนำวันนี้ ระบบนับเงินพร้อมช้อน = เงินใน Dime + งบเดือนนี้ที่ยังไม่ได้เติม (ค่าเริ่มต้น 0 = ทำงานเหมือนเดิม)',
     'เมื่อเงินใน Dime ไม่พอแต่รวมงบแล้วพอ คำแนะนำยังเป็น "ช้อนเพิ่ม" พร้อมป้าย "ต้องเติม $X" แทนการเปลี่ยนเป็นรอเงิน',
