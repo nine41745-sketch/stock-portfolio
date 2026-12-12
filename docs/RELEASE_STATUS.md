@@ -109,6 +109,18 @@
   - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
 - Rollback: revert PR และ Promote deployment ก่อนหน้า
 
+## Released — v1.43.2 (Production; ไม่มี SQL)
+
+- งาน: การ์ดหน้าคำแนะนำวันนี้สั้นลง เหลือบรรทัดเดียวว่าต้องทำอะไร (ซื้อ/ขาย N หุ้น, เติมเงินอีก ~$X ถึงจะช้อนได้, ถือต่อ ยังไม่ต้องทำอะไร); เหตุผล AI, AI เสนอ → ระบบสั่ง, ไม้ขั้นต่ำ และเกณฑ์ซื้อ ย้ายไปไว้ใน "ดูเหตุผล" ที่พับไว้; แสดงผลอย่างเดียว กลุ่ม/ตัวเลข/กติกาไม่เปลี่ยน; เพิ่มเวลา Production ของ v1.43.1
+- Merged: PR #303 squash `9ec78aa3ad67bcf53f0ec05b0e91e21e6acb3f7d` head `48b6857ac47a1f4a606bf9412eb1eacb14582cb6` (CI `verify`/`security-audit`/`guard`/`guard-bootstrap` ผ่าน)
+- ก่อน Stage: diff จาก Production `82e15f53…` ไม่แตะ `vercel.json`/cron handler/cron secret/dependency (`package.json` เปลี่ยนเฉพาะเลขเวอร์ชัน); ไม่มี install hook; cron ทั้งสองตัวยังตรวจ `CRON_SECRET`
+- Staged: `dpl_98UvBKp7WR9FQ68RtRZStyMhjuFg` สร้าง 2026-12-12T09:55:14Z (2026-12-12 16:55:14 +07:00) ครั้งเดียวจาก worktree สะอาดที่ `9ec78aa3…`; READY, `meta.sourceGitSha` = `9ec78aa3ad67bcf53f0ec05b0e91e21e6acb3f7d`, alias ของ deployment ว่าง; build log รัน `test:critical`
+- Promoted: **2026-12-12T09:57:22Z (2026-12-12 16:57:22 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` เท่านั้น นอกชั่วโมง cron; เจ้าของอนุมัติ merge+Stage และ Promote แยกกัน; ไม่เพิ่ม/ลบโดเมน ไม่แตะ env
+- หลัง Promote: ทั้งสองโดเมนชี้ `dpl_98UvBKp7WR9FQ68RtRZStyMhjuFg`; `/`, `/daily-actions`, `/pin` แบบไม่ล็อกอินตอบ 307, `/login` ตอบ 200 ทั้งสองโดเมน
+- Rollback target: `dpl_23TArgQwSAUGPgFV2KkA6xCLLUuj` (v1.43.1) — เจ้าของอนุญาต rollback ถ้ามีปัญหา (ยังไม่ได้ใช้)
+- ไม่ได้ทำ: QA หลังล็อกอินบน Production (เปิดหน้าคำแนะนำวันนี้ดูการ์ด — เจ้าของลองเองได้)
+- ต่อไป: เวลา Promote ของ v1.43.2 (`2026-12-12T09:57:22Z`) ต้องเพิ่มใน `config/production-releases.ts` ในรุ่นถัดไป
+
 ## Released — v1.43.1 (Production; ไม่มี SQL)
 
 - Merged: PR #301 squash `82e15f5329418389d2cac7cecff126f95b36d32d` head `7f557a3007827d25d108b80394cbc9f7f2573b40` (CI `verify`/`security-audit`/`guard`/`guard-bootstrap` ผ่าน) รายละเอียดงานดูหัวข้อ "In review — v1.43.1"
