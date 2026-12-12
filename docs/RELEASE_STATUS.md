@@ -109,6 +109,17 @@
   - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
 - Rollback: revert PR และ Promote deployment ก่อนหน้า
 
+## Released — v1.43.1 (Production; ไม่มี SQL)
+
+- Merged: PR #301 squash `82e15f5329418389d2cac7cecff126f95b36d32d` head `7f557a3007827d25d108b80394cbc9f7f2573b40` (CI `verify`/`security-audit`/`guard`/`guard-bootstrap` ผ่าน) รายละเอียดงานดูหัวข้อ "In review — v1.43.1"
+- ก่อน Stage: diff จาก Production `f58fbe04…` ไม่แตะ `vercel.json`/cron handler/cron secret/dependency (`package.json` เปลี่ยนเฉพาะเลขเวอร์ชันและเพิ่ม `test-pin-auto-submit.mjs` ใน `test:critical`); ไม่มี install hook; cron ทั้งสองตัวยังตรวจ `CRON_SECRET`
+- Staged: `dpl_23TArgQwSAUGPgFV2KkA6xCLLUuj` สร้าง 2026-12-12T08:47:54Z (2026-12-12 15:47:54 +07:00) ครั้งเดียวจาก worktree สะอาดที่ `82e15f53…`; READY, `meta.sourceGitSha` = `82e15f5329418389d2cac7cecff126f95b36d32d`, alias ของ deployment ว่าง; build log มี `PASS PIN auto-submit`
+- Promoted: **2026-12-12T08:50:20Z (2026-12-12 15:50:20 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` เท่านั้น นอกชั่วโมง cron; เจ้าของอนุมัติ merge+Stage และ Promote แยกกัน; ไม่เพิ่ม/ลบโดเมน ไม่แตะ env
+- หลัง Promote: ทั้งสองโดเมนชี้ `dpl_23TArgQwSAUGPgFV2KkA6xCLLUuj`; `/`, `/daily-actions`, `/pin` แบบไม่ล็อกอินตอบ 307, `/login` ตอบ 200 ทั้งสองโดเมน
+- Rollback target: `dpl_4KcV3Wy7VCvhq2e6eNWSPGbsMYsw` (v1.43.0) — ยังไม่ได้อนุมัติ rollback
+- ไม่ได้ทำ: QA หลังล็อกอินบน Production (ใส่ PIN ครบ 6 หลักแล้วเข้าได้เลย — เจ้าของลองเองได้)
+- ต่อไป: เวลา Promote ของ v1.43.1 (`2026-12-12T08:50:20Z`) ต้องเพิ่มใน `config/production-releases.ts` ในรุ่นถัดไป
+
 ## Released — v1.43.0 (Production; มี SQL)
 
 - Merged: PR #299 squash `f58fbe0425d37a40c52511d0fa00205be2725de0` head `495074fd1ca23f27cdef5c22874d05617f70f204` (CI `verify`/`security-audit`/`guard`/`guard-bootstrap` ผ่าน) รายละเอียดงานดูหัวข้อ "In review — v1.43.0"
