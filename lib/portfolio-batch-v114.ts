@@ -4,25 +4,35 @@ import {
 } from './portfolio-batch'
 import { applyPositionSizing } from './position-sizing'
 import { evaluateBuyRuleChecklist } from './buy-rule-checklist'
+import { buyAllocationOrder } from './topup-budget'
 
 export * from './portfolio-batch'
 
 // Daily Batch wrapper: ใช้ action/SELL_ALL safeguard/parser เดิมทั้งหมด แล้วเติม sizing หลัง parse สำเร็จ
-// BUY หลายตัวแชร์ remainingCash ก้อนเดียวกัน ป้องกันคำแนะนำรวมกันใช้เงินสดเกินยอดที่มี
+// BUY หลายตัวแชร์เงินใน Dime ก้อนเดียวกันและงบเติมเดือนนี้ก้อนเดียวกัน (หักสะสม ไม่นับซ้ำ)
+// AI prompt ยังเห็นเฉพาะเงินใน Dime (cashBalance) เหมือนเดิม; งบเติมใช้ตอนจัดไม้ซื้อเท่านั้น
 export async function analyzePortfolioBatch(
-  ...args: Parameters<typeof analyzePortfolioBatchBase>
+  inputs: PortfolioBatchHoldingInput[],
+  cashBalance: number,
+  totalPortfolioValue: number | null,
+  topupBudget = 0,
 ) {
-  const [inputs, cashBalance, totalPortfolioValue] = args
-  const outcome = await analyzePortfolioBatchBase(...args)
+  const outcome = await analyzePortfolioBatchBase(inputs, cashBalance, totalPortfolioValue)
   if (outcome.error || Object.keys(outcome.results).length === 0) return outcome
 
   let remainingCash = Math.max(0, cashBalance)
+  let remainingTopup = Number.isFinite(topupBudget) ? Math.max(0, topupBudget) : 0
   const investablePortfolioValue = totalPortfolioValue === null
     ? null
     : Math.max(0, totalPortfolioValue) + Math.max(0, cashBalance)
   const sizedResults = { ...outcome.results }
+  const ordered = buyAllocationOrder(
+    inputs,
+    symbol => sizedResults[symbol]?.recommendation?.action === 'BUY' && !sizedResults[symbol]?.error,
+    totalPortfolioValue,
+  )
 
-  for (const input of inputs as PortfolioBatchHoldingInput[]) {
+  for (const input of ordered) {
     const symbol = input.holding.symbol
     const analysis = sizedResults[symbol]
     if (!analysis) continue
@@ -36,13 +46,15 @@ export async function analyzePortfolioBatch(
       input.earnings,
       remainingCash,
       investablePortfolioValue,
+      remainingTopup,
     )
     // v1.41.59: เช็กลิสต์เงื่อนไข BUY ที่ระบบคำนวณเอง (แสดงผลอย่างเดียว ไม่เปลี่ยน action) ใช้งบซื้อทั้งก้อน ไม่ใช่ remainingCash
     sizedResults[symbol] = {
       ...sized.result,
       buyRuleCheck: evaluateBuyRuleChecklist(input.holding, input.technical, input.earnings, cashBalance),
     }
-    remainingCash = Math.max(0, remainingCash - sized.buyCashUsed)
+    remainingCash = Math.max(0, remainingCash - (sized.buyCashUsed - sized.topUpUsed))
+    remainingTopup = Math.max(0, remainingTopup - sized.topUpUsed)
   }
 
   return { ...outcome, results: sizedResults }

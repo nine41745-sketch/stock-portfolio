@@ -46,6 +46,8 @@ export interface ActionPlanRow {
   holdDespiteBuyRule: { met: string[]; buyingPower: number; holdReason: string } | null
   // v1.41.77: กลุ่มรอเงิน — ไม้ขั้นต่ำ (USD ตามราคาตอนวิเคราะห์) เงินที่พร้อมใช้ตอนวิเคราะห์ และส่วนที่ขาด (null = คำนวณไม่ได้)
   awaitCash: { minBuyUsd: number | null; availableUsd: number | null; shortfallUsd: number | null } | null
+  // v1.43.0: BUY ที่ต้องเติมเงินเข้า Dime ก่อนซื้อ (USD จากงบเติมเงินรายเดือน; null = เงินใน Dime พอ)
+  topUpUsd: number | null
   stale: boolean
 }
 
@@ -56,6 +58,8 @@ export interface ActionPlanTotals {
   // แถวที่ต้องซื้อ/ขายแต่ยังไม่มีตัวเลข (ผลเก่าที่อ่านข้อความไม่ได้)
   missingNumbers: number
   latestAnalysedAt: string | null
+  // v1.43.0: ยอดรวมที่ต้องเติมเข้า Dime ก่อนทำตามแผนช้อนเพิ่ม
+  topUpUsd: number
 }
 
 export interface ActionPlanInput {
@@ -134,6 +138,7 @@ function emptyRow(symbol: string, stale: boolean): ActionPlanRow {
     guardSteps: [],
     holdDespiteBuyRule: null,
     awaitCash: null,
+    topUpUsd: null,
     stale,
   }
 }
@@ -240,6 +245,9 @@ export function buildActionRow(
       price: sizingPrice,
       usd: typeof sizing.usd === 'number' && Number.isFinite(sizing.usd) ? sizing.usd : sizingPrice === null ? null : round2(sizing.shares * sizingPrice),
       numbersSource: 'structured',
+      topUpUsd: action === 'BUY' && typeof sizing.topUpUsd === 'number' && Number.isFinite(sizing.topUpUsd) && sizing.topUpUsd > 0
+        ? round2(sizing.topUpUsd)
+        : null,
     }
   }
 
@@ -289,6 +297,7 @@ export function buildActionPlan(input: ActionPlanInput): { rows: ActionPlanRow[]
     sellUsd: 0,
     missingNumbers: 0,
     latestAnalysedAt: null,
+    topUpUsd: 0,
   }
   let latestMs = -Infinity
   for (const row of rows) {
@@ -297,6 +306,7 @@ export function buildActionPlan(input: ActionPlanInput): { rows: ActionPlanRow[]
       if (row.usd === null) totals.missingNumbers++
       else if (row.group === 'BUY') totals.buyUsd = round2(totals.buyUsd + row.usd)
       else totals.sellUsd = round2(totals.sellUsd + row.usd)
+      if (row.group === 'BUY' && row.topUpUsd !== null) totals.topUpUsd = round2(totals.topUpUsd + row.topUpUsd)
     }
     const ms = row.analysedAt ? Date.parse(row.analysedAt) : NaN
     if (Number.isFinite(ms) && ms > latestMs) {

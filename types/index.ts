@@ -163,6 +163,8 @@ export interface ActionSizing {
   // ราคา ณ ตอนวิเคราะห์ (null = ไม่มีราคา จึงไม่มี usd)
   price: number | null
   usd: number | null
+  // v1.43.0: ส่วนของ usd ที่ต้องเติมเงินเข้า Dime ก่อนซื้อ (จากงบเติมเงินรายเดือน; ไม่มี = เงินใน Dime พอ)
+  topUpUsd?: number
 }
 
 export type DecisionGuardId =

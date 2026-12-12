@@ -800,6 +800,11 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
             <span className={`inline-flex items-center whitespace-nowrap rounded-md border px-2.5 py-1 text-xs font-semibold ${SIGNAL_STYLE[action]}`}>
               {isAwaitCashHold(analysis) ? AWAIT_CASH_LABEL : SIGNAL_LABEL[action]}
             </span>
+            {action === 'BUY' && analysis.sizing?.action === 'BUY' && typeof analysis.sizing.topUpUsd === 'number' && analysis.sizing.topUpUsd > 0 && (
+              <span className="inline-flex items-center whitespace-nowrap rounded-md border border-teal-500/30 bg-teal-500/10 px-2 py-0.5 text-[11px] font-semibold text-teal-200" data-testid="analysis-topup-badge">
+                💵 ต้องเติม ${analysis.sizing.topUpUsd.toFixed(2)}
+              </span>
+            )}
             {analysis.analysedAt && (
               <span className="text-[11px] text-gray-500" data-testid="analysis-run-meta">
                 {ANALYSIS_MODE_LABEL[analysis.analysisMode ?? 'MANUAL'] ?? 'วิเคราะห์เอง'} · {fmtDateTime(analysis.analysedAt)}

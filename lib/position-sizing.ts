@@ -7,7 +7,10 @@ type Action = DetailedAnalysisResult['recommendation']['action']
 
 export interface PositionSizingOutcome {
   result: DetailedAnalysisResult
+  // เงินรวมที่ไม้ BUY นี้ใช้ (เงินใน Dime + งบเติม)
   buyCashUsed: number
+  // v1.43.0: ส่วนของ buyCashUsed ที่ต้องเติมเงินเข้า Dime ก่อนซื้อ (มาจากงบเติมเงินรายเดือน)
+  topUpUsed: number
 }
 
 function formatShares(value: number): string {
@@ -128,6 +131,10 @@ function buildSizing(
   }
 }
 
+function roundUsd(value: number): number {
+  return Math.round(value * 100) / 100
+}
+
 function prependPlan(prefix: string, existing: string): string {
   const clean = existing.trim()
   return clean && clean !== 'N/A' ? `${prefix} — ${clean}` : prefix
@@ -147,14 +154,17 @@ export function applyPositionSizing(
   earnings: EarningsInfo | null = null,
   availableBuyCash = cashBalance,
   investablePortfolioValue: number | null = totalPortfolioValue,
+  // v1.43.0: งบเติมเงินเดือนนี้ที่ยังเหลือ (0 = นับเฉพาะเงินใน Dime เหมือนเดิม)
+  availableTopupBudget = 0,
 ): PositionSizingOutcome {
-  if (analysis.error) return { result: analysis, buyCashUsed: 0 }
+  if (analysis.error) return { result: analysis, buyCashUsed: 0, topUpUsed: 0 }
 
   const action: Action = analysis.recommendation.action
   const shares = Number.isFinite(holding.shares) ? Math.max(0, holding.shares) : 0
   const recommendation = { ...analysis.recommendation }
   let finalAction: Action = action
   let buyCashUsed = 0
+  let topUpUsed = 0
   let downgradeGuard: 'BUY_CASH' | 'BUY_CAPACITY' | null = null
   let downgradeNote = ''
   // v1.41.51: ตัวเลขแผนที่คำนวณอยู่แล้ว เก็บเป็นฟิลด์ให้หน้าคำแนะนำวันนี้ใช้ (ไม่เปลี่ยน action)
@@ -175,7 +185,9 @@ export function applyPositionSizing(
         holding.market_value !== null
           ? Math.max(0, (MAX_POSITION_WEIGHT_PCT / 100) * sizingPortfolioValue - holding.market_value)
           : Number.POSITIVE_INFINITY
-      const effectiveBuyCash = Math.min(Math.max(0, availableBuyCash), positionCapacityCash)
+      const dimeCash = Math.max(0, availableBuyCash)
+      const topupCash = Number.isFinite(availableTopupBudget) ? Math.max(0, availableTopupBudget) : 0
+      const effectiveBuyCash = Math.min(dimeCash + topupCash, positionCapacityCash)
       const fitted = fitBuyPctToCash(
         desiredPct,
         shares,
@@ -194,7 +206,10 @@ export function applyPositionSizing(
           && positionCapacityCash + 0.000001 < minimumBuyCash
         const cashNote = capacityBlocked
           ? `ระบบปรับ BUY เป็น HOLD: capacity ก่อนชนเพดาน concentration ${MAX_POSITION_WEIGHT_PCT}% ไม่พอสำหรับไม้ขั้นต่ำ 5% ของจำนวนหุ้นที่ถือ`
-          : `ระบบปรับ BUY เป็น HOLD: เงินสดใน Dime ที่พร้อมใช้ $${Math.max(0, availableBuyCash).toFixed(2)} ไม่พอช้อนขั้นต่ำ 5% ของจำนวนหุ้นที่ถือ`
+          : topupCash > 0
+            // ยอดแรกในข้อความ = เงินพร้อมช้อนรวม (lib/action-plan.ts อ่านยอดแรกเป็นเงินที่พร้อมใช้)
+            ? `ระบบปรับ BUY เป็น HOLD: เงินพร้อมช้อน $${(dimeCash + topupCash).toFixed(2)} (เงินใน Dime $${dimeCash.toFixed(2)} + งบเติมเดือนนี้ที่เหลือ $${topupCash.toFixed(2)}) ไม่พอช้อนขั้นต่ำ 5% ของจำนวนหุ้นที่ถือ`
+            : `ระบบปรับ BUY เป็น HOLD: เงินสดใน Dime ที่พร้อมใช้ $${dimeCash.toFixed(2)} ไม่พอช้อนขั้นต่ำ 5% ของจำนวนหุ้นที่ถือ`
         downgradeGuard = capacityBlocked ? 'BUY_CAPACITY' : 'BUY_CASH'
         downgradeNote = cashNote
         analysis = {
@@ -208,10 +223,15 @@ export function applyPositionSizing(
         }
       } else {
         buyCashUsed = fitted.cashUsed
+        // ใช้งบเติมเฉพาะส่วนที่เกินเงินใน Dime; ไม่ใช่ guard override เพราะ action ยังเป็น BUY
+        topUpUsed = fitted.cashUsed > dimeCash + 0.000001 ? roundUsd(fitted.cashUsed - dimeCash) : 0
         sizing = buildSizing('BUY', 'ช้อนเพิ่ม', fitted.pct, fitted.sharesToBuy, holding.current_price)
+        if (topUpUsed > 0) sizing = { ...sizing, topUpUsd: topUpUsed }
         const cashSuffix = holding.current_price == null || holding.current_price <= 0
           ? ' (ยังตรวจวงเงินซื้อไม่ได้เพราะราคาปัจจุบันไม่พร้อม)'
-          : ''
+          : topUpUsed > 0
+            ? ` · ต้องเติมเงินเข้า Dime ~$${topUpUsed.toFixed(2)} ก่อนซื้อ (จากงบเติมเดือนนี้)`
+            : ''
         recommendation.buyConditions = prependPlan(
           `ช้อนเพิ่ม ${fitted.pct}% (~${formatShares(fitted.sharesToBuy)} หุ้น)${cashSuffix}`,
           recommendation.buyConditions,
@@ -254,5 +274,6 @@ export function applyPositionSizing(
       ? appendDecisionStep(sized, { guard: downgradeGuard, from: action, to: finalAction, note: downgradeNote })
       : sized,
     buyCashUsed,
+    topUpUsed: finalAction === 'BUY' ? topUpUsed : 0,
   }
 }

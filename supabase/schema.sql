@@ -212,6 +212,8 @@ CREATE TABLE IF NOT EXISTS public.user_settings (
   user_id             UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   cash_balance        NUMERIC(15,2) NOT NULL DEFAULT 0,
   dime_balance        NUMERIC(15,2) NOT NULL DEFAULT 0,
+  -- v1.43.0: งบเติมเงินต่อเดือน (0 = นับเฉพาะเงินใน Dime) ดู migration_topup_budget_v1.43.0.sql
+  monthly_topup_budget NUMERIC(15,2) NOT NULL DEFAULT 0 CHECK (monthly_topup_budget <> 'NaN'::numeric AND monthly_topup_budget >= 0 AND monthly_topup_budget <= 999999999999.99),
   initial_capital     NUMERIC(15,2) NOT NULL DEFAULT 0,
   dime_updated_at     TIMESTAMPTZ,
   capital_updated_at  TIMESTAMPTZ,
