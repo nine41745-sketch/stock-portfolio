@@ -109,6 +109,18 @@
   - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
 - Rollback: revert PR และ Promote deployment ก่อนหน้า
 
+## Released — v1.43.6 (Production; ไม่มี SQL)
+
+- งาน: อัปเดต dev dependency 2 ตัว — `playwright` 1.65.2 → 1.66.0 (+ `playwright-core`) และ `@types/node` 22.20.7 → 22.20.8 (รวม Dependabot #310 และ #311 เป็นรุ่นเดียวด้วยการ cherry-pick commit เดิม); ไม่เปลี่ยนโค้ดแอป/หน้าจอ/กติกา/API; Next.js ยัง 16.5.0 (Dependabot #309 16.5.1 แยกเป็นอีกรุ่น เพราะ `test-critical.mjs` ล็อกเวอร์ชัน Next); เพิ่มเวลา Production ของ v1.43.5
+- Merged: PR #314 squash `1fe1118446c9fb64ba8ce4515f8418f7933c29e4` head `46911cce239f96e9ba607422effb7485363a8f78` (CI `verify`/`security-audit`/`guard`/`guard-bootstrap` ผ่าน); `npm audit --omit=dev --audit-level=high` พบ 0 ช่องโหว่
+- ก่อน Stage: diff จาก Production `a0603539…` ไม่แตะ `vercel.json`/cron handler (`app/api/cron`)
+- Staged: `dpl_G1hqZoZaMFiwEQraumros2vzD3BB` สร้าง 2026-12-14T19:26:19Z (2026-12-15 02:26:19 +07:00) ครั้งเดียวจาก worktree สะอาดที่ `1fe11184…`; READY, `meta.sourceGitSha` = `1fe1118446c9fb64ba8ce4515f8418f7933c29e4`, alias ของ deployment ว่าง; build log รัน `test:critical` (stock-portfolio@1.43.6)
+- Promoted: **2026-12-14T19:28:18Z (2026-12-15 02:28:18 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` เท่านั้น นอกชั่วโมง cron; เจ้าของอนุมัติ merge+Stage และ Promote แยกกัน; ไม่เพิ่ม/ลบโดเมน ไม่แตะ env
+- หลัง Promote: ทั้งสองโดเมนชี้ `dpl_G1hqZoZaMFiwEQraumros2vzD3BB`; `/`, `/daily-actions`, `/pin` แบบไม่ล็อกอินตอบ 307, `/login` ตอบ 200 ทั้งสองโดเมน
+- Rollback target: `dpl_7aQVFPDUvGPv5DSPgYBUJgozvmxq` (v1.43.5) — เจ้าของอนุญาต rollback ถ้ามีปัญหา (ยังไม่ได้ใช้)
+- ไม่ได้ทำ: workflow `authenticated-browser-qa` (ใช้ playwright แต่ถูกข้ามเสมอ), QA หลังล็อกอินบน Production
+- ต่อไป: เวลา Promote ของ v1.43.6 (`2026-12-14T19:28:18Z`) ต้องเพิ่มใน `config/production-releases.ts` ในรุ่นถัดไป; Dependabot #309 (Next.js 16.5.1) ค้างอยู่ ต้องแก้เทสต์ที่ล็อกเวอร์ชัน Next ก่อน
+
 ## Released — v1.43.5 (Production; ไม่มี SQL)
 
 - งาน: หน้าใส่ PIN ใหม่ — ช่อง PIN เป็น 6 กล่องแยก (วาดทับ input ตัวเดียว พิมพ์/ลบ/วาง 6 หลักได้), ตัดปุ่ม "เข้าสู่พอร์ต" (ตรวจอัตโนมัติ มีวงหมุนเล็กระหว่างตรวจ), PIN ผิดกล่องแดงสั่นแล้วล้างและโฟกัสกลับ, ไอคอน SVG แทนอีโมจิ, พื้นหลัง/การ์ดโทนเข้ม, อีเมลและออกจากระบบย้ายไป footer การ์ด; หน้าตั้ง PIN/หน้าล็อกใช้การ์ดเดียวกัน; ปรับหน้าตาอย่างเดียว การตรวจ PIN/auto-submit/กันส่งซ้ำ/ล็อก 5 ครั้ง/API ไม่เปลี่ยน; เพิ่มเวลา Production ของ v1.43.4
