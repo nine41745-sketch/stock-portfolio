@@ -109,6 +109,18 @@
   - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
 - Rollback: revert PR และ Promote deployment ก่อนหน้า
 
+## Released — v1.43.5 (Production; ไม่มี SQL)
+
+- งาน: หน้าใส่ PIN ใหม่ — ช่อง PIN เป็น 6 กล่องแยก (วาดทับ input ตัวเดียว พิมพ์/ลบ/วาง 6 หลักได้), ตัดปุ่ม "เข้าสู่พอร์ต" (ตรวจอัตโนมัติ มีวงหมุนเล็กระหว่างตรวจ), PIN ผิดกล่องแดงสั่นแล้วล้างและโฟกัสกลับ, ไอคอน SVG แทนอีโมจิ, พื้นหลัง/การ์ดโทนเข้ม, อีเมลและออกจากระบบย้ายไป footer การ์ด; หน้าตั้ง PIN/หน้าล็อกใช้การ์ดเดียวกัน; ปรับหน้าตาอย่างเดียว การตรวจ PIN/auto-submit/กันส่งซ้ำ/ล็อก 5 ครั้ง/API ไม่เปลี่ยน; เพิ่มเวลา Production ของ v1.43.4
+- Merged: PR #312 squash `a06035390dda238b2dfb80f9a38fba5f7f4a2f4d` head `c1881eeecfb7650295629990b1f6ce11d11f12a4` (CI `verify`/`security-audit`/`guard`/`guard-bootstrap` ผ่าน)
+- ก่อน Stage: diff จาก Production `11b06c5a…` ไม่แตะ `vercel.json`/cron handler (`app/api/cron`)
+- Staged: `dpl_7aQVFPDUvGPv5DSPgYBUJgozvmxq` สร้าง 2026-12-14T19:04:03Z (2026-12-15 02:04:03 +07:00) ครั้งเดียวจาก worktree สะอาดที่ `a0603539…`; READY, `meta.sourceGitSha` = `a06035390dda238b2dfb80f9a38fba5f7f4a2f4d`, alias ของ deployment ว่าง; build log รัน `test:critical` (stock-portfolio@1.43.5)
+- Promoted: **2026-12-14T19:12:56Z (2026-12-15 02:12:56 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` เท่านั้น นอกชั่วโมง cron; เจ้าของอนุมัติ merge+Stage และ Promote แยกกัน; ไม่เพิ่ม/ลบโดเมน ไม่แตะ env
+- หลัง Promote: ทั้งสองโดเมนชี้ `dpl_7aQVFPDUvGPv5DSPgYBUJgozvmxq`; `/`, `/daily-actions`, `/pin` แบบไม่ล็อกอินตอบ 307, `/login` ตอบ 200 ทั้งสองโดเมน
+- Rollback target: `dpl_DtPiPy5hT8XBpXB6KKZBujj7NwaW` (v1.43.4) — เจ้าของอนุญาต rollback ถ้ามีปัญหา (ยังไม่ได้ใช้)
+- ไม่ได้ทำ: QA หลังล็อกอินบน Production (ลองใส่ PIN จริงหนึ่งครั้ง — เจ้าของลองเอง); ตรวจหน้าตาด้วยข้อมูลจำลองในสำเนาแยกเท่านั้น
+- ต่อไป: เวลา Promote ของ v1.43.5 (`2026-12-14T19:12:56Z`) ต้องเพิ่มใน `config/production-releases.ts` ในรุ่นถัดไป
+
 ## Released — v1.43.4 (Production; ไม่มี SQL)
 
 - งาน: การ์ดซื้อ/ขายในหน้าคำแนะนำวันนี้มีบรรทัดเตือน "ซื้อ/ขายใน Dime แล้วบันทึกในแอปทันที ไม่งั้นระบบอาจแนะนำซ้ำ" (ลิงก์ไปหน้าธุรกรรม); ข้อความด่านกันซื้อ/ขายซ้ำบอกว่า 24 ชม. นับจากเวลาที่บันทึกในแอป (`created_at` ของรายการ Auto Sync) ไม่ใช่เวลาซื้อขายจริง; แสดงผลอย่างเดียว กลุ่ม/ตัวเลข/กติกา guard ไม่เปลี่ยน; เพิ่มเวลา Production ของ v1.43.3
