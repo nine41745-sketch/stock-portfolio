@@ -109,6 +109,18 @@
   - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
 - Rollback: revert PR และ Promote deployment ก่อนหน้า
 
+## Released — v1.43.7 (Production; ไม่มี SQL)
+
+- งาน: อัป Next.js 16.5.0 → 16.5.1 (`next`, `eslint-config-next` และแพ็กเกจย่อยของ Next ใน lockfile 12 รายการ; รุ่น patch ที่ backport บั๊กฟิกซ์เท่านั้น); ติดตั้งด้วย npm แทน commit ของ Dependabot #309 เพราะชน lockfile ปัจจุบัน; assertion ใน `test-critical.mjs` ที่ล็อกเวอร์ชัน Next/eslint-config-next/lockfile 7 บรรทัดย้ายไปล็อกที่ 16.5.1 (ยังล็อกเวอร์ชันตายตัวเหมือนเดิม); ไม่เปลี่ยนโค้ดแอป/หน้าจอ/กติกา/API; React 19.3.1 และ Node 22.x ไม่เปลี่ยน; เพิ่มเวลา Production ของ v1.43.6
+- Merged: PR #316 squash `72da2a0423570673ac18c49f8b824415fd78aa04` head `b4e5cfe13ca26d93c34d0115d65ccf64dd47f6a1` (CI `verify` (รวม build)/`security-audit`/`guard`/`guard-bootstrap` ผ่าน); `npm audit --omit=dev --audit-level=high` พบ 0 ช่องโหว่; ประเมินเป็นรุ่น patch จึงไม่ได้ขอผู้ตรวจอิสระ (เจ้าของรับทราบใน Approval 1)
+- ก่อน Stage: diff จาก Production `1fe11184…` ไม่แตะ `vercel.json`/cron handler (`app/api/cron`)
+- Staged: `dpl_2yi6Q2aKHoQemX8VW43cDXspUgtk` สร้าง 2026-12-14T19:39:40Z (2026-12-15 02:39:40 +07:00) ครั้งเดียวจาก worktree สะอาดที่ `72da2a04…`; READY, `meta.sourceGitSha` = `72da2a0423570673ac18c49f8b824415fd78aa04`, alias ของ deployment ว่าง; build log ใช้ Next.js 16.5.1 รัน `test:critical` (stock-portfolio@1.43.7) และ compile สำเร็จ
+- Promoted: **2026-12-14T19:41:48Z (2026-12-15 02:41:48 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` เท่านั้น นอกชั่วโมง cron; เจ้าของอนุมัติ merge+Stage และ Promote แยกกัน; ไม่เพิ่ม/ลบโดเมน ไม่แตะ env
+- หลัง Promote: ทั้งสองโดเมนชี้ `dpl_2yi6Q2aKHoQemX8VW43cDXspUgtk`; `/`, `/daily-actions`, `/pin` แบบไม่ล็อกอินตอบ 307, `/login` ตอบ 200 ทั้งสองโดเมน
+- Rollback target: `dpl_G1hqZoZaMFiwEQraumros2vzD3BB` (v1.43.6) — เจ้าของอนุญาต rollback ถ้ามีปัญหา (ยังไม่ได้ใช้)
+- ไม่ได้ทำ: `next build` ในเครื่อง (ใช้ CI และ build ของ Stage), QA หลังล็อกอินบน Production (ลองใส่ PIN เข้าหน้าคำแนะนำวันนี้ — เจ้าของลองเอง)
+- ต่อไป: เวลา Promote ของ v1.43.7 (`2026-12-14T19:41:48Z`) ต้องเพิ่มใน `config/production-releases.ts` ในรุ่นถัดไป
+
 ## Released — v1.43.6 (Production; ไม่มี SQL)
 
 - งาน: อัปเดต dev dependency 2 ตัว — `playwright` 1.65.2 → 1.66.0 (+ `playwright-core`) และ `@types/node` 22.20.7 → 22.20.8 (รวม Dependabot #310 และ #311 เป็นรุ่นเดียวด้วยการ cherry-pick commit เดิม); ไม่เปลี่ยนโค้ดแอป/หน้าจอ/กติกา/API; Next.js ยัง 16.5.0 (Dependabot #309 16.5.1 แยกเป็นอีกรุ่น เพราะ `test-critical.mjs` ล็อกเวอร์ชัน Next); เพิ่มเวลา Production ของ v1.43.5
