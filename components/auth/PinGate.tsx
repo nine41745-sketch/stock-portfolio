@@ -89,22 +89,20 @@ export default function PinGate({ userEmail }: { userEmail: string }) {
 
   if (screen === 'loading') {
     return (
-      <div className="text-center text-gray-500 text-sm py-8">กำลังโหลด...</div>
+      <div className="flex items-center justify-center gap-2 py-10 text-sm text-slate-500"><Spinner /> กำลังโหลด...</div>
     )
   }
 
   if (screen === 'locked' && lockedUntil) {
     const remaining = new Date(lockedUntil).getTime() - now
     return (
-      <div className="rounded-lg bg-gray-900 border border-red-500/30 p-6 text-center space-y-3">
-        <p className="text-red-400 text-sm font-medium">
-          ใส่ PIN ผิดครบ 5 ครั้ง กรุณาลองใหม่อีกครั้งใน {formatCountdown(remaining)}
-        </p>
-        <p className="text-gray-600 text-xs">{userEmail}</p>
-        <button onClick={handleLogout} className="text-xs text-gray-500 hover:text-gray-300 underline">
-          ออกจากระบบ
-        </button>
-      </div>
+      <PinCard tone="danger" footer={<AccountFooter userEmail={userEmail} onLogout={handleLogout} />}>
+        <div className="space-y-2 text-center" data-testid="pin-locked">
+          <p className="text-sm font-medium text-rose-300">ใส่ PIN ผิดครบ 5 ครั้ง</p>
+          <p className="text-xs text-slate-400">ลองใหม่ได้ในอีก</p>
+          <p className="text-3xl font-semibold tabular-nums text-slate-50">{formatCountdown(remaining)}</p>
+        </div>
+      </PinCard>
     )
   }
 
@@ -128,17 +126,57 @@ export default function PinGate({ userEmail }: { userEmail: string }) {
   )
 }
 
+// v1.43.5: หน้า PIN ใช้สีโทน slate ที่ธีมสว่างไม่ remap (globals.css remap เฉพาะ gray/white/red/blue บางตัว)
+// จึงเป็นธีมมืดเสมอและไม่เกิดตัวหนังสือเข้มบนพื้นเข้ม
+export function PinCard({ children, footer, tone = 'default' }: { children: React.ReactNode; footer?: React.ReactNode; tone?: 'default' | 'danger' }) {
+  return (
+    <div
+      className={`rounded-2xl border bg-slate-900/70 shadow-2xl shadow-black/50 backdrop-blur-sm ${tone === 'danger' ? 'border-rose-500/30' : 'border-white/10'}`}
+      data-testid="pin-card"
+    >
+      <div className="px-6 pb-6 pt-7 sm:px-8">{children}</div>
+      {footer && (
+        <div className="flex items-center justify-between gap-3 border-t border-white/10 px-6 py-3 text-xs sm:px-8" data-testid="pin-card-footer">
+          {footer}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function AccountFooter({ userEmail, onLogout }: { userEmail: string; onLogout: () => void }) {
+  return (
+    <>
+      <span className="flex min-w-0 items-center gap-1.5 text-slate-500">
+        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400/80" aria-hidden="true" />
+        <span className="truncate" data-testid="pin-account-email">{userEmail}</span>
+      </span>
+      <button type="button" onClick={onLogout} className="shrink-0 text-slate-400 transition-colors hover:text-slate-100 focus:outline-none focus-visible:text-slate-100">
+        ออกจากระบบ
+      </button>
+    </>
+  )
+}
+
+function Spinner() {
+  return (
+    <svg className="h-4 w-4 animate-spin text-sky-400" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.25" strokeWidth="3" />
+      <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+    </svg>
+  )
+}
+
 // v1.11.0 (Show/Hide PIN): eye/eye-off เป็น inline SVG ล้วน ไม่เพิ่ม icon library ใหม่ (โปรเจกต์นี้ไม่มี
-// icon library อยู่แล้ว — เช็คแล้วไม่มี lucide-react/heroicons/react-icons ใน package.json) ให้ควบคุมขนาด/
-// ตำแหน่งได้แม่นยำกว่า emoji (กัน overlap กับตัวเลข PIN ที่อยู่ตรงกลางช่อง)
+// icon library อยู่แล้ว — เช็คแล้วไม่มี lucide-react/heroicons/react-icons ใน package.json)
 function EyeIcon({ open }: { open: boolean }) {
   return open ? (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
       <circle cx="12" cy="12" r="3" />
     </svg>
   ) : (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a18.5 18.5 0 0 1 5.06-5.94" />
       <path d="M9.9 4.24A10.94 10.94 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
       <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
@@ -147,41 +185,100 @@ function EyeIcon({ open }: { open: boolean }) {
   )
 }
 
-function PinInput({ value, onChange, autoFocus, readOnly }: { value: string; onChange: (v: string) => void; autoFocus?: boolean; readOnly?: boolean }) {
-  // v1.11.0 (Show/Hide PIN): visibility เป็น local state ล้วนๆ ต่อ input instance เดียว — ไม่ persist ลง
-  // localStorage/sessionStorage/cookie ที่ไหนเลย ปิดหน้า/เปิด component ใหม่ค่าจะรีเซ็ตเป็นซ่อน (false)
-  // เสมอโดยธรรมชาติของ React state ไม่ต้องเขียนโค้ด reset เพิ่ม ไม่กระทบ PIN value/validation/hashing/
-  // session/lockout ใดๆ เลย เป็นแค่ state ของ UI ล้วนๆ
+// v1.43.5: ช่อง PIN แบบ 6 กล่อง — ใต้กล่องยังเป็น <input> ตัวเดียวเหมือนเดิม (โปร่งใส คลุมทั้งแถว) จึงได้
+// พิมพ์ต่อเนื่อง/Backspace/วางรหัส 6 หลัก/คีย์บอร์ดตัวเลขบนมือถือแบบ native และค่า PIN ยังผ่าน onChange เดิม
+// ทุกตัวอักษร (กรองเฉพาะตัวเลข ตัดที่ 6 หลัก) — กล่องเป็นแค่ภาพแสดงผล ไม่มี state ของ PIN แยก
+function PinInput({
+  value, onChange, autoFocus, readOnly, invalid = false, shakeKey = 0, label = 'PIN 6 หลัก',
+}: {
+  value: string
+  onChange: (v: string) => void
+  autoFocus?: boolean
+  readOnly?: boolean
+  invalid?: boolean
+  shakeKey?: number
+  label?: string
+}) {
+  // v1.11.0 (Show/Hide PIN): visibility เป็น local state ต่อช่อง ไม่ persist ที่ไหน เปิดหน้าใหม่กลับเป็นซ่อนเสมอ
   const [visible, setVisible] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  // v1.43.5: ระหว่างตรวจ PIN ปลดโฟกัส (ไม่มีเคอร์เซอร์ค้าง); ตรวจเสร็จแล้วรหัสผิด → กลับมาโฟกัสช่องแรก
+  useEffect(() => {
+    if (readOnly) inputRef.current?.blur()
+    else if (autoFocus) inputRef.current?.focus()
+  }, [readOnly, autoFocus])
+
+  // ให้เคอร์เซอร์อยู่ท้ายเสมอ → พิมพ์ต่อกล่องถัดไป และ Backspace ลบย้อนจากกล่องสุดท้าย
+  function keepCaretAtEnd() {
+    const el = inputRef.current
+    if (!el) return
+    const end = el.value.length
+    try { el.setSelectionRange(end, end) } catch { /* บาง browser ไม่รองรับกับ type=password */ }
+  }
+
+  const activeIndex = Math.min(value.length, PIN_LENGTH - 1)
   return (
-    <div className="relative">
-      <input
-        type={visible ? 'text' : 'password'}
-        inputMode="numeric"
-        // v1.10.11 hotfix: \d* ทำให้บาง browser (พบใน production) ปฏิเสธ native pattern validation
-        // แม้กรอกเลข ASCII 0-9 ครบ 6 หลักถูกต้องแล้ว (ขึ้น "โปรดจับคู่รูปแบบที่ร้องขอ") เปลี่ยนเป็น
-        // [0-9]{6} ซึ่งตรงไปตรงมาและ browser-compatible กว่า — onChange filter (\D -> '') และ maxLength
-        // ยังคงกรอง input เป็นตัวเลขล้วนอยู่แล้วเหมือนเดิม, server-side ยังคง validate /^\d{6}$/ เหมือนเดิม
-        // ทุกประการ (lib/pin.ts isValidPinFormat) ไม่ได้แตะ
-        pattern="[0-9]{6}"
-        autoComplete="off"
-        autoFocus={autoFocus}
-        // v1.43.1: ระหว่างรอผลตรวจ PIN ล็อกช่องแบบ readOnly (ไม่ใช่ disabled เพื่อให้ focus อยู่ที่ช่องเดิม)
-        readOnly={readOnly}
-        maxLength={PIN_LENGTH}
-        value={value}
-        onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, 6))}
-        className="w-full rounded-lg bg-gray-800 border border-gray-700 pl-4 pr-11 py-3 text-white text-center text-2xl tracking-[0.5em] focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-        placeholder="••••••"
-      />
-      <button
-        type="button"
-        onClick={() => setVisible(v => !v)}
-        aria-label={visible ? 'ซ่อน PIN' : 'แสดง PIN'}
-        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-300 focus:outline-none focus:text-gray-300"
-      >
-        <EyeIcon open={visible} />
-      </button>
+    <div className="space-y-2">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-medium text-slate-400">{label}</span>
+        <button
+          type="button"
+          onClick={() => setVisible(v => !v)}
+          aria-label={visible ? 'ซ่อน PIN' : 'แสดง PIN'}
+          className="rounded-md p-1 text-slate-500 transition-colors hover:text-slate-200 focus:outline-none focus-visible:text-slate-200 focus-visible:ring-1 focus-visible:ring-sky-400/60"
+        >
+          <EyeIcon open={visible} />
+        </button>
+      </div>
+      <div className="relative">
+        <div key={shakeKey} className={`grid grid-cols-6 gap-2 sm:gap-2.5 ${invalid ? 'pin-shake' : ''}`} data-testid="pin-boxes" aria-hidden="true">
+          {Array.from({ length: PIN_LENGTH }, (_, i) => {
+            const digit = value[i]
+            const isActive = focused && !readOnly && i === activeIndex && value.length < PIN_LENGTH
+            const border = invalid
+              ? 'border-rose-500/80 bg-rose-500/[0.06]'
+              : isActive
+                ? 'border-sky-400 bg-slate-800/90 ring-2 ring-sky-400/25'
+                : digit !== undefined
+                  ? 'border-slate-500/70 bg-slate-800/80'
+                  : 'border-white/10 bg-slate-800/50'
+            return (
+              <div
+                key={i}
+                className={`flex h-14 items-center justify-center rounded-xl border text-2xl font-semibold tabular-nums text-slate-50 transition-colors duration-150 ${border} ${readOnly ? 'opacity-60' : ''}`}
+              >
+                {digit !== undefined
+                  ? (visible ? digit : <span className="h-2.5 w-2.5 rounded-full bg-slate-100" />)
+                  : isActive ? <span className="h-6 w-0.5 animate-pulse rounded bg-sky-400" /> : null}
+              </div>
+            )
+          })}
+        </div>
+        <input
+          ref={inputRef}
+          type={visible ? 'text' : 'password'}
+          inputMode="numeric"
+          // v1.10.11 hotfix: [0-9]{6} แทน \d* เพราะบาง browser ปฏิเสธ native pattern; server ยัง validate /^\d{6}$/ เหมือนเดิม
+          pattern="[0-9]{6}"
+          autoComplete="off"
+          autoFocus={autoFocus}
+          // v1.43.1: ระหว่างรอผลตรวจ PIN ล็อกช่องแบบ readOnly
+          readOnly={readOnly}
+          maxLength={PIN_LENGTH}
+          value={value}
+          aria-label={label}
+          aria-invalid={invalid || undefined}
+          onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, 6))}
+          onFocus={() => { setFocused(true); keepCaretAtEnd() }}
+          onBlur={() => setFocused(false)}
+          onClick={keepCaretAtEnd}
+          onKeyUp={keepCaretAtEnd}
+          className="absolute inset-0 h-full w-full cursor-text opacity-0"
+          data-testid="pin-input"
+        />
+      </div>
     </div>
   )
 }
@@ -216,31 +313,24 @@ function SetPinForm({ userEmail, onSuccess, onLogout }: { userEmail: string; onS
   }
 
   return (
-    <form onSubmit={handleSubmit} className="rounded-lg bg-gray-900 border border-gray-800 p-6 space-y-4">
-      <div className="text-center mb-2">
-        <p className="text-white font-medium">ตั้ง PIN 6 หลัก</p>
-        <p className="text-gray-500 text-xs mt-1">ใช้ PIN นี้ล็อกอินได้ทุกเครื่อง · {userEmail}</p>
-      </div>
-      <div>
-        <label className="block text-xs text-gray-400 mb-1">PIN</label>
-        <PinInput value={pin} onChange={setPin} autoFocus />
-      </div>
-      <div>
-        <label className="block text-xs text-gray-400 mb-1">ยืนยัน PIN</label>
-        <PinInput value={confirmPin} onChange={setConfirmPin} />
-      </div>
-      {error && <p className="text-red-400 text-xs text-center">{error}</p>}
-      <button
-        type="submit"
-        disabled={loading || pin.length !== 6 || confirmPin.length !== 6}
-        className="w-full rounded-lg bg-blue-600 py-2.5 font-semibold text-white hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-      >
-        {loading ? 'กำลังตั้งค่า...' : 'ตั้ง PIN'}
-      </button>
-      <button type="button" onClick={onLogout} className="w-full text-xs text-gray-500 hover:text-gray-300 underline">
-        ออกจากระบบ
-      </button>
-    </form>
+    <PinCard footer={<AccountFooter userEmail={userEmail} onLogout={onLogout} />}>
+      <form onSubmit={handleSubmit} className="space-y-5">
+        <div className="text-center">
+          <p className="text-base font-semibold text-slate-50">ตั้ง PIN 6 หลัก</p>
+          <p className="mt-1 text-xs text-slate-400">ใช้ PIN นี้ปลดล็อกพอร์ตได้ทุกเครื่อง</p>
+        </div>
+        <PinInput value={pin} onChange={setPin} autoFocus label="PIN" />
+        <PinInput value={confirmPin} onChange={setConfirmPin} label="ยืนยัน PIN" />
+        {error && <p className="text-center text-xs text-rose-400" role="alert">{error}</p>}
+        <button
+          type="submit"
+          disabled={loading || pin.length !== 6 || confirmPin.length !== 6}
+          className="w-full rounded-xl bg-sky-600 py-2.5 font-semibold text-slate-50 transition-colors hover:bg-sky-500 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          {loading ? 'กำลังตั้งค่า...' : 'ตั้ง PIN'}
+        </button>
+      </form>
+    </PinCard>
   )
 }
 
@@ -255,15 +345,17 @@ function EnterPinForm({
   const [pin, setPin] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const [shakeKey, setShakeKey] = useState(0)
   const submittingRef = useRef(false)
 
+  // v1.43.5: ไม่มีปุ่มส่งแล้ว (ระบบตรวจเองเมื่อครบ 6 หลัก) แต่กด Enter ในช่องยังส่งฟอร์มได้
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     void submitPin(pin)
   }
 
   // v1.43.1: พิมพ์/วางครบ 6 หลักแล้วส่งตรวจเอง — เรียกจาก onChange เท่านั้น (ไม่ใช้ useEffect) จึงส่งครั้งเดียว
-  // ต่อการพิมพ์ครบ; ระหว่างรอผลไม่ส่งซ้ำ; รหัสผิดช่องถูกล้างจึงไม่วนส่งรหัสเดิม; ปุ่มยังกดส่งเองได้
+  // ต่อการพิมพ์ครบ; ระหว่างรอผลไม่ส่งซ้ำ; รหัสผิดช่องถูกล้างจึงไม่วนส่งรหัสเดิม
   function handlePinChange(value: string) {
     setPin(value)
     if (shouldAutoSubmitPin(value, submittingRef.current)) void submitPin(value)
@@ -273,9 +365,7 @@ function EnterPinForm({
     setError(null)
 
     if (!/^\d{6}$/.test(pin)) { setError('PIN ต้องเป็นตัวเลข 6 หลัก'); return }
-    // กัน double-submit (เช่น กด Enter ค้าง/กดปุ่มรัว) ยิง verify request ซ้อนกันฝั่ง client — server เอง
-    // ก็ปลอดภัยจาก race condition อยู่แล้วผ่าน record_pin_attempt แบบ atomic แต่กันไว้ฝั่ง UI ด้วยลด
-    // request ซ้ำซ้อนโดยไม่จำเป็น
+    // กัน double-submit ฝั่ง client — server ปลอดภัยจาก race อยู่แล้วผ่าน record_pin_attempt แบบ atomic
     if (submittingRef.current) return
     submittingRef.current = true
 
@@ -294,6 +384,7 @@ function EnterPinForm({
       if (!res.ok) {
         setError(data.error ?? 'PIN ไม่ถูกต้อง')
         setPin('')
+        setShakeKey(k => k + 1)
         setLoading(false)
         submittingRef.current = false
         return
@@ -306,24 +397,26 @@ function EnterPinForm({
     }
   }
 
+  // กล่องแดง + สั่น จนกว่าจะเริ่มพิมพ์ใหม่
+  const invalid = error !== null && pin.length === 0
   return (
-    <form onSubmit={handleSubmit} className="rounded-lg bg-gray-900 border border-gray-800 p-6 space-y-4">
-      <div className="text-center mb-2">
-        <p className="text-white font-medium">ใส่ PIN 6 หลัก</p>
-        <p className="text-gray-500 text-xs mt-1">พิมพ์ครบ 6 หลักแล้วระบบตรวจให้ทันที · {userEmail}</p>
-      </div>
-      <PinInput value={pin} onChange={handlePinChange} autoFocus readOnly={loading} />
-      {error && <p className="text-red-400 text-xs text-center">{error}</p>}
-      <button
-        type="submit"
-        disabled={loading || pin.length !== PIN_LENGTH}
-        className="w-full rounded-lg bg-blue-600 py-2.5 font-semibold text-white hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-      >
-        {loading ? 'กำลังตรวจสอบ...' : 'เข้าสู่พอร์ต'}
-      </button>
-      <button type="button" onClick={onLogout} className="w-full text-xs text-gray-500 hover:text-gray-300 underline">
-        ออกจากระบบ
-      </button>
-    </form>
+    <PinCard footer={<AccountFooter userEmail={userEmail} onLogout={onLogout} />}>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="text-center">
+          <p className="text-base font-semibold text-slate-50">ใส่ PIN 6 หลัก</p>
+          <p className="mt-1 text-xs text-slate-400">พิมพ์ครบ 6 หลักแล้วระบบตรวจให้ทันที</p>
+        </div>
+        <PinInput value={pin} onChange={handlePinChange} autoFocus readOnly={loading} invalid={invalid} shakeKey={shakeKey} />
+        <div className="flex min-h-[1.25rem] items-center justify-center" aria-live="polite">
+          {loading ? (
+            <p className="flex items-center gap-2 text-xs text-slate-400" data-testid="pin-checking">
+              <Spinner /> กำลังตรวจสอบ...
+            </p>
+          ) : error ? (
+            <p className="text-xs text-rose-400" role="alert">{error}</p>
+          ) : null}
+        </div>
+      </form>
+    </PinCard>
   )
 }
