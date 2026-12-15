@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { buildActionRow, pickWatchLevel, watchLevelFreshness } from '../lib/action-plan.ts'
+import { buildActionRow, CHASE_ATR_MULTIPLIER, CHASE_MIN_MOVE_PCT, pickChaseLimit, pickWatchLevel, watchLevelFreshness } from '../lib/action-plan.ts'
 
 const read = file => fs.readFileSync(file, 'utf8')
 
@@ -95,7 +95,7 @@ for (const key of ['group', 'action', 'label', 'pct', 'shares', 'usd', 'price', 
 // ---------- card wiring and wording ----------
 const card = read('components/portfolio/DailyActionsWorkspace.tsx')
 assert.ok(card.includes('data-testid="daily-action-watch-level"') && card.includes('data-testid="daily-action-watch-level-old"'), 'the card has the watch level block and the old-data badge')
-assert.ok(card.includes("watchFreshness !== 'EXPIRED'") && card.includes("(row.group === 'BUY' || row.group === 'AWAIT_CASH')"), 'shown only for BUY/AWAIT_CASH and hidden when expired')
+assert.ok(card.includes("watchFreshness !== 'EXPIRED'") && card.includes("row.group === 'BUY' || row.group === 'AWAIT_CASH' ? row.watchLevel : null") && card.includes("row.group === 'BUY' ? row.chaseLimit : null"), 'watch level only for BUY/AWAIT_CASH, chase limit only for BUY, hidden when expired')
 assert.ok(card.includes('ระดับสังเกต') && card.includes('ไม่ใช่คำสั่งซื้อ') && card.includes('ประเมินใหม่ อาจได้ซื้อ ถือ หรือขาย') && card.includes('ต้องผ่านเงื่อนไขเทรนด์ RSI ข่าว งบอีกครั้ง'), 'wording says it is a level to watch, not an order, and conditions must pass again')
 assert.ok(card.includes('ระดับนี้ใช้ไม่ได้'), 'the card says the level is void if it breaks clearly')
 assert.ok(!card.includes('ซื้อไม้ 2') && !card.includes('ไม้ 3') && !card.includes('ซื้อที่ $'), 'no tranche-order wording on the card')
@@ -106,5 +106,62 @@ const planLib = read('lib/action-plan.ts')
 assert.ok(!/from '[^@.][^']*'/.test(planLib.replace(/import type[^\n]*\n/g, '')) && !planLib.includes("from '@/lib"), 'action-plan stays pure (no runtime imports)')
 // no new API call, DB write or analysis trigger was added for this display
 assert.ok(!planLib.includes('fetch(') && !planLib.includes('supabase'), 'the watch level reads stored data only')
+
+// ---------- v1.43.9: chase limit (same definition as the repeat-buy guard) ----------
+// the copy in action-plan.ts must equal the guard's constants, so the two never drift apart
+const guardSource = read('lib/analysis-execution-guard.ts')
+const guardMinMove = Number(/const MIN_REBUY_PRICE_MOVE_PCT = ([0-9.]+)/.exec(guardSource)?.[1])
+const guardAtrMult = Number(/const ATR_MOVE_MULTIPLIER = ([0-9.]+)/.exec(guardSource)?.[1])
+assert.ok(Number.isFinite(guardMinMove) && Number.isFinite(guardAtrMult), 'the guard constants can be read from its source')
+assert.equal(CHASE_MIN_MOVE_PCT, guardMinMove, 'chase minimum move equals the repeat-buy guard minimum')
+assert.equal(CHASE_ATR_MULTIPLIER, guardAtrMult, 'chase ATR multiplier equals the repeat-buy guard multiplier')
+assert.ok(/Math\.max\(MIN_REBUY_PRICE_MOVE_PCT, ATR_MOVE_MULTIPLIER \* \(context\.atr14 \/ context\.currentPrice\)\)/.test(guardSource), 'the guard still uses max(min%, 0.75 x ATR/price)')
+
+// price 100: ATR 3 -> 0.75*3% = 2.25% (> 2% floor)
+assert.deepEqual(pickChaseLimit({ atr14: 3 }, 100), { movePct: 0.0225, price: 102.25 }, 'ATR-based move above the floor')
+// low ATR -> the 2% floor wins
+assert.deepEqual(pickChaseLimit({ atr14: 1 }, 100), { movePct: 0.02, price: 102 }, 'the 2% floor applies for calm stocks')
+// high ATR volatile stock -> wide limit (a warning, not a ceiling on what is a good price)
+assert.deepEqual(pickChaseLimit({ atr14: 8 }, 100), { movePct: 0.06, price: 106 }, 'a volatile stock gets a wider move')
+// exactly on the boundary: 0.75 x 2.6667% = 2.0%
+assert.equal(pickChaseLimit({ atr14: 8 / 3 }, 100)?.movePct, 0.02)
+// the price is rounded to cents
+assert.equal(pickChaseLimit({ atr14: 0.37 }, 12.34)?.price, 12.62)
+// no ATR or price -> nothing (never guess)
+assert.equal(pickChaseLimit(null, 100), null)
+assert.equal(pickChaseLimit(undefined, 100), null)
+assert.equal(pickChaseLimit({ atr14: null }, 100), null)
+assert.equal(pickChaseLimit({ atr14: 0 }, 100), null)
+assert.equal(pickChaseLimit({ atr14: Number.NaN }, 100), null)
+assert.equal(pickChaseLimit({ atr14: 3 }, null), null)
+assert.equal(pickChaseLimit({ atr14: 3 }, 0), null)
+assert.equal(pickChaseLimit({ atr14: 3 }, -5), null)
+
+// only BUY cards carry it; it does not depend on a watch level existing
+assert.equal(buyRow.chaseLimit?.price, 102.25, 'a BUY card carries the chase limit')
+assert.equal(awaitRow.chaseLimit, null, 'AWAIT_CASH cards do not show a chase limit (there is no order to chase)')
+assert.equal(holdRow.chaseLimit, null)
+assert.equal(buildActionRow('TEST', analysis('SELL_PARTIAL'), '2026-12-16', false, 10).chaseLimit, null)
+assert.equal(buildActionRow('TEST', analysis('SELL_ALL'), '2026-12-16', false, 10).chaseLimit, null)
+assert.equal(buildActionRow('TEST', undefined, '2026-12-16', false, 10).chaseLimit, null)
+assert.equal(noTech.chaseLimit, null, 'older results without technical data show no chase limit')
+const buyNoSupport = buildActionRow('TEST', analysis('BUY', { technical: tech({ support: null, ema50: null, ema100: null }) }), '2026-12-16', false, 10)
+assert.equal(buyNoSupport.watchLevel, null)
+assert.equal(buyNoSupport.chaseLimit?.price, 102.25, 'the chase limit still shows when there is no watch level')
+// the structured-sizing path keeps the chase limit too
+const sized = buildActionRow('TEST', analysis('BUY', { sizing: { action: 'BUY', label: 'ช้อนเพิ่ม', pct: 15, shares: 1.5, price: 100, usd: 150 } }), '2026-12-16', false, 10)
+assert.equal(sized.numbersSource, 'structured')
+assert.equal(sized.chaseLimit?.price, 102.25, 'structured BUY rows keep the chase limit')
+// display only: the numbers on the card do not depend on it
+for (const key of ['group', 'action', 'label', 'pct', 'shares', 'usd', 'price', 'topUpUsd', 'numbersSource']) {
+  assert.deepEqual(withLevel[key], withoutLevel[key], `${key} must not depend on the chase limit either`)
+}
+
+// card wording: a move warning, not a price you can buy up to
+assert.ok(card.includes('data-testid="daily-action-chase-limit"'), 'the card has the chase limit line')
+assert.ok(card.includes('ถ้าราคาสดสูงกว่าราคาตอนวิเคราะห์เกิน') && card.includes('สถานการณ์อาจเปลี่ยนแล้ว รอรอบถัดไป') && card.includes('ราคาต่ำกว่านี้ไม่ได้แปลว่าซื้อได้') && card.includes('ไม่ใช่คำสั่ง'), 'the chase wording is a warning that the situation may have changed, not an order')
+assert.ok(card.includes('(chaseLimit.movePct * 100).toFixed(1)') && card.includes('fmtUsd(chaseLimit.price)'), 'the line shows the percent move with the price in brackets')
+assert.ok(!card.includes('ซื้อได้ถึง') && !card.includes('ราคาสูงสุดที่ซื้อ') && !card.includes('ซื้อได้ไม่เกิน'), 'no wording that reads as a buy-up-to price')
+assert.ok(!planLib.includes("from '@/lib/analysis-execution-guard'"), 'action-plan keeps its constants as a tested copy instead of a runtime import')
 
 console.log('✓ Watch level tests passed (level choice, distance caps, freshness, BUY/AWAIT_CASH only, display-only wiring)')

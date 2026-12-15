@@ -38,6 +38,12 @@ export const WATCH_LEVEL_EMA_NEAR_SUPPORT_ATR = 0.5
 export const WATCH_LEVEL_MAYBE_OLD_HOURS = 6
 export const WATCH_LEVEL_EXPIRED_HOURS = 24
 
+// v1.43.9: เกณฑ์เตือนไล่ราคา (แสดงผลอย่างเดียว) — ถ้าราคาสดสูงกว่าราคาตอนวิเคราะห์เกินค่านี้ สถานการณ์อาจเปลี่ยนแล้ว
+// ใช้นิยามเดียวกับด่านกันซื้อซ้ำ (lib/analysis-execution-guard.ts: MIN_REBUY_PRICE_MOVE_PCT / ATR_MOVE_MULTIPLIER)
+// ไฟล์นี้ห้ามมี runtime import จึงคัดลอกค่ามา และมีเทสต์ (scripts/test-watch-level.mjs) ตรวจว่าตรงกับซอร์สของด่านนั้น
+export const CHASE_MIN_MOVE_PCT = 0.02
+export const CHASE_ATR_MULTIPLIER = 0.75
+
 export type NumbersSource = 'structured' | 'text' | 'none'
 
 export interface ActionPlanRow {
@@ -66,6 +72,8 @@ export interface ActionPlanRow {
   awaitCash: { minBuyUsd: number | null; availableUsd: number | null; shortfallUsd: number | null } | null
   // v1.43.8: ระดับสังเกตของกลุ่มช้อนเพิ่ม/รอเงิน (null = ไม่มีข้อมูลพอ หรือไกล/ใกล้เกินเกณฑ์)
   watchLevel: WatchLevel | null
+  // v1.43.9: เกณฑ์เตือนไล่ราคาของกลุ่มช้อนเพิ่มเท่านั้น (null = ไม่มี ATR หรือราคา)
+  chaseLimit: ChaseLimit | null
   // v1.43.0: BUY ที่ต้องเติมเงินเข้า Dime ก่อนซื้อ (USD จากงบเติมเงินรายเดือน; null = เงินใน Dime พอ)
   topUpUsd: number | null
   stale: boolean
@@ -159,9 +167,28 @@ function emptyRow(symbol: string, stale: boolean): ActionPlanRow {
     holdDespiteBuyRule: null,
     awaitCash: null,
     watchLevel: null,
+    chaseLimit: null,
     topUpUsd: null,
     stale,
   }
+}
+
+export interface ChaseLimit {
+  // สัดส่วนที่ราคาสดขยับขึ้นจากราคาตอนวิเคราะห์ (0.024 = 2.4%)
+  movePct: number
+  // ราคาตอนวิเคราะห์ × (1 + movePct) ปัดเป็นเซนต์ — ตัวบอกว่าขยับเกินแล้ว ไม่ใช่ราคาที่ซื้อได้ถึง
+  price: number
+}
+
+export function pickChaseLimit(
+  technical: Partial<Pick<TechnicalSnapshot, 'atr14'>> | null | undefined,
+  price: number | null,
+): ChaseLimit | null {
+  const px = positive(price)
+  const atr = positive(technical?.atr14)
+  if (px === null || atr === null) return null
+  const movePct = Math.max(CHASE_MIN_MOVE_PCT, CHASE_ATR_MULTIPLIER * (atr / px))
+  return { movePct: Math.round(movePct * 10000) / 10000, price: Math.round(px * (1 + movePct) * 100) / 100 }
 }
 
 function positive(value: unknown): number | null {
@@ -292,6 +319,8 @@ export function buildActionRow(
     holdDespiteBuyRule: holdDespiteBuyRule(result),
     // v1.43.8: เฉพาะการ์ดช้อนเพิ่ม (BUY) และรอเงิน (AWAIT_CASH ด้านล่าง) ส่วนถือต่อ/ขายไม่แสดง
     watchLevel: action === 'BUY' ? pickWatchLevel(result.technical, price) : null,
+    // v1.43.9: เฉพาะการ์ดช้อนเพิ่ม (BUY) — รอเงิน/ถือต่อ/ขายไม่แสดง
+    chaseLimit: action === 'BUY' ? pickChaseLimit(result.technical, price) : null,
   }
   if (action === 'HOLD') {
     const awaitCash = awaitCashInfo(result, base.guardSteps, price, heldShares)

@@ -99,8 +99,11 @@ function RowCard({ row, nowMs }: { row: ActionPlanRow; nowMs: number }) {
         ?? (row.holdDespiteBuyRule ? 'ถือต่อ · ราคาเข้าเกณฑ์ซื้อ แต่ AI ยังไม่ให้ซื้อ' : 'ถือต่อ · วันนี้ไม่ต้องทำอะไร')
       : row.group === 'NO_RESULT' ? 'ยังไม่มีผลวิเคราะห์ กด “วิเคราะห์ใหม่”' : null
   // v1.43.8: ระดับสังเกต — เฉพาะช้อนเพิ่ม/รอเงิน ซ่อนเมื่อผลวิเคราะห์เก่าเกิน 24 ชม. และขึ้นป้ายเหลืองเมื่อเกิน 6 ชม.
-  const watchFreshness = row.watchLevel ? watchLevelFreshness(row.analysedAt, nowMs) : 'EXPIRED'
-  const showWatchLevel = row.watchLevel !== null && watchFreshness !== 'EXPIRED' && (row.group === 'BUY' || row.group === 'AWAIT_CASH')
+  // v1.43.9: บล็อกเดียวกันมีบรรทัดเตือนไล่ราคา (เฉพาะช้อนเพิ่ม) — ใช้กติกาอายุเดียวกัน
+  const watchLevel = row.group === 'BUY' || row.group === 'AWAIT_CASH' ? row.watchLevel : null
+  const chaseLimit = row.group === 'BUY' ? row.chaseLimit : null
+  const watchFreshness = watchLevel || chaseLimit ? watchLevelFreshness(row.analysedAt, nowMs) : 'EXPIRED'
+  const showWatchBlock = (watchLevel !== null || chaseLimit !== null) && watchFreshness !== 'EXPIRED'
   const sharesText = row.shares !== null ? `${fmtShares(row.shares)} หุ้น` : ''
   const priceText = row.price !== null ? ` · ราคา ${fmtUsd(row.price)}` : ''
   return (
@@ -161,15 +164,25 @@ function RowCard({ row, nowMs }: { row: ActionPlanRow; nowMs: number }) {
       {headline && (
         <p className={`mt-2 text-sm font-semibold ${row.group === 'AWAIT_CASH' ? 'text-teal-200' : 'text-gray-200'}`} data-testid="daily-action-headline">{headline}</p>
       )}
-      {showWatchLevel && row.watchLevel && (
+      {showWatchBlock && (
         <div className="mt-2 rounded-lg border border-sky-500/20 bg-sky-500/5 px-3 py-2 text-xs text-sky-100" data-testid="daily-action-watch-level">
-          <p>
-            🔭 ระดับสังเกต ≈ {fmtUsd(row.watchLevel.price)}: ถ้าลงถึงจะประเมินใหม่ อาจได้ซื้อ ถือ หรือขาย (ต้องผ่านเงื่อนไขเทรนด์ RSI ข่าว งบอีกครั้ง)
-          </p>
-          <p className="mt-1 text-[11px] text-gray-400">
-            ถ้าหลุดต่ำกว่า {fmtUsd(row.watchLevel.price)} อย่างชัดเจน ระดับนี้ใช้ไม่ได้
-            {row.price !== null && <> · ราคาตอนวิเคราะห์ {fmtUsd(row.price)}</>} · ไม่ใช่คำสั่งซื้อ
-          </p>
+          {watchLevel && (
+            <>
+              <p>
+                🔭 ระดับสังเกต ≈ {fmtUsd(watchLevel.price)}: ถ้าลงถึงจะประเมินใหม่ อาจได้ซื้อ ถือ หรือขาย (ต้องผ่านเงื่อนไขเทรนด์ RSI ข่าว งบอีกครั้ง)
+              </p>
+              <p className="mt-1 text-[11px] text-gray-400">
+                ถ้าหลุดต่ำกว่า {fmtUsd(watchLevel.price)} อย่างชัดเจน ระดับนี้ใช้ไม่ได้
+                {row.price !== null && <> · ราคาตอนวิเคราะห์ {fmtUsd(row.price)}</>} · ไม่ใช่คำสั่งซื้อ
+              </p>
+            </>
+          )}
+          {chaseLimit && (
+            <p className={watchLevel ? 'mt-1.5' : ''} data-testid="daily-action-chase-limit">
+              ⬆️ ถ้าราคาสดสูงกว่าราคาตอนวิเคราะห์เกิน ~{(chaseLimit.movePct * 100).toFixed(1)}% (≈ {fmtUsd(chaseLimit.price)}) สถานการณ์อาจเปลี่ยนแล้ว รอรอบถัดไป
+              <span className="block text-[11px] text-gray-400">ราคาต่ำกว่านี้ไม่ได้แปลว่าซื้อได้ · ไม่ใช่คำสั่ง{!watchLevel && row.price !== null && <> · ราคาตอนวิเคราะห์ {fmtUsd(row.price)}</>}</span>
+            </p>
+          )}
           {watchFreshness === 'MAYBE_OLD' && (
             <p className="mt-1 text-[11px] text-amber-300" data-testid="daily-action-watch-level-old">⚠️ ผลวิเคราะห์เก่ากว่า 6 ชม. ราคาอาจเปลี่ยนไปแล้ว ตรวจราคาสดก่อน</p>
           )}
