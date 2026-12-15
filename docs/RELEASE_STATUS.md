@@ -109,6 +109,18 @@
   - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
 - Rollback: revert PR และ Promote deployment ก่อนหน้า
 
+## Released — v1.43.9 (Production; ไม่มี SQL)
+
+- งาน: หน้าคำแนะนำวันนี้ — การ์ด "ช้อนเพิ่ม" เตือนว่าถ้าราคาสดสูงกว่าราคาตอนวิเคราะห์เกิน ~X% (≈ $Y) สถานการณ์อาจเปลี่ยนแล้ว รอรอบถัดไป (แสดงผลอย่างเดียว): X = max(2%, 0.75 × ATR14 ÷ ราคา) นิยามเดียวกับด่านกันซื้อซ้ำ ไม่มีค่าใหม่ และมีเทสต์ตรวจค่าคงที่ที่คัดลอกกับซอร์สของด่านนั้น; อยู่ในบล็อกเดียวกับ "ระดับสังเกต" ใช้กติกาอายุเดิม (เตือน >6 ชม. ซ่อน >24 ชม.); ไม่แสดงถ้าไม่มี ATR หรือราคา และไม่แสดงบนการ์ดรอเงิน/ถือต่อ/ขาย; ไม่เปลี่ยนคำแนะนำ ด่านเงิน ด่านกันซื้อซ้ำ 24 ชม. cron API หรือข้อมูลที่บันทึก; แผนผ่านการรีวิวจากแชท Claude แยกก่อนลงมือ
+- Merged: PR #320 squash `60c360a36bca2293dad828698d6acbf4d8ff0ae0` head `c47c2d682c3e4643c3fdc073f4cdf516bf781321` (CI `verify` (รวม build)/`security-audit`/`guard`/`guard-bootstrap` ผ่าน); typecheck, eslint (0 error) และ `npm run test:critical` ผ่านในเครื่อง; ไม่ใช่งาน Runtime/Security/DB/Cron จึงไม่ได้ขอผู้ตรวจอิสระที่ head
+- ก่อน Stage: diff จาก Production `d88cd0bc…` ไม่แตะ `vercel.json`/cron handler (`app/api/cron`)
+- Staged: `dpl_6DNaVwfpfR88upKW9kzKLzLAivae` สร้าง 2026-12-15T20:54:27Z (2026-12-16 03:54:27 +07:00) ครั้งเดียวจาก worktree สะอาดที่ `60c360a3…`; READY, `meta.sourceGitSha` = `60c360a36bca2293dad828698d6acbf4d8ff0ae0`, alias ของ deployment ว่าง; build log รัน `test:critical` (stock-portfolio@1.43.9, มี "Watch level tests passed")
+- Promoted: **2026-12-15T20:58:14Z (2026-12-16 03:58:14 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` เท่านั้น นอกชั่วโมง cron; เจ้าของอนุมัติ merge+Stage และ Promote แยกกัน; ไม่เพิ่ม/ลบโดเมน ไม่แตะ env
+- หลัง Promote: ทั้งสองโดเมนชี้ `dpl_6DNaVwfpfR88upKW9kzKLzLAivae`; `/daily-actions`, `/pin` แบบไม่ล็อกอินตอบ 307, `/login` ตอบ 200 (ตรวจโดเมนหลัก)
+- Rollback target: `dpl_DPd8TJxVzrjPkeCDG5Krj8YFnf66` (v1.43.8) — เจ้าของอนุญาต rollback ถ้ามีปัญหา (ยังไม่ได้ใช้)
+- ไม่ได้ทำ: `next build` ในเครื่อง (ใช้ CI และ build ของ Stage), QA หลังล็อกอินบน Production (บรรทัดเตือนจะขึ้นเมื่อมีการ์ดช้อนเพิ่มที่มี ATR — เจ้าของดูเอง)
+- ต่อไป: เวลา Promote ของ v1.43.9 (`2026-12-15T20:58:14Z`) ต้องเพิ่มใน `config/production-releases.ts` ในรุ่นถัดไป
+
 ## Released — v1.43.8 (Production; ไม่มี SQL)
 
 - งาน: หน้าคำแนะนำวันนี้ — การ์ด "ช้อนเพิ่ม" และ "รอเงินเพื่อช้อน" แสดง "ระดับสังเกต" (แสดงผลอย่างเดียว): เลือกจากแนวรับ/EMA50/EMA100 ตัวที่ใกล้ราคาที่สุดที่ต่ำกว่าราคาตอนวิเคราะห์อย่างน้อย 1 ATR ไม่แสดงถ้าไกลเกิน 4 ATR หรือ 15%; ผลวิเคราะห์เก่ากว่า 6 ชม. ขึ้นป้ายเตือน เก่ากว่า 24 ชม. ซ่อนระดับ; ไม่มีจุดตัดขาดทุน จำนวนหุ้น/เงิน หรือไม้ 2/3; ไม่เปลี่ยนคำแนะนำ ด่านเงิน ด่านกันซื้อซ้ำ 24 ชม. API หรือข้อมูลที่บันทึก; แผนผ่านการรีวิวจากแชท Claude แยก 2 รอบก่อนลงมือ
