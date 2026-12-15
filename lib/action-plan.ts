@@ -1,6 +1,6 @@
 // v1.41.51: สรุป "คำแนะนำวันนี้" ต่อหุ้นที่ถืออยู่ จากผลวิเคราะห์ล่าสุดที่บันทึกไว้แล้ว (ไม่เรียก AI)
 // ฟังก์ชันบริสุทธิ์ ไม่มี runtime import (มีเฉพาะ import type) เพื่อให้เทสต์โหลดตรงด้วย strip-types
-import type { AnalysisAction, BuyRuleCheck, DecisionTraceStep, DetailedAnalysisResult } from '@/types'
+import type { AnalysisAction, BuyRuleCheck, DecisionTraceStep, DetailedAnalysisResult, TechnicalSnapshot } from '@/types'
 
 // v1.41.77: AWAIT_CASH = AI เสนอช้อนเพิ่มแต่ด่าน BUY_CASH ปรับเป็นถือต่อเพราะเงินไม่พอไม้ขั้นต่ำ
 // แยกกลุ่มเพื่อแสดงผลเท่านั้น action สุทธิยังเป็น HOLD ไม่เปลี่ยนกติกาหรือผลการตัดสิน
@@ -19,6 +19,24 @@ export const PLAN_GROUP_LABEL: Record<PlanGroup, string> = {
 
 // ไม้ซื้อขั้นต่ำ 5% ของจำนวนหุ้นที่ถือ (ต้องตรงกับ lib/position-sizing.ts)
 export const MIN_BUY_STEP_PCT = 5
+
+// v1.43.8: ระดับสังเกต (แสดงผลอย่างเดียว) — ราคาที่ถ้าลงถึงควรให้ระบบประเมินใหม่ ไม่ใช่คำสั่งซื้อ ไม่มีจำนวนหุ้น/เงิน/stop
+// เลือกจาก [แนวรับ, EMA50, EMA100] ตัวที่ใกล้ราคาที่สุดที่อยู่ต่ำกว่าราคาอย่างน้อย 1 ATR
+export type WatchLevelSource = 'SUPPORT' | 'EMA50' | 'EMA100'
+export interface WatchLevel {
+  price: number
+  source: WatchLevelSource
+  distanceAtr: number
+  distancePct: number
+}
+export const WATCH_LEVEL_MIN_ATR = 1
+export const WATCH_LEVEL_MAX_ATR = 4
+export const WATCH_LEVEL_MAX_PCT = 15
+// EMA ที่อยู่ห่างแนวรับไม่เกินนี้ (หน่วย ATR) ให้ยึดแนวรับแนวนอน
+export const WATCH_LEVEL_EMA_NEAR_SUPPORT_ATR = 0.5
+// อายุผลวิเคราะห์: เกินนี้ขึ้นป้าย "อาจเก่า" / ซ่อนระดับ (ประมาณการข้ามรอบตลาด — วิเคราะห์วันละ 1–2 รอบ)
+export const WATCH_LEVEL_MAYBE_OLD_HOURS = 6
+export const WATCH_LEVEL_EXPIRED_HOURS = 24
 
 export type NumbersSource = 'structured' | 'text' | 'none'
 
@@ -46,6 +64,8 @@ export interface ActionPlanRow {
   holdDespiteBuyRule: { met: string[]; buyingPower: number; holdReason: string } | null
   // v1.41.77: กลุ่มรอเงิน — ไม้ขั้นต่ำ (USD ตามราคาตอนวิเคราะห์) เงินที่พร้อมใช้ตอนวิเคราะห์ และส่วนที่ขาด (null = คำนวณไม่ได้)
   awaitCash: { minBuyUsd: number | null; availableUsd: number | null; shortfallUsd: number | null } | null
+  // v1.43.8: ระดับสังเกตของกลุ่มช้อนเพิ่ม/รอเงิน (null = ไม่มีข้อมูลพอ หรือไกล/ใกล้เกินเกณฑ์)
+  watchLevel: WatchLevel | null
   // v1.43.0: BUY ที่ต้องเติมเงินเข้า Dime ก่อนซื้อ (USD จากงบเติมเงินรายเดือน; null = เงินใน Dime พอ)
   topUpUsd: number | null
   stale: boolean
@@ -138,9 +158,52 @@ function emptyRow(symbol: string, stale: boolean): ActionPlanRow {
     guardSteps: [],
     holdDespiteBuyRule: null,
     awaitCash: null,
+    watchLevel: null,
     topUpUsd: null,
     stale,
   }
+}
+
+function positive(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
+}
+
+export function pickWatchLevel(
+  technical: Partial<Pick<TechnicalSnapshot, 'support' | 'ema50' | 'ema100' | 'atr14'>> | null | undefined,
+  price: number | null,
+): WatchLevel | null {
+  const px = positive(price)
+  const atr = positive(technical?.atr14)
+  if (px === null || atr === null || !technical) return null
+  const minGap = atr * WATCH_LEVEL_MIN_ATR
+  const eligible = (['SUPPORT', 'EMA50', 'EMA100'] as const)
+    .map(source => ({
+      source,
+      price: positive(source === 'SUPPORT' ? technical.support : source === 'EMA50' ? technical.ema50 : technical.ema100),
+    }))
+    .filter((c): c is { source: WatchLevelSource; price: number } => c.price !== null && px - c.price >= minGap - 1e-9)
+  if (!eligible.length) return null
+  let chosen = eligible.reduce((best, c) => (c.price > best.price ? c : best))
+  if (chosen.source !== 'SUPPORT') {
+    const support = eligible.find(c => c.source === 'SUPPORT')
+    if (support && Math.abs(chosen.price - support.price) <= atr * WATCH_LEVEL_EMA_NEAR_SUPPORT_ATR + 1e-9) chosen = support
+  }
+  const distance = px - chosen.price
+  const distanceAtr = distance / atr
+  const distancePct = (distance / px) * 100
+  if (distanceAtr > WATCH_LEVEL_MAX_ATR + 1e-9 || distancePct > WATCH_LEVEL_MAX_PCT + 1e-9) return null
+  return { price: Math.round(chosen.price * 100) / 100, source: chosen.source, distanceAtr: Math.round(distanceAtr * 100) / 100, distancePct: Math.round(distancePct * 100) / 100 }
+}
+
+export type WatchLevelFreshness = 'FRESH' | 'MAYBE_OLD' | 'EXPIRED'
+
+// อายุผลวิเคราะห์ -> แสดงปกติ / ป้ายอาจเก่า / ซ่อน (เวลาอ่านไม่ได้หรือเป็นอนาคต = ซ่อน ไม่เดา)
+export function watchLevelFreshness(analysedAt: string | null | undefined, nowMs: number): WatchLevelFreshness {
+  const at = analysedAt ? Date.parse(analysedAt) : NaN
+  if (!Number.isFinite(at) || !Number.isFinite(nowMs) || at > nowMs + 5 * 60 * 1000) return 'EXPIRED'
+  const hours = (nowMs - at) / 3_600_000
+  if (hours >= WATCH_LEVEL_EXPIRED_HOURS) return 'EXPIRED'
+  return hours >= WATCH_LEVEL_MAYBE_OLD_HOURS ? 'MAYBE_OLD' : 'FRESH'
 }
 
 // v1.41.81: กติกาเดียวสำหรับทุกหน้า — ผลวิเคราะห์ที่คำสั่งสุทธิเป็น HOLD เพราะด่าน BUY_CASH ปรับจาก BUY (เงินไม่พอไม้ขั้นต่ำ)
@@ -227,10 +290,14 @@ export function buildActionRow(
     aiProposedAction: result.decisionTrace?.aiProposedAction ?? null,
     guardSteps: Array.isArray(result.decisionTrace?.steps) ? result.decisionTrace.steps : [],
     holdDespiteBuyRule: holdDespiteBuyRule(result),
+    // v1.43.8: เฉพาะการ์ดช้อนเพิ่ม (BUY) และรอเงิน (AWAIT_CASH ด้านล่าง) ส่วนถือต่อ/ขายไม่แสดง
+    watchLevel: action === 'BUY' ? pickWatchLevel(result.technical, price) : null,
   }
   if (action === 'HOLD') {
     const awaitCash = awaitCashInfo(result, base.guardSteps, price, heldShares)
-    return awaitCash ? { ...base, group: 'AWAIT_CASH', label: PLAN_GROUP_LABEL.AWAIT_CASH, awaitCash } : base
+    return awaitCash
+      ? { ...base, group: 'AWAIT_CASH', label: PLAN_GROUP_LABEL.AWAIT_CASH, awaitCash, watchLevel: pickWatchLevel(result.technical, price) }
+      : base
   }
 
   // ตัวเลขเชิงโครงสร้างใช้ได้เมื่อตรงกับ action สุดท้าย (guard ที่เปลี่ยน action จะล้างฟิลด์นี้ แต่ตรวจซ้ำอีกชั้น)
