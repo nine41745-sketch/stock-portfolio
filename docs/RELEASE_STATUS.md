@@ -109,6 +109,18 @@
   - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
 - Rollback: revert PR และ Promote deployment ก่อนหน้า
 
+## Released — v1.43.8 (Production; ไม่มี SQL)
+
+- งาน: หน้าคำแนะนำวันนี้ — การ์ด "ช้อนเพิ่ม" และ "รอเงินเพื่อช้อน" แสดง "ระดับสังเกต" (แสดงผลอย่างเดียว): เลือกจากแนวรับ/EMA50/EMA100 ตัวที่ใกล้ราคาที่สุดที่ต่ำกว่าราคาตอนวิเคราะห์อย่างน้อย 1 ATR ไม่แสดงถ้าไกลเกิน 4 ATR หรือ 15%; ผลวิเคราะห์เก่ากว่า 6 ชม. ขึ้นป้ายเตือน เก่ากว่า 24 ชม. ซ่อนระดับ; ไม่มีจุดตัดขาดทุน จำนวนหุ้น/เงิน หรือไม้ 2/3; ไม่เปลี่ยนคำแนะนำ ด่านเงิน ด่านกันซื้อซ้ำ 24 ชม. API หรือข้อมูลที่บันทึก; แผนผ่านการรีวิวจากแชท Claude แยก 2 รอบก่อนลงมือ
+- Merged: PR #318 squash `d88cd0bcf78c257b0d346ddecb0e041d49846921` head `b333ff3eded8fa6b00a6576e3c1f7f9308801436` (CI `verify` (รวม build)/`security-audit`/`guard`/`guard-bootstrap` ผ่าน); typecheck, eslint (0 error) และ `npm run test:critical` ผ่านในเครื่อง; ไม่ใช่งาน Runtime/Security/DB/Cron จึงไม่ได้ขอผู้ตรวจอิสระที่ head
+- ก่อน Stage: diff จาก Production `72da2a04…` ไม่แตะ `vercel.json`/cron handler (`app/api/cron`)
+- Staged: `dpl_DPd8TJxVzrjPkeCDG5Krj8YFnf66` สร้าง 2026-12-15T20:25:17Z (2026-12-16 03:25:17 +07:00) ครั้งเดียวจาก worktree สะอาดที่ `d88cd0bc…`; READY, `meta.sourceGitSha` = `d88cd0bcf78c257b0d346ddecb0e041d49846921`, alias ของ deployment ว่าง; build log รัน `test:critical` (stock-portfolio@1.43.8, มี "Watch level tests passed") และ `Compiled successfully`
+- Promoted: **2026-12-15T20:27:12Z (2026-12-16 03:27:12 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` เท่านั้น นอกชั่วโมง cron; เจ้าของอนุมัติ merge+Stage และ Promote แยกกัน; ไม่เพิ่ม/ลบโดเมน ไม่แตะ env
+- หลัง Promote: ทั้งสองโดเมนชี้ `dpl_DPd8TJxVzrjPkeCDG5Krj8YFnf66`; `/`, `/daily-actions`, `/pin` แบบไม่ล็อกอินตอบ 307, `/login` ตอบ 200 (ตรวจโดเมนหลัก)
+- Rollback target: `dpl_2yi6Q2aKHoQemX8VW43cDXspUgtk` (v1.43.7) — เจ้าของอนุญาต rollback ถ้ามีปัญหา (ยังไม่ได้ใช้)
+- ไม่ได้ทำ: `next build` ในเครื่อง (ใช้ CI และ build ของ Stage), QA หลังล็อกอินบน Production (เห็นบล็อกระดับสังเกตกับตา — เจ้าของดูเอง; จะขึ้นเมื่อมีการ์ดช้อนเพิ่ม/รอเงินที่มีแนวรับหรือ EMA ห่างพอ)
+- ต่อไป: เวลา Promote ของ v1.43.8 (`2026-12-15T20:27:12Z`) ต้องเพิ่มใน `config/production-releases.ts` ในรุ่นถัดไป
+
 ## Released — v1.43.7 (Production; ไม่มี SQL)
 
 - งาน: อัป Next.js 16.5.0 → 16.5.1 (`next`, `eslint-config-next` และแพ็กเกจย่อยของ Next ใน lockfile 12 รายการ; รุ่น patch ที่ backport บั๊กฟิกซ์เท่านั้น); ติดตั้งด้วย npm แทน commit ของ Dependabot #309 เพราะชน lockfile ปัจจุบัน; assertion ใน `test-critical.mjs` ที่ล็อกเวอร์ชัน Next/eslint-config-next/lockfile 7 บรรทัดย้ายไปล็อกที่ 16.5.1 (ยังล็อกเวอร์ชันตายตัวเหมือนเดิม); ไม่เปลี่ยนโค้ดแอป/หน้าจอ/กติกา/API; React 19.3.1 และ Node 22.x ไม่เปลี่ยน; เพิ่มเวลา Production ของ v1.43.6
