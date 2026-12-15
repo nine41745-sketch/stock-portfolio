@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import CircularProgress from '@/components/magicui/CircularProgress'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { buildActionPlan, MIN_BUY_STEP_PCT, PLAN_GROUP_LABEL, PLAN_GROUP_ORDER, type ActionPlanRow, type PlanGroup } from '@/lib/action-plan'
+import { buildActionPlan, MIN_BUY_STEP_PCT, PLAN_GROUP_LABEL, PLAN_GROUP_ORDER, watchLevelFreshness, type ActionPlanRow, type PlanGroup } from '@/lib/action-plan'
 import type { DetailedAnalysisResult } from '@/types'
 import { useMoneyFormatter } from '@/lib/currency-store'
 
@@ -79,7 +79,7 @@ function fmtDateTime(iso: string | null): string {
 const fmtUsd = (value: number): string => `$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const fmtShares = (value: number): string => value.toLocaleString('en-US', { maximumFractionDigits: 4 })
 
-function RowCard({ row }: { row: ActionPlanRow }) {
+function RowCard({ row, nowMs }: { row: ActionPlanRow; nowMs: number }) {
   // v1.41.79: ยอดเงินแสดงตามสกุลที่เลือก (ราคาตอนวิเคราะห์ต่อหุ้นคง USD)
   const amount = useMoneyFormatter(fmtUsd)
   const hasNumbers = row.shares !== null
@@ -98,6 +98,9 @@ function RowCard({ row }: { row: ActionPlanRow }) {
       ? (lastGuard ? HOLD_GUARD_HEADLINE[lastGuard] : undefined)
         ?? (row.holdDespiteBuyRule ? 'ถือต่อ · ราคาเข้าเกณฑ์ซื้อ แต่ AI ยังไม่ให้ซื้อ' : 'ถือต่อ · วันนี้ไม่ต้องทำอะไร')
       : row.group === 'NO_RESULT' ? 'ยังไม่มีผลวิเคราะห์ กด “วิเคราะห์ใหม่”' : null
+  // v1.43.8: ระดับสังเกต — เฉพาะช้อนเพิ่ม/รอเงิน ซ่อนเมื่อผลวิเคราะห์เก่าเกิน 24 ชม. และขึ้นป้ายเหลืองเมื่อเกิน 6 ชม.
+  const watchFreshness = row.watchLevel ? watchLevelFreshness(row.analysedAt, nowMs) : 'EXPIRED'
+  const showWatchLevel = row.watchLevel !== null && watchFreshness !== 'EXPIRED' && (row.group === 'BUY' || row.group === 'AWAIT_CASH')
   const sharesText = row.shares !== null ? `${fmtShares(row.shares)} หุ้น` : ''
   const priceText = row.price !== null ? ` · ราคา ${fmtUsd(row.price)}` : ''
   return (
@@ -157,6 +160,20 @@ function RowCard({ row }: { row: ActionPlanRow }) {
       )}
       {headline && (
         <p className={`mt-2 text-sm font-semibold ${row.group === 'AWAIT_CASH' ? 'text-teal-200' : 'text-gray-200'}`} data-testid="daily-action-headline">{headline}</p>
+      )}
+      {showWatchLevel && row.watchLevel && (
+        <div className="mt-2 rounded-lg border border-sky-500/20 bg-sky-500/5 px-3 py-2 text-xs text-sky-100" data-testid="daily-action-watch-level">
+          <p>
+            🔭 ระดับสังเกต ≈ {fmtUsd(row.watchLevel.price)}: ถ้าลงถึงจะประเมินใหม่ อาจได้ซื้อ ถือ หรือขาย (ต้องผ่านเงื่อนไขเทรนด์ RSI ข่าว งบอีกครั้ง)
+          </p>
+          <p className="mt-1 text-[11px] text-gray-400">
+            ถ้าหลุดต่ำกว่า {fmtUsd(row.watchLevel.price)} อย่างชัดเจน ระดับนี้ใช้ไม่ได้
+            {row.price !== null && <> · ราคาตอนวิเคราะห์ {fmtUsd(row.price)}</>} · ไม่ใช่คำสั่งซื้อ
+          </p>
+          {watchFreshness === 'MAYBE_OLD' && (
+            <p className="mt-1 text-[11px] text-amber-300" data-testid="daily-action-watch-level-old">⚠️ ผลวิเคราะห์เก่ากว่า 6 ชม. ราคาอาจเปลี่ยนไปแล้ว ตรวจราคาสดก่อน</p>
+          )}
+        </div>
       )}
 
       {hasDetails && (
@@ -336,6 +353,8 @@ export default function DailyActionsWorkspace() {
   const runningRef = useRef(false)
 
   const [reloadKey, setReloadKey] = useState(0)
+  // v1.43.8: เวลาอ้างอิงของหน้า (ใช้ตัดสินอายุผลวิเคราะห์) — อัปเดตทุกครั้งที่โหลดผลมาใหม่ ไม่เรียก Date.now ตอน render
+  const [nowMs, setNowMs] = useState(() => Date.now())
 
   useEffect(() => {
     mounted.current = true
@@ -363,6 +382,7 @@ export default function DailyActionsWorkspace() {
       .then(payload => {
         if (cancelled) return
         setData(payload)
+        setNowMs(Date.now())
         setLoadFailed(false)
       })
       .catch(() => { if (!cancelled) setLoadFailed(true) })
@@ -522,7 +542,7 @@ export default function DailyActionsWorkspace() {
               <section key={group} className="space-y-2" data-testid={`daily-actions-group-${group}`}>
                 <h2 className="text-sm font-semibold text-gray-300">{GROUP_ICON[group]} {PLAN_GROUP_LABEL[group]} ({rows.length})</h2>
                 <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                  {rows.map(row => <RowCard key={row.symbol} row={row} />)}
+                  {rows.map(row => <RowCard key={row.symbol} row={row} nowMs={nowMs} />)}
                 </div>
               </section>
             )
