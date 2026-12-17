@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { buildActionRow, CHASE_ATR_MULTIPLIER, CHASE_MIN_MOVE_PCT, pickChaseLimit, pickWatchLevel, watchLevelFreshness } from '../lib/action-plan.ts'
+import { buildActionRow, CHASE_ATR_MULTIPLIER, CHASE_MIN_MOVE_PCT, pickChaseLimit, pickTradeRisk, pickWatchLevel, RISK_ATR_MULTIPLE, watchLevelFreshness } from '../lib/action-plan.ts'
 
 const read = file => fs.readFileSync(file, 'utf8')
 
@@ -163,5 +163,47 @@ assert.ok(card.includes('ถ้าราคาสดสูงกว่ารา�
 assert.ok(card.includes('(chaseLimit.movePct * 100).toFixed(1)') && card.includes('fmtUsd(chaseLimit.price)'), 'the line shows the percent move with the price in brackets')
 assert.ok(!card.includes('ซื้อได้ถึง') && !card.includes('ราคาสูงสุดที่ซื้อ') && !card.includes('ซื้อได้ไม่เกิน'), 'no wording that reads as a buy-up-to price')
 assert.ok(!planLib.includes("from '@/lib/analysis-execution-guard'"), 'action-plan keeps its constants as a tested copy instead of a runtime import')
+
+// ---------- v1.43.10: trade risk = shares x 2 ATR (a size reference, not a stop) ----------
+assert.equal(RISK_ATR_MULTIPLE, 2)
+// price 100, ATR 3 -> drop 6 (6%); 3 shares -> 18.00
+assert.deepEqual(pickTradeRisk({ atr14: 3 }, 100, 3), { movePct: 0.06, lossUsd: 18 }, 'shares x 2 ATR')
+assert.deepEqual(pickTradeRisk({ atr14: 0.19 }, 1.225, 40), { movePct: 0.3102, lossUsd: 15.2 }, 'volatile low-priced stock: 31% move, rounded to cents')
+// a drop can never be larger than the price (loss capped at the value of the tranche)
+assert.deepEqual(pickTradeRisk({ atr14: 80 }, 100, 2), { movePct: 1, lossUsd: 200 }, 'capped at 100% / the tranche value')
+// no ATR, price or shares -> nothing (never guess)
+assert.equal(pickTradeRisk(null, 100, 3), null)
+assert.equal(pickTradeRisk({ atr14: null }, 100, 3), null)
+assert.equal(pickTradeRisk({ atr14: 0 }, 100, 3), null)
+assert.equal(pickTradeRisk({ atr14: 3 }, null, 3), null)
+assert.equal(pickTradeRisk({ atr14: 3 }, 100, null), null)
+assert.equal(pickTradeRisk({ atr14: 3 }, 100, 0), null)
+assert.equal(pickTradeRisk({ atr14: Number.NaN }, 100, 3), null)
+
+// only BUY cards with a share count carry it
+assert.deepEqual(buyRow.tradeRisk, { movePct: 0.06, lossUsd: 18 }, 'a BUY card (text path, 3 shares) carries the risk')
+assert.equal(awaitRow.tradeRisk, null, 'AWAIT_CASH has no order, so no trade risk')
+assert.equal(holdRow.tradeRisk, null)
+assert.equal(buildActionRow('TEST', analysis('SELL_PARTIAL'), '2026-12-16', false, 10).tradeRisk, null)
+assert.equal(buildActionRow('TEST', analysis('SELL_ALL'), '2026-12-16', false, 10).tradeRisk, null)
+assert.equal(buildActionRow('TEST', undefined, '2026-12-16', false, 10).tradeRisk, null)
+assert.equal(noTech.tradeRisk, null, 'older results without technical data show no risk line')
+const riskSized = buildActionRow('TEST', analysis('BUY', { sizing: { action: 'BUY', label: 'ช้อนเพิ่ม', pct: 15, shares: 1.5, price: 100, usd: 150 } }), '2026-12-16', false, 10)
+assert.equal(riskSized.numbersSource, 'structured')
+assert.deepEqual(riskSized.tradeRisk, { movePct: 0.06, lossUsd: 9 }, 'structured sizing path uses its own shares')
+const noShares = buildActionRow('TEST', analysis('BUY', { recommendation: { action: 'BUY', buyConditions: 'ซื้อ', sellConditions: '' } }), '2026-12-16', false, 10)
+assert.equal(noShares.tradeRisk, null, 'a BUY card without a share count shows no risk')
+for (const key of ['group', 'action', 'label', 'pct', 'shares', 'usd', 'price', 'topUpUsd', 'numbersSource']) {
+  assert.deepEqual(withLevel[key], withoutLevel[key], `${key} must not depend on the trade risk either`)
+}
+
+// card wording: always visible on the card (not folded into "ดูเหตุผล"), says it can be more, never a stop
+assert.ok(card.includes('data-testid="daily-action-trade-risk"'), 'the card has the trade risk line')
+assert.ok(card.includes('ถ้าลงอีก ~') && card.includes('(2×ATR) ไม้นี้ติดลบ ~') && card.includes('อาจมากกว่านี้ (ข่าว ช่องว่างราคา งบ)') && card.includes('ไม่ใช่จุดตั้งขาย'), 'the risk wording says it may be more and is not a stop')
+const riskIdx = card.indexOf('data-testid="daily-action-trade-risk"')
+assert.ok(riskIdx > 0 && riskIdx < card.indexOf('<details className="mt-2 text-xs">'), 'the risk line sits above the folded reasons')
+assert.ok(card.includes("row.group === 'BUY' ? row.tradeRisk : null"), 'shown only for the BUY group')
+assert.ok(!/ตั้ง\s*stop|ตั้งขายที่|stop loss|ราคาตัดขาดทุน|เพดานขาดทุน/i.test(card), 'no wording that reads as a stop level or a loss ceiling')
+assert.ok(!card.includes('tradeRisk.price') && !card.includes('tradeRisk.level'), 'the risk line shows no price level')
 
 console.log('✓ Watch level tests passed (level choice, distance caps, freshness, BUY/AWAIT_CASH only, display-only wiring)')

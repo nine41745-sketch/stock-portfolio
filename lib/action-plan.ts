@@ -44,6 +44,10 @@ export const WATCH_LEVEL_EXPIRED_HOURS = 24
 export const CHASE_MIN_MOVE_PCT = 0.02
 export const CHASE_ATR_MULTIPLIER = 0.75
 
+// v1.43.10: ความเสี่ยงของไม้ที่แนะนำ (แสดงผลอย่างเดียว) — ถ้าราคาลงอีก 2 × ATR14 ไม้นี้ติดลบเท่าไหร่
+// ใช้ ATR เป็นหน่วยวัดความผันผวนของหุ้นตัวนั้น ไม่ใช่แนวรับ/จุดตั้งขาย และเป็นตัวเลขอ้างอิง ไม่ใช่เพดานขาดทุน
+export const RISK_ATR_MULTIPLE = 2
+
 export type NumbersSource = 'structured' | 'text' | 'none'
 
 export interface ActionPlanRow {
@@ -74,6 +78,8 @@ export interface ActionPlanRow {
   watchLevel: WatchLevel | null
   // v1.43.9: เกณฑ์เตือนไล่ราคาของกลุ่มช้อนเพิ่มเท่านั้น (null = ไม่มี ATR หรือราคา)
   chaseLimit: ChaseLimit | null
+  // v1.43.10: ความเสี่ยงของไม้ที่แนะนำเฉพาะการ์ดช้อนเพิ่มที่มีจำนวนหุ้น (null = ไม่มี ATR ราคา หรือจำนวนหุ้น)
+  tradeRisk: TradeRisk | null
   // v1.43.0: BUY ที่ต้องเติมเงินเข้า Dime ก่อนซื้อ (USD จากงบเติมเงินรายเดือน; null = เงินใน Dime พอ)
   topUpUsd: number | null
   stale: boolean
@@ -168,9 +174,30 @@ function emptyRow(symbol: string, stale: boolean): ActionPlanRow {
     awaitCash: null,
     watchLevel: null,
     chaseLimit: null,
+    tradeRisk: null,
     topUpUsd: null,
     stale,
   }
+}
+
+export interface TradeRisk {
+  // สัดส่วนที่ราคาลงจากราคาตอนวิเคราะห์ (0.12 = 12%) ไม่เกิน 100%
+  movePct: number
+  // จำนวนหุ้นของไม้นี้ × ระยะที่ลง ปัดเป็นเซนต์ ไม่เกินมูลค่าไม้ — อาจขาดทุนมากกว่านี้ได้
+  lossUsd: number
+}
+
+export function pickTradeRisk(
+  technical: Partial<Pick<TechnicalSnapshot, 'atr14'>> | null | undefined,
+  price: number | null,
+  shares: number | null,
+): TradeRisk | null {
+  const px = positive(price)
+  const atr = positive(technical?.atr14)
+  const qty = positive(shares)
+  if (px === null || atr === null || qty === null) return null
+  const drop = Math.min(RISK_ATR_MULTIPLE * atr, px)
+  return { movePct: Math.round((drop / px) * 10000) / 10000, lossUsd: Math.round(qty * drop * 100) / 100 }
 }
 
 export interface ChaseLimit {
@@ -341,6 +368,7 @@ export function buildActionRow(
       price: sizingPrice,
       usd: typeof sizing.usd === 'number' && Number.isFinite(sizing.usd) ? sizing.usd : sizingPrice === null ? null : round2(sizing.shares * sizingPrice),
       numbersSource: 'structured',
+      tradeRisk: action === 'BUY' ? pickTradeRisk(result.technical, sizingPrice, sizing.shares) : null,
       topUpUsd: action === 'BUY' && typeof sizing.topUpUsd === 'number' && Number.isFinite(sizing.topUpUsd) && sizing.topUpUsd > 0
         ? round2(sizing.topUpUsd)
         : null,
@@ -358,6 +386,7 @@ export function buildActionRow(
       shares: parsed.shares,
       usd: price === null ? null : round2(parsed.shares * price),
       numbersSource: 'text',
+      tradeRisk: action === 'BUY' ? pickTradeRisk(result.technical, price, parsed.shares) : null,
     }
   }
   return base
