@@ -76,7 +76,7 @@ function displayGroup(row: ActionPlanRow): PlanGroup {
 }
 
 const TREND_LABEL: Record<string, string> = { DOWNTREND: 'ขาลง', SIDEWAYS: 'ไซด์เวย์' }
-const LEVEL_SOURCE_LABEL: Record<string, string> = { SUPPORT: 'แนวรับ', EMA50: 'EMA50', EMA100: 'EMA100' }
+const LEVEL_SOURCE_LABEL: Record<string, string> = { SUPPORT: 'แนวรับ', EMA50: 'เส้นเฉลี่ย 50 วัน', EMA100: 'เส้นเฉลี่ย 100 วัน' }
 const fmtPct = (fraction: number): string => (fraction * 100).toFixed(1)
 
 function fmtDateTime(iso: string | null): string {
@@ -161,45 +161,52 @@ function RowCard({ row, nowMs, weightPct }: { row: ActionPlanRow; nowMs: number;
       {headline && (
         <p className={`mt-2 text-sm font-semibold ${row.group === 'AWAIT_CASH' ? 'text-teal-200' : 'text-gray-200'}`} data-testid="daily-action-headline">{headline}</p>
       )}
-      {buyCard && (
-        <p className="mt-1 text-[11px] text-amber-300/90" data-testid="daily-action-record">
-          📝 ซื้อใน Dime แล้ว{' '}
-          <Link href="/transactions" className="underline hover:text-amber-200">บันทึกในแอป</Link>{' '}
-          ทันที ไม่งั้นระบบอาจแนะนำซื้อซ้ำ และสัดส่วนหุ้นจะคลาดเคลื่อน
-        </p>
-      )}
-      {buyCard && weightPct !== null && (
-        <p className={`mt-1 text-xs ${weightPct >= MAX_POSITION_WEIGHT_PCT ? 'font-semibold text-red-300' : 'text-gray-300'}`} data-testid="daily-action-weight">
-          📊 สัดส่วนตอนนี้ {weightPct.toFixed(1)}% ของพอร์ต · เพดานระบบ {MAX_POSITION_WEIGHT_PCT}% ต่อหุ้น (ราคาปัจจุบัน)
-        </p>
-      )}
       {showWatchBlock && (
         <div className="mt-2 rounded-lg border border-sky-500/20 bg-sky-500/5 px-3 py-2 text-xs text-sky-100" data-testid="daily-action-watch-level">
-          <p data-testid="daily-action-levels">
-            🎯 ระดับ 1 ตอนนี้{chaseLimit && <> (ถ้าราคาสดไม่เกิน ≈ {fmtUsd(chaseLimit.price)}, +{fmtPct(chaseLimit.movePct)}%)</>}
-            {levels?.nearSupport && <> · ใกล้แนวรับ {fmtUsd(levels.nearSupport.price)} (−{fmtPct(levels.nearSupport.dropPct)}%)</>}
+          {trendLabel && (
+            <p className="mb-1.5 font-semibold text-amber-200" data-testid="daily-action-counter-trend">⚠️ ช้อนสวนแนวโน้ม: ตอนวิเคราะห์เป็น{trendLabel} ไม่ใช่ขาขึ้น</p>
+          )}
+          <div data-testid="daily-action-levels">
+            {chaseLimit ? (
+              <p>
+                🎯 ซื้อได้ถ้าราคาสดไม่เกิน {fmtUsd(chaseLimit.price)}
+                <span className="text-gray-400"> (อย่าไล่ราคา{row.price !== null && <> · ตอนวิเคราะห์ {fmtUsd(row.price)}</>})</span>
+              </p>
+            ) : (
+              <p>🎯 ระดับราคาที่ระบบเห็น{row.price !== null && <span className="text-gray-400"> (ตอนวิเคราะห์ {fmtUsd(row.price)})</span>}</p>
+            )}
+            {levels?.nearSupport && (
+              <p className="mt-0.5">ใกล้แนวรับ {fmtUsd(levels.nearSupport.price)} (−{fmtPct(levels.nearSupport.dropPct)}%)</p>
+            )}
             {levels?.tiers.map((tier, index) => (
-              <span key={tier.source}> · ระดับ {index + 2} ≈ {fmtUsd(tier.price)} (−{fmtPct(tier.dropPct)}% · {LEVEL_SOURCE_LABEL[tier.source]})</span>
+              <p key={tier.source} className="mt-0.5">ระดับ {index + 2}: {fmtUsd(tier.price)} (−{fmtPct(tier.dropPct)}% · {LEVEL_SOURCE_LABEL[tier.source]})</p>
             ))}
-            {levels !== null && levels.tiers.length === 0 && <span className="text-gray-400"> · ยังไม่มีระดับ 2/3 (ไม่มีแนวรับหรือ EMA ที่ต่ำกว่าราคาอย่างน้อย 1 ATR ในระยะใกล้)</span>}
-          </p>
-          <p className="mt-1 text-[11px] text-gray-300" data-testid="daily-action-levels-note">
-            ถึงระดับไหนให้กลับมาดูคำแนะนำรอบใหม่ก่อน · ตั้ง limit ล่วงหน้า = ข้ามการประเมินใหม่ (เทรนด์ ข่าว งบอาจเปลี่ยนก่อนถึงระดับ)
-            {levels?.floor && <> · ถ้าหลุดต่ำกว่า {fmtUsd(levels.floor.price)} (ต่ำกว่าระดับล่างสุดอย่างน้อย 1 ATR) แผนนี้ใช้ไม่ได้</>}
-            {row.price !== null && <> · ราคาตอนวิเคราะห์ {fmtUsd(row.price)}</>}
-          </p>
+            {levels !== null && levels.tiers.length === 0 && <p className="mt-0.5 text-gray-400">ยังไม่มีระดับต่ำกว่านี้</p>}
+          </div>
+          {levels?.floor && (
+            <p className="mt-1.5" data-testid="daily-action-floor">🚫 ต่ำกว่า {fmtUsd(levels.floor.price)} แผนนี้ใช้ไม่ได้</p>
+          )}
           {riskPct !== null && (
             <p className="mt-1.5" data-testid="daily-action-trade-risk">
-              📉 ถ้าลงอีก ~{fmtPct(riskPct)}% (2×ATR) อาจมากกว่านี้ (ข่าว ช่องว่างราคา งบ) · ไม่ใช่จุดตั้งขาย
+              📉 ถ้าลงอีก ~{fmtPct(riskPct)}% อาจมากกว่านี้ (ข่าว ช่องว่างราคา งบ) · ไม่ใช่จุดตั้งขาย
             </p>
-          )}
-          {trendLabel && (
-            <p className="mt-1.5 text-amber-200" data-testid="daily-action-counter-trend">⚠️ ช้อนสวนแนวโน้ม: แนวโน้มตอนวิเคราะห์เป็น{trendLabel} ไม่ใช่ขาขึ้น</p>
           )}
           {watchFreshness === 'MAYBE_OLD' && (
             <p className="mt-1 text-[11px] text-amber-300" data-testid="daily-action-watch-level-old">⚠️ ผลวิเคราะห์เก่ากว่า 6 ชม. ราคาอาจเปลี่ยนไปแล้ว ตรวจราคาสดก่อน</p>
           )}
         </div>
+      )}
+      {buyCard && weightPct !== null && (
+        <p className={`mt-1.5 text-xs ${weightPct >= MAX_POSITION_WEIGHT_PCT ? 'font-semibold text-red-300' : 'text-gray-300'}`} data-testid="daily-action-weight">
+          📊 สัดส่วน {weightPct.toFixed(1)}% จากเพดาน {MAX_POSITION_WEIGHT_PCT}% ต่อหุ้น
+        </p>
+      )}
+      {buyCard && (
+        <p className="mt-1.5 text-[11px] text-gray-300" data-testid="daily-action-levels-note">
+          ก่อนซื้อให้ดูคำแนะนำรอบใหม่อีกครั้ง · ซื้อใน Dime แล้ว{' '}
+          <Link href="/transactions" className="underline hover:text-amber-200" data-testid="daily-action-record">บันทึกในแอป</Link>{' '}
+          ทันที ไม่งั้นระบบอาจแนะนำซื้อซ้ำ
+        </p>
       )}
 
       {hasDetails && (
@@ -212,9 +219,17 @@ function RowCard({ row, nowMs, weightPct }: { row: ActionPlanRow; nowMs: number;
               </p>
             )}
             {buyCard && (
-              <p className="text-gray-400" data-testid="daily-action-guard-note">
-                ระบบกันซื้อซ้ำ 24 ชม. นับจากเวลาที่บันทึกในแอป (ไม่ใช่เวลาที่ซื้อจริง) · ขนาดที่ซื้อแล้วแต่คุณ ระบบไม่ได้แนะนำจำนวน
-              </p>
+              <>
+                <p className="text-gray-400" data-testid="daily-action-guard-note">
+                  ระบบกันซื้อซ้ำ 24 ชม. นับจากเวลาที่บันทึกในแอป (ไม่ใช่เวลาที่ซื้อจริง) · ขนาดที่ซื้อแล้วแต่คุณ ระบบไม่ได้แนะนำจำนวน
+                </p>
+                <p className="text-gray-400" data-testid="daily-action-limit-note">
+                  ตั้ง limit ล่วงหน้า = ข้ามการประเมินใหม่ (เทรนด์ ข่าว งบอาจเปลี่ยนก่อนถึงระดับ) · ถึงระดับไหนให้กลับมาดูคำแนะนำรอบใหม่ก่อน
+                </p>
+                <p className="text-gray-400" data-testid="daily-action-atr-note">
+                  ระดับล่างสุดที่ใช้ได้ = ต่ำกว่าระดับล่างสุดอย่างน้อย 1 ATR (ATR = ช่วงราคาแกว่งเฉลี่ยรายวัน) · ความเสี่ยง % = 2×ATR · ระดับ 2/3 ห่างกันอย่างน้อย 1 ATR และอยู่ในระยะไม่เกิน 4 ATR หรือ 15% จากราคา
+                </p>
+              </>
             )}
             {row.reason && <p className="text-gray-300">{row.reason}</p>}
             {!hasNumbers && isSell && row.planText && <p className="text-gray-500">แผนจาก AI: {row.planText}</p>}
