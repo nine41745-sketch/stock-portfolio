@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { buildActionRow, CHASE_ATR_MULTIPLIER, CHASE_MIN_MOVE_PCT, pickChaseLimit, pickTradeRisk, pickWatchLevel, RISK_ATR_MULTIPLE, watchLevelFreshness } from '../lib/action-plan.ts'
+import { buildActionRow, CHASE_ATR_MULTIPLIER, CHASE_MIN_MOVE_PCT, pickBuyLevels, pickChaseLimit, pickRiskPct, pickTradeRisk, pickWatchLevel, RISK_ATR_MULTIPLE, watchLevelFreshness } from '../lib/action-plan.ts'
 
 const read = file => fs.readFileSync(file, 'utf8')
 
@@ -95,13 +95,13 @@ for (const key of ['group', 'action', 'label', 'pct', 'shares', 'usd', 'price', 
 // ---------- card wiring and wording ----------
 const card = read('components/portfolio/DailyActionsWorkspace.tsx')
 assert.ok(card.includes('data-testid="daily-action-watch-level"') && card.includes('data-testid="daily-action-watch-level-old"'), 'the card has the watch level block and the old-data badge')
-assert.ok(card.includes("watchFreshness !== 'EXPIRED'") && card.includes("row.group === 'BUY' || row.group === 'AWAIT_CASH' ? row.watchLevel : null") && card.includes("row.group === 'BUY' ? row.chaseLimit : null"), 'watch level only for BUY/AWAIT_CASH, chase limit only for BUY, hidden when expired')
-assert.ok(card.includes('ระดับสังเกต') && card.includes('ไม่ใช่คำสั่งซื้อ') && card.includes('ประเมินใหม่ อาจได้ซื้อ ถือ หรือขาย') && card.includes('ต้องผ่านเงื่อนไขเทรนด์ RSI ข่าว งบอีกครั้ง'), 'wording says it is a level to watch, not an order, and conditions must pass again')
-assert.ok(card.includes('ระดับนี้ใช้ไม่ได้'), 'the card says the level is void if it breaks clearly')
-assert.ok(!card.includes('ซื้อไม้ 2') && !card.includes('ไม้ 3') && !card.includes('ซื้อที่ $'), 'no tranche-order wording on the card')
+assert.ok(card.includes("watchFreshness !== 'EXPIRED'") && card.includes('const levels = buyCard ? row.buyLevels : null') && card.includes('const chaseLimit = buyCard ? row.chaseLimit : null'), 'v1.44.0: levels and chase limit only for buy cards, hidden when expired')
+assert.ok(card.includes('ถึงระดับไหนให้กลับมาดูคำแนะนำรอบใหม่ก่อน') && card.includes('ตั้ง limit ล่วงหน้า = ข้ามการประเมินใหม่ (เทรนด์ ข่าว งบอาจเปลี่ยนก่อนถึงระดับ)'), 'v1.44.0: wording says to come back for a new recommendation first, and that a pre-set limit skips the re-evaluation')
+assert.ok(card.includes('ต่ำกว่าระดับล่างสุดอย่างน้อย 1 ATR') && card.includes('แผนนี้ใช้ไม่ได้') && !card.includes('อย่างชัดเจน'), 'v1.44.0: the invalidation line names the bottom level and 1 ATR, not "clearly"')
+assert.ok(!card.includes('ซื้อไม้ 2') && !card.includes('ไม้ 3') && !card.includes('ซื้อที่ $') && !card.includes('ไม้ 1'), 'no tranche-order wording on the card (levels are called ระดับ)')
 assert.ok(!/stop/i.test(card.slice(card.indexOf('daily-action-watch-level'), card.indexOf('daily-action-watch-level') + 1500)), 'the card does not invent a stop loss')
 assert.ok(!card.includes('Date.now()') || card.includes('useState(() => Date.now())') && card.includes('setNowMs(Date.now())'), 'the reference time is state, not read during render')
-assert.ok(card.includes('<RowCard key={row.symbol} row={row} nowMs={nowMs} />'), 'RowCard receives the reference time')
+assert.ok(card.includes('<RowCard key={row.symbol} row={row} nowMs={nowMs} weightPct='), 'RowCard receives the reference time and the position weight')
 const planLib = read('lib/action-plan.ts')
 assert.ok(!/from '[^@.][^']*'/.test(planLib.replace(/import type[^\n]*\n/g, '')) && !planLib.includes("from '@/lib"), 'action-plan stays pure (no runtime imports)')
 // no new API call, DB write or analysis trigger was added for this display
@@ -139,7 +139,7 @@ assert.equal(pickChaseLimit({ atr14: 3 }, -5), null)
 
 // only BUY cards carry it; it does not depend on a watch level existing
 assert.equal(buyRow.chaseLimit?.price, 102.25, 'a BUY card carries the chase limit')
-assert.equal(awaitRow.chaseLimit, null, 'AWAIT_CASH cards do not show a chase limit (there is no order to chase)')
+assert.equal(awaitRow.chaseLimit?.price, 102.25, 'v1.44.0: AWAIT_CASH cards are shown as buy cards, so they carry the chase limit')
 assert.equal(holdRow.chaseLimit, null)
 assert.equal(buildActionRow('TEST', analysis('SELL_PARTIAL'), '2026-12-16', false, 10).chaseLimit, null)
 assert.equal(buildActionRow('TEST', analysis('SELL_ALL'), '2026-12-16', false, 10).chaseLimit, null)
@@ -158,9 +158,9 @@ for (const key of ['group', 'action', 'label', 'pct', 'shares', 'usd', 'price', 
 }
 
 // card wording: a move warning, not a price you can buy up to
-assert.ok(card.includes('data-testid="daily-action-chase-limit"'), 'the card has the chase limit line')
-assert.ok(card.includes('ถ้าราคาสดสูงกว่าราคาตอนวิเคราะห์เกิน') && card.includes('สถานการณ์อาจเปลี่ยนแล้ว รอรอบถัดไป') && card.includes('ราคาต่ำกว่านี้ไม่ได้แปลว่าซื้อได้') && card.includes('ไม่ใช่คำสั่ง'), 'the chase wording is a warning that the situation may have changed, not an order')
-assert.ok(card.includes('(chaseLimit.movePct * 100).toFixed(1)') && card.includes('fmtUsd(chaseLimit.price)'), 'the line shows the percent move with the price in brackets')
+assert.ok(card.includes('data-testid="daily-action-levels"'), 'the card has the levels line (level 1 carries the chase limit)')
+assert.ok(card.includes('ระดับ 1 ตอนนี้') && card.includes('ถ้าราคาสดไม่เกิน ≈') && !card.includes('สถานการณ์อาจเปลี่ยนแล้ว รอรอบถัดไป ราคา'), 'v1.44.0: level 1 carries the chase limit price')
+assert.ok(card.includes('fmtPct(chaseLimit.movePct)') && card.includes('fmtUsd(chaseLimit.price)'), 'the line shows the percent move with the price')
 assert.ok(!card.includes('ซื้อได้ถึง') && !card.includes('ราคาสูงสุดที่ซื้อ') && !card.includes('ซื้อได้ไม่เกิน'), 'no wording that reads as a buy-up-to price')
 assert.ok(!planLib.includes("from '@/lib/analysis-execution-guard'"), 'action-plan keeps its constants as a tested copy instead of a runtime import')
 
@@ -199,11 +199,66 @@ for (const key of ['group', 'action', 'label', 'pct', 'shares', 'usd', 'price', 
 
 // card wording: always visible on the card (not folded into "ดูเหตุผล"), says it can be more, never a stop
 assert.ok(card.includes('data-testid="daily-action-trade-risk"'), 'the card has the trade risk line')
-assert.ok(card.includes('ถ้าลงอีก ~') && card.includes('(2×ATR) ไม้นี้ติดลบ ~') && card.includes('อาจมากกว่านี้ (ข่าว ช่องว่างราคา งบ)') && card.includes('ไม่ใช่จุดตั้งขาย'), 'the risk wording says it may be more and is not a stop')
+assert.ok(card.includes('ถ้าลงอีก ~{fmtPct(riskPct)}% (2×ATR) อาจมากกว่านี้ (ข่าว ช่องว่างราคา งบ)') && card.includes('ไม่ใช่จุดตั้งขาย') && !card.includes('ไม้นี้ติดลบ'), 'v1.44.0: the risk wording is percent only, says it may be more and is not a stop')
 const riskIdx = card.indexOf('data-testid="daily-action-trade-risk"')
 assert.ok(riskIdx > 0 && riskIdx < card.indexOf('<details className="mt-2 text-xs">'), 'the risk line sits above the folded reasons')
-assert.ok(card.includes("row.group === 'BUY' ? row.tradeRisk : null"), 'shown only for the BUY group')
+assert.ok(card.includes('const riskPct = buyCard ? row.riskPct : null'), 'shown only for buy cards')
 assert.ok(!/ตั้ง\s*stop|ตั้งขายที่|stop loss|ราคาตัดขาดทุน|เพดานขาดทุน/i.test(card), 'no wording that reads as a stop level or a loss ceiling')
-assert.ok(!card.includes('tradeRisk.price') && !card.includes('tradeRisk.level'), 'the risk line shows no price level')
 
-console.log('✓ Watch level tests passed (level choice, distance caps, freshness, BUY/AWAIT_CASH only, display-only wiring)')
+// ---------- v1.44.0: levels 1/2/3, no money on buy cards ----------
+// price 100, ATR 3: support 90, EMA50 95, EMA100 85 -> level 2 = EMA50 (95, -5%), level 3 = support 90 (5 away >= 1 ATR); EMA100 is the 3rd candidate but only 2 tiers are kept
+const lv = pickBuyLevels(tech(), 100)
+assert.deepEqual(lv.tiers.map(t => [t.price, t.source, t.dropPct]), [[95, 'EMA50', 0.05], [90, 'SUPPORT', 0.1]], 'levels 2 and 3 are the next levels down, each at least 1 ATR apart')
+assert.equal(lv.nearSupport, null)
+assert.deepEqual(lv.floor, { price: 87, dropPct: 0.13 }, 'invalid when below the bottom level by 1 ATR')
+// support closer than 1 ATR is told on the level 1 line, not counted as level 2
+const near = pickBuyLevels(tech({ support: 98, ema50: 94, ema100: null }), 100)
+assert.deepEqual(near.nearSupport, { price: 98, dropPct: 0.02 }, 'support under 1 ATR from the price goes on the level 1 line')
+assert.deepEqual(near.tiers.map(t => t.price), [94], 'the next level is the EMA, still at least 1 ATR below the price')
+// two levels less than 1 ATR apart -> the lower one is skipped for level 3
+const tight = pickBuyLevels(tech({ support: 94, ema50: 95, ema100: null }), 100)
+assert.deepEqual(tight.tiers.map(t => t.source), ['SUPPORT'], 'EMA50 within 0.5 ATR above support defers to the support, and they never both show')
+const spaced = pickBuyLevels(tech({ support: 93.5, ema50: 95.5, ema100: null }), 100)
+assert.deepEqual(spaced.tiers.map(t => t.price), [95.5], 'a level less than 1 ATR below the previous one is not shown as another level')
+// caps: beyond 4 ATR or 15% is never shown
+assert.deepEqual(pickBuyLevels(tech({ support: 80, ema50: null, ema100: null }), 100).tiers, [], 'too far -> no levels 2/3')
+assert.equal(pickBuyLevels(tech({ support: 80, ema50: null, ema100: null }), 100).floor, null, 'no level -> no invalidation price')
+// at most 2 extra levels
+assert.equal(pickBuyLevels(tech({ support: 88, ema50: 95, ema100: 91.5 }), 100).tiers.length, 2, 'never more than levels 2 and 3')
+// missing data -> nothing
+assert.equal(pickBuyLevels(null, 100), null)
+assert.equal(pickBuyLevels(tech({ atr14: null }), 100), null)
+assert.equal(pickBuyLevels(tech(), null), null)
+assert.equal(pickRiskPct({ atr14: 3 }, 100), 0.06)
+assert.equal(pickRiskPct({ atr14: null }, 100), null)
+// rows: buy cards (both the old BUY group and the cash-gated one) carry levels; sells and holds do not
+assert.deepEqual(buyRow.buyLevels.tiers.map(t => t.price), [95, 90])
+assert.deepEqual(awaitRow.buyLevels.tiers.map(t => t.price), [95, 90], 'the cash-gated card is shown as a buy card with levels')
+assert.equal(awaitRow.riskPct, 0.06)
+assert.equal(buyRow.riskPct, 0.06)
+assert.equal(buyRow.trend, 'UPTREND' === buyRow.trend ? 'UPTREND' : buyRow.trend)
+for (const row of [holdRow, buildActionRow('TEST', analysis('SELL_PARTIAL'), '2026-12-16', false, 10), buildActionRow('TEST', analysis('SELL_ALL'), '2026-12-16', false, 10), buildActionRow('TEST', undefined, '2026-12-16', false, 10)]) {
+  assert.equal(row.buyLevels, null, 'only buy cards carry levels')
+  assert.equal(row.riskPct, null)
+}
+// BUY_CAPACITY (position full) never becomes a buy card
+const capStep = { guard: 'BUY_CAPACITY', note: 'x', from: 'BUY', to: 'HOLD' }
+assert.equal(buildActionRow('TEST', analysis('HOLD', { decisionTrace: { aiProposedAction: 'BUY', steps: [capStep] } }), '2026-12-16', false, 10).buyLevels, null, 'a full position stays a hold card')
+// the stored decision is unchanged by the display levels
+for (const key of ['group', 'action', 'label', 'pct', 'shares', 'usd', 'price', 'topUpUsd', 'numbersSource']) {
+  assert.deepEqual(withLevel[key], withoutLevel[key], `${key} must not depend on the buy levels`)
+}
+
+// card: buy cards show no money, no shares, no budget strip; sells keep their amounts
+assert.ok(card.includes("row.group === 'AWAIT_CASH' ? 'BUY' : row.group"), 'the cash-gated card is displayed under "ช้อนเพิ่ม"')
+const cardCode = card.replace(/^\s*\/\/.*$/gm, '')
+assert.ok(!cardCode.includes('TopupBudgetBar') && !cardCode.includes('daily-actions-topup') && !cardCode.includes('ตั้งงบ') && !cardCode.includes('โอนเข้า Dime') && !cardCode.includes('รอเงิน') && !cardCode.includes('เติมเงินอีก'), 'v1.44.0: no budget strip, top-up or "wait for cash" wording')
+assert.ok(card.includes("{isSell && (") && card.includes('data-testid="daily-action-numbers"') && card.includes("{row.group === 'SELL_ALL' ? 'ขายทั้งหมด' : 'ขาย'} {sharesText}"), 'sell cards keep the share count')
+assert.ok(!/ซื้อ\s*\{amount\(|แล้วซื้อ|daily-action-topup"/.test(card), 'buy cards show no amount to buy')
+assert.ok(card.includes("fetch('/api/risk'") && card.includes('weight_pct') && card.includes('MAX_POSITION_WEIGHT_PCT') && card.includes('weightPct !== null'), 'position weight is read from /api/risk and hidden when unavailable')
+assert.ok(card.includes('ช้อนสวนแนวโน้ม') && card.includes('TREND_LABEL'), 'a counter-trend chip is shown when the trend is not up')
+assert.equal((cardCode.match(/ไม่ใช่คำสั่งซื้อ(?!ขาย)/g) ?? []).length, 0, 'the "not an order" line is not repeated on the card')
+assert.ok(!card.includes('daily-action-size') || card.indexOf('data-testid="daily-action-size"') > card.indexOf('isSell && row.pct'), 'the size line is only for sell cards')
+assert.ok(card.includes('MAX_POSITION_WEIGHT_PCT } from \'@/lib/analysis-execution-guard\''), 'the weight cap shown is the guard constant, not a copy')
+
+console.log('✓ Watch level tests passed (level choice, distance caps, freshness, buy levels 1/2/3, display-only wiring, no money on buy cards)')

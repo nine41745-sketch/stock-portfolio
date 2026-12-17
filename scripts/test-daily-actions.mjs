@@ -206,7 +206,8 @@ const reanalyzeBody = workspace.slice(workspace.indexOf('async function reanalyz
 assert.ok(reanalyzeBody.indexOf('setConfirming(false)') > -1 && reanalyzeBody.indexOf('setConfirming(false)') < reanalyzeBody.indexOf('runningRef.current) return'), 'the confirmation closes before the early-return guard, so it can never stay open after pressing confirm')
 assert.ok(workspace.includes('ref={workspaceRef}') && workspace.includes('tabIndex={-1}') && workspace.includes('!button.disabled ? button : workspaceRef.current'), 'when the main button is disabled (analysis started) focus moves to the workspace instead of being lost on a disabled button')
 assert.ok(workspace.indexOf('setConfirming(false)') < workspace.indexOf("fetch('/api/analyze'"), 'the panel closes as soon as the run starts')
-assert.ok(workspace.includes("(row.mode === null || row.mode === 'MANUAL')"), 'the shared-cash warning also covers results without an analysisMode (what /api/analyze returns)')
+// v1.44.0: buy cards carry no amount, so the shared-cash warning for manual buys is gone; only sell totals remain
+assert.ok(!workspace.includes('hasManualBuy') && !workspace.includes('plan.totals.buyUsd'), 'v1.44.0: no buy totals or shared-cash warning')
 assert.ok(workspace.includes('data-testid="daily-actions-stale-totals"') && workspace.includes('staleOrderCount'), 'totals say how many rows are stale')
 assert.ok(workspace.includes('if (symbols.length === 0 || runningRef.current) return') && workspace.includes('runningRef.current = false'), 'a ref guards against overlapping runs')
 assert.ok(/for \(let i = 0; i < symbols\.length; i\+\+\) \{\s*\/\/[^\n]*\n\s*if \(!mounted\.current\) return/.test(workspace), 'leaving the page stops the run before the next request')
@@ -214,21 +215,21 @@ assert.ok(workspace.includes('response.status === 401 || response.status === 403
 assert.ok(/for \(let i = 0; i < symbols\.length; i\+\+\)/.test(workspace) && workspace.includes("result.error === 'RATE_LIMIT'"), 'holdings are analysed one at a time and stop when the AI quota is full')
 assert.ok(workspace.includes('buildActionPlan({'), 'the page uses the shared plan builder')
 assert.ok(workspace.includes('ไม่ใช่คำสั่งซื้อขาย และไม่ใช่คำแนะนำการลงทุน'), 'the page carries the not-advice notice')
-assert.ok(workspace.includes('heldShares: data?.heldShares') && workspace.includes("row.group !== 'AWAIT_CASH'"), 'v1.41.77: the page passes held shares and shows no order numbers for await-cash rows')
-assert.ok(workspace.includes('ต้องเติมอีกประมาณ') && workspace.includes('ระบบยังสั่งถือต่อจนกว่าจะวิเคราะห์รอบใหม่หลังเติมเงิน'), 'the await-cash card says the system still holds until a new analysis')
+assert.ok(workspace.includes('heldShares: data?.heldShares') && workspace.includes('{isSell && ('), 'v1.44.0: the page passes held shares and shows order numbers only on sell cards')
+assert.ok(!workspace.includes('ต้องเติมอีกประมาณ') && !workspace.includes('daily-action-await-cash'), 'v1.44.0: the await-cash money card is gone (the cash-gated card is shown as a buy card)')
 // v1.43.2: one plain headline per card; the AI trace, min-step math and buy checklist sit inside a collapsed "ดูเหตุผล"
-assert.ok(workspace.includes('data-testid="daily-action-headline"') && workspace.includes('ถือต่อ · วันนี้ไม่ต้องทำอะไร') && workspace.includes('ยังไม่ซื้อ · เติมเงินอีก'), 'v1.43.2: each status has a one-line headline')
+assert.ok(workspace.includes('data-testid="daily-action-headline"') && workspace.includes('ถือต่อ · วันนี้ไม่ต้องทำอะไร') && workspace.includes('ช้อนเพิ่มได้ · ขนาดแล้วแต่คุณ'), 'v1.43.2: each status has a one-line headline')
 const detailsAt = workspace.indexOf('<summary className="cursor-pointer text-gray-500 hover:text-gray-300">ดูเหตุผล</summary>')
-assert.ok(detailsAt > -1 && ['data-testid="daily-action-trace"', 'data-testid="daily-action-await-cash"', 'data-testid="daily-action-buy-rule"'].every(id => workspace.indexOf(id) > detailsAt), 'v1.43.2: trace, await-cash math and buy checklist are inside the collapsed details')
+assert.ok(detailsAt > -1 && ['data-testid="daily-action-trace"', 'data-testid="daily-action-buy-rule"'].every(id => workspace.indexOf(id) > detailsAt), 'v1.43.2: trace and buy checklist are inside the collapsed details')
 // v1.43.3: one big number with its unit (buy = USD, sell = shares), top-up first, HOLD says which guard held it
-assert.ok(workspace.includes('>ซื้อ {row.usd !== null ? amount(row.usd) : sharesText}</p>') && workspace.includes("{row.group === 'SELL_ALL' ? 'ขายทั้งหมด' : 'ขาย'} {sharesText}"), 'v1.43.3: buy shows the USD amount, sell shows the share count')
-assert.ok(workspace.indexOf('โอนเข้า Dime {amount(row.topUpUsd)} ก่อน') > -1 && workspace.indexOf('โอนเข้า Dime {amount(row.topUpUsd)} ก่อน') < workspace.indexOf('แล้วซื้อ {row.usd'), 'v1.43.3: the top-up line comes before the buy amount')
+assert.ok(!workspace.includes('>ซื้อ {row.usd') && workspace.includes("{row.group === 'SELL_ALL' ? 'ขายทั้งหมด' : 'ขาย'} {sharesText}"), 'v1.44.0: buy cards show no amount, sell cards show the share count')
+assert.ok(!workspace.includes('โอนเข้า Dime') && !workspace.includes('daily-actions-topup'), 'v1.44.0: no top-up line or budget strip')
 for (const guard of ['SCALE_IN_GUARD', 'EXECUTION_GUARD', 'BUY_CAPACITY', 'SELL_ALL_EVIDENCE']) assert.ok(new RegExp(`${guard}: 'ถือต่อ · `).test(workspace), `v1.43.3: HOLD headline for ${guard}`)
 // v1.43.4: the repeat-trade guard only sees trades recorded in the app, counted from when they were recorded
 assert.ok(workspace.includes('data-testid="daily-action-record"') && workspace.includes('href="/transactions"') && workspace.indexOf('data-testid="daily-action-record"') < detailsAt, 'v1.43.4: order cards remind to record the trade in the app, outside the collapsed details')
 assert.ok(workspace.includes('นับจากเวลาที่บันทึกในแอป') && workspace.includes("SCALE_IN_GUARD: 'ถือต่อ · เพิ่งบันทึกซื้อในแอป") && workspace.includes("EXECUTION_GUARD: 'ถือต่อ · เพิ่งบันทึกขายในแอป"), 'v1.43.4: guard wording says the 24 hours count from the in-app record')
 assert.ok(workspace.indexOf('data-testid="daily-action-size"') > detailsAt && workspace.includes('% ของหุ้นที่ถือ (ไม่ใช่ของทั้งพอร์ต)'), 'v1.43.3: the size percentage lives in the collapsed details and says it is of the holding')
-for (const id of ['daily-action-await-cash', 'daily-actions-workspace', 'daily-actions-summary', 'daily-actions-reanalyze', 'daily-action-time', 'daily-action-numbers', 'daily-action-trace', 'daily-action-stale', 'daily-actions-cron-banner', 'daily-actions-load-failed']) {
+for (const id of ['daily-actions-workspace', 'daily-actions-summary', 'daily-actions-reanalyze', 'daily-action-time', 'daily-action-numbers', 'daily-action-trace', 'daily-action-stale', 'daily-actions-cron-banner', 'daily-actions-load-failed', 'daily-action-levels', 'daily-action-weight']) {
   assert.ok(workspace.includes(`data-testid="${id}"`) || workspace.includes(`data-testid={\`${id}`), `the page exposes ${id}`)
 }
 
