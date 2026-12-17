@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { buildActionPlan, buildActionRow, isAwaitCashHold, parsePlanText, PLAN_GROUP_ORDER } from '../lib/action-plan.ts'
+import { buildActionPlan, buildActionRow, isAwaitCashHold, parsePlanText, PLAN_GROUP_ORDER, scaleInGuardHeadline } from '../lib/action-plan.ts'
 import { applyRecentTradeExecutionGuard } from '../lib/analysis-execution-guard.ts'
 
 const read = file => fs.readFileSync(file, 'utf8')
@@ -224,10 +224,10 @@ assert.ok(detailsAt > -1 && ['data-testid="daily-action-trace"', 'data-testid="d
 // v1.43.3: one big number with its unit (buy = USD, sell = shares), top-up first, HOLD says which guard held it
 assert.ok(!workspace.includes('>ซื้อ {row.usd') && workspace.includes("{row.group === 'SELL_ALL' ? 'ขายทั้งหมด' : 'ขาย'} {sharesText}"), 'v1.44.0: buy cards show no amount, sell cards show the share count')
 assert.ok(!workspace.includes('โอนเข้า Dime') && !workspace.includes('daily-actions-topup'), 'v1.44.0: no top-up line or budget strip')
-for (const guard of ['SCALE_IN_GUARD', 'EXECUTION_GUARD', 'BUY_CAPACITY', 'SELL_ALL_EVIDENCE']) assert.ok(new RegExp(`${guard}: 'ถือต่อ · `).test(workspace), `v1.43.3: HOLD headline for ${guard}`)
+for (const guard of ['EXECUTION_GUARD', 'BUY_CAPACITY', 'SELL_ALL_EVIDENCE']) assert.ok(new RegExp(`${guard}: 'ถือต่อ · `).test(workspace), `v1.43.3: HOLD headline for ${guard}`)
 // v1.43.4: the repeat-trade guard only sees trades recorded in the app, counted from when they were recorded
 assert.ok(workspace.includes('data-testid="daily-action-record"') && workspace.includes('href="/transactions"') && workspace.indexOf('data-testid="daily-action-record"') < detailsAt, 'v1.43.4: order cards remind to record the trade in the app, outside the collapsed details')
-assert.ok(workspace.includes('นับจากเวลาที่บันทึกในแอป') && workspace.includes("SCALE_IN_GUARD: 'ถือต่อ · เพิ่งบันทึกซื้อในแอป") && workspace.includes("EXECUTION_GUARD: 'ถือต่อ · เพิ่งบันทึกขายในแอป"), 'v1.43.4: guard wording says the 24 hours count from the in-app record')
+assert.ok(workspace.includes("EXECUTION_GUARD: 'ถือต่อ · เพิ่งบันทึกขายในแอป"), 'v1.43.4: guard wording says the 24 hours count from the in-app record')
 assert.ok(workspace.indexOf('data-testid="daily-action-size"') > detailsAt && workspace.includes('% ของหุ้นที่ถือ (ไม่ใช่ของทั้งพอร์ต)'), 'v1.43.3: the size percentage lives in the collapsed details and says it is of the holding')
 for (const id of ['daily-actions-workspace', 'daily-actions-summary', 'daily-actions-reanalyze', 'daily-action-time', 'daily-action-numbers', 'daily-action-trace', 'daily-action-stale', 'daily-actions-cron-banner', 'daily-actions-load-failed', 'daily-action-levels', 'daily-action-weight']) {
   assert.ok(workspace.includes(`data-testid="${id}"`) || workspace.includes(`data-testid={\`${id}`), `the page exposes ${id}`)
@@ -244,5 +244,28 @@ assert.ok(!dashboard.includes('ลองวิเคราะห์อีกค�
 assert.ok(dashboard.includes('data-testid="holding-latest-action"') && dashboard.includes('data-testid="holding-no-analysis"'), 'each holding shows its latest result read-only')
 assert.ok(dashboard.includes('analysis && expandedAnalysisSymbol === h.symbol'), 'the saved analysis card can still be opened')
 assert.equal(dashboard.split('href="/daily-actions"').length - 1 >= 3, true, 'the removed button points to the new page')
+
+// ---------- v1.44.2: the buy-side repeat guard headline comes from the real reason, never from a 24-hour claim ----------
+const guardSrc = fs.readFileSync('lib/analysis-execution-guard.ts', 'utf8')
+const rawNotes = [...guardSrc.matchAll(/['`](Scale-in Guard: [^'`]*)['`]/g)].map(m => m[1])
+// the repeated-buy trigger note is a template: label and detail are filled in at run time, so test the two blocking labels explicitly
+const scaleNotes = rawNotes.filter(note => !note.includes('${trigger.label}')).concat(['Scale-in Guard: ไม่มี New Trigger — ราคา/เทคนิคัลยังไม่เปลี่ยนมากพอ (เกณฑ์ movement ขั้นต่ำ 5.0%); เวลาเพียงอย่างเดียวไม่ปลดล็อก BUY ซ้ำ', 'Scale-in Guard: ข้อมูลราคาไม่ครบ — ไม่มีราคาปัจจุบันหรือราคาซื้อล่าสุด; เวลาเพียงอย่างเดียวไม่ปลดล็อก BUY ซ้ำ'])
+assert.ok(rawNotes.length >= 7, 'the guard source has its Scale-in Guard notes')
+for (const note of scaleNotes) {
+  const headline = scaleInGuardHeadline(note)
+  assert.ok(headline.startsWith('ถือต่อ · '), 'headline starts like the other hold headlines: ' + headline)
+  assert.ok(!/24/.test(headline), 'the buy-side headline never claims a 24-hour rule: ' + headline)
+  assert.ok(!headline.includes('ยังไม่ปลดล็อก'), 'every real Scale-in Guard note maps to a specific headline: ' + note.slice(0, 60))
+}
+const trigger = guardSrc.match(/label: 'ไม่มี New Trigger',\s*detail: `([^`]*)`/)?.[1] ?? ''
+assert.ok(trigger.includes('เกณฑ์ movement ขั้นต่ำ'), 'the no-trigger detail carries the minimum movement')
+assert.equal(scaleInGuardHeadline('Scale-in Guard: ไม่มี New Trigger — ราคา/เทคนิคัลยังไม่เปลี่ยนมากพอจากไม้ล่าสุด (เกณฑ์ movement ขั้นต่ำ 11.5%) และยังไม่ถึง prior support'), 'ถือต่อ · ราคายังไม่ห่างจากไม้ล่าสุดพอ (ต้องห่าง ≥ 11.5%)', 'the no-trigger headline shows the real minimum move')
+assert.equal(scaleInGuardHeadline('Scale-in Guard: ยังไม่พ้นระยะ anti-loop 4 ชั่วโมงจาก Auto Sync BUY ล่าสุด จึงพัก BUY ซ้ำชั่วคราว'), 'ถือต่อ · เพิ่งบันทึกซื้อไม่ถึง 4 ชม.')
+assert.equal(scaleInGuardHeadline('Scale-in Guard: Position ปัจจุบัน 31.0% ถึง/เกินเพดาน concentration 30% ของพอร์ตลงทุนแล้ว จึงไม่เพิ่มไม้'), 'ถือต่อ · สัดส่วนหุ้นนี้เต็มเพดานแล้ว')
+assert.equal(scaleInGuardHeadline(undefined), 'ถือต่อ · ด่านกันซื้อซ้ำยังไม่ปลดล็อก (ดูเหตุผล)', 'no note -> a neutral line, no guess')
+assert.equal(scaleInGuardHeadline('something unknown'), 'ถือต่อ · ด่านกันซื้อซ้ำยังไม่ปลดล็อก (ดูเหตุผล)')
+assert.ok(workspace.includes("lastGuard === 'SCALE_IN_GUARD' ? scaleInGuardHeadline(lastNote)"), 'the card picks the repeat-guard headline from the note')
+assert.ok(!workspace.includes('เพิ่งบันทึกซื้อในแอปไม่ถึง 24') && !workspace.includes('ระบบกันซื้อซ้ำ 24 ชม.'), 'no buy-side 24-hour claim on the card')
+assert.ok(workspace.includes('เพิ่งบันทึกขายในแอปไม่ถึง 24 ชม.'), 'the sell-side 24-hour guard keeps its real wording')
 
 console.log('✓ Daily actions tests passed (structured sizing, plan builder, page wiring, no AI button on the portfolio page)')

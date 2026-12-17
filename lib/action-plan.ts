@@ -210,6 +210,24 @@ export function pickTradeRisk(
   return { movePct: Math.round((drop / px) * 10000) / 10000, lossUsd: Math.round(qty * drop * 100) / 100 }
 }
 
+// v1.44.2: หัวข้อการ์ดถือต่อของด่านกันซื้อซ้ำ (SCALE_IN_GUARD) อ่านจากเหตุผลจริงที่ด่านบันทึกไว้ใน note
+// ฝั่งซื้อไม่มีเงื่อนไข 24 ชม. (มีแค่ห่าง 4 ชม. กับ "ราคาต้องเปลี่ยนจากไม้ล่าสุด") — ห้ามพูดถึง 24 ชม. ที่นี่
+export function scaleInGuardHeadline(note: string | null | undefined): string {
+  const text = typeof note === 'string' ? note : ''
+  if (text.includes('ไม่มี New Trigger')) {
+    const move = /เกณฑ์ movement ขั้นต่ำ ([0-9]+(?:\.[0-9]+)?)%/.exec(text)?.[1]
+    return move
+      ? `ถือต่อ · ราคายังไม่ห่างจากไม้ล่าสุดพอ (ต้องห่าง ≥ ${move}%)`
+      : 'ถือต่อ · ราคายังไม่ห่างจากไม้ล่าสุดพอ'
+  }
+  if (text.includes('anti-loop 4 ชั่วโมง')) return 'ถือต่อ · เพิ่งบันทึกซื้อไม่ถึง 4 ชม.'
+  if (text.includes('เพดาน concentration')) return 'ถือต่อ · สัดส่วนหุ้นนี้เต็มเพดานแล้ว'
+  if (/ตรวจเวลา Auto Sync|อยู่ข้างหน้าเวลาระบบ|ข้อมูล Position\/Technical|คำนวณน้ำหนักหุ้น|ข้อมูลราคาไม่ครบ/.test(text)) {
+    return 'ถือต่อ · ข้อมูลตรวจซื้อซ้ำไม่ครบ จึงพักไว้ก่อน'
+  }
+  return 'ถือต่อ · ด่านกันซื้อซ้ำยังไม่ปลดล็อก (ดูเหตุผล)'
+}
+
 export interface BuyLevelTier {
   price: number
   source: WatchLevelSource
