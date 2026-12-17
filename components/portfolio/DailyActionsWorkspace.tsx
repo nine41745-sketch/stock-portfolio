@@ -102,8 +102,10 @@ function RowCard({ row, nowMs }: { row: ActionPlanRow; nowMs: number }) {
   // v1.43.9: บล็อกเดียวกันมีบรรทัดเตือนไล่ราคา (เฉพาะช้อนเพิ่ม) — ใช้กติกาอายุเดียวกัน
   const watchLevel = row.group === 'BUY' || row.group === 'AWAIT_CASH' ? row.watchLevel : null
   const chaseLimit = row.group === 'BUY' ? row.chaseLimit : null
-  const watchFreshness = watchLevel || chaseLimit ? watchLevelFreshness(row.analysedAt, nowMs) : 'EXPIRED'
-  const showWatchBlock = (watchLevel !== null || chaseLimit !== null) && watchFreshness !== 'EXPIRED'
+  // v1.43.10: ความเสี่ยงของไม้ (ลงอีก 2×ATR) เฉพาะช้อนเพิ่ม — ต้องอยู่บนการ์ดเสมอ ไม่พับไว้ใน "ดูเหตุผล"
+  const tradeRisk = row.group === 'BUY' ? row.tradeRisk : null
+  const watchFreshness = watchLevel || chaseLimit || tradeRisk ? watchLevelFreshness(row.analysedAt, nowMs) : 'EXPIRED'
+  const showWatchBlock = (watchLevel !== null || chaseLimit !== null || tradeRisk !== null) && watchFreshness !== 'EXPIRED'
   const sharesText = row.shares !== null ? `${fmtShares(row.shares)} หุ้น` : ''
   const priceText = row.price !== null ? ` · ราคา ${fmtUsd(row.price)}` : ''
   return (
@@ -181,6 +183,12 @@ function RowCard({ row, nowMs }: { row: ActionPlanRow; nowMs: number }) {
             <p className={watchLevel ? 'mt-1.5' : ''} data-testid="daily-action-chase-limit">
               ⬆️ ถ้าราคาสดสูงกว่าราคาตอนวิเคราะห์เกิน ~{(chaseLimit.movePct * 100).toFixed(1)}% (≈ {fmtUsd(chaseLimit.price)}) สถานการณ์อาจเปลี่ยนแล้ว รอรอบถัดไป
               <span className="block text-[11px] text-gray-400">ราคาต่ำกว่านี้ไม่ได้แปลว่าซื้อได้ · ไม่ใช่คำสั่ง{!watchLevel && row.price !== null && <> · ราคาตอนวิเคราะห์ {fmtUsd(row.price)}</>}</span>
+            </p>
+          )}
+          {tradeRisk && (
+            <p className={watchLevel || chaseLimit ? 'mt-1.5' : ''} data-testid="daily-action-trade-risk">
+              📉 ถ้าลงอีก ~{(tradeRisk.movePct * 100).toFixed(1)}% (2×ATR) ไม้นี้ติดลบ ~{fmtUsd(tradeRisk.lossUsd)}
+              <span className="block text-[11px] text-gray-400">อาจมากกว่านี้ (ข่าว ช่องว่างราคา งบ) · ไม่ใช่จุดตั้งขาย</span>
             </p>
           )}
           {watchFreshness === 'MAYBE_OLD' && (
