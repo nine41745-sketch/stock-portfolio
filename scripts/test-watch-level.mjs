@@ -96,8 +96,8 @@ for (const key of ['group', 'action', 'label', 'pct', 'shares', 'usd', 'price', 
 const card = read('components/portfolio/DailyActionsWorkspace.tsx')
 assert.ok(card.includes('data-testid="daily-action-watch-level"') && card.includes('data-testid="daily-action-watch-level-old"'), 'the card has the watch level block and the old-data badge')
 assert.ok(card.includes("watchFreshness !== 'EXPIRED'") && card.includes('const levels = buyCard ? row.buyLevels : null') && card.includes('const chaseLimit = buyCard ? row.chaseLimit : null'), 'v1.44.0: levels and chase limit only for buy cards, hidden when expired')
-assert.ok(card.includes('ถึงระดับไหนให้กลับมาดูคำแนะนำรอบใหม่ก่อน') && card.includes('ตั้ง limit ล่วงหน้า = ข้ามการประเมินใหม่ (เทรนด์ ข่าว งบอาจเปลี่ยนก่อนถึงระดับ)'), 'v1.44.0: wording says to come back for a new recommendation first, and that a pre-set limit skips the re-evaluation')
-assert.ok(card.includes('ต่ำกว่าระดับล่างสุดอย่างน้อย 1 ATR') && card.includes('แผนนี้ใช้ไม่ได้') && !card.includes('อย่างชัดเจน'), 'v1.44.0: the invalidation line names the bottom level and 1 ATR, not "clearly"')
+assert.ok(card.includes('ก่อนซื้อให้ดูคำแนะนำรอบใหม่อีกครั้ง') && card.includes('ตั้ง limit ล่วงหน้า = ข้ามการประเมินใหม่ (เทรนด์ ข่าว งบอาจเปลี่ยนก่อนถึงระดับ)') && card.includes('ถึงระดับไหนให้กลับมาดูคำแนะนำรอบใหม่ก่อน'), 'v1.44.1: the pre-buy reminder is on the card, the pre-set limit warning is in the folded reasons')
+assert.ok(card.includes('แผนนี้ใช้ไม่ได้') && card.includes('ต่ำกว่าระดับล่างสุดอย่างน้อย 1 ATR') && card.includes('ATR = ช่วงราคาแกว่งเฉลี่ยรายวัน') && !card.includes('อย่างชัดเจน'), 'v1.44.1: the card shows the invalidation price; the 1 ATR rule and what ATR means are in the folded reasons')
 assert.ok(!card.includes('ซื้อไม้ 2') && !card.includes('ไม้ 3') && !card.includes('ซื้อที่ $') && !card.includes('ไม้ 1'), 'no tranche-order wording on the card (levels are called ระดับ)')
 assert.ok(!/stop/i.test(card.slice(card.indexOf('daily-action-watch-level'), card.indexOf('daily-action-watch-level') + 1500)), 'the card does not invent a stop loss')
 assert.ok(!card.includes('Date.now()') || card.includes('useState(() => Date.now())') && card.includes('setNowMs(Date.now())'), 'the reference time is state, not read during render')
@@ -159,8 +159,8 @@ for (const key of ['group', 'action', 'label', 'pct', 'shares', 'usd', 'price', 
 
 // card wording: a move warning, not a price you can buy up to
 assert.ok(card.includes('data-testid="daily-action-levels"'), 'the card has the levels line (level 1 carries the chase limit)')
-assert.ok(card.includes('ระดับ 1 ตอนนี้') && card.includes('ถ้าราคาสดไม่เกิน ≈') && !card.includes('สถานการณ์อาจเปลี่ยนแล้ว รอรอบถัดไป ราคา'), 'v1.44.0: level 1 carries the chase limit price')
-assert.ok(card.includes('fmtPct(chaseLimit.movePct)') && card.includes('fmtUsd(chaseLimit.price)'), 'the line shows the percent move with the price')
+assert.ok(card.includes('ซื้อได้ถ้าราคาสดไม่เกิน {fmtUsd(chaseLimit.price)}') && card.includes('อย่าไล่ราคา') && !card.includes('ระดับ 1 ตอนนี้'), 'v1.44.1: level 1 is one plain sentence with the chase limit price')
+assert.ok(card.includes('fmtUsd(chaseLimit.price)') && !card.includes('+{fmtPct(chaseLimit.movePct)}%'), 'v1.44.1: the chase limit shows the price only, no plus percent that reads like a target')
 assert.ok(!card.includes('ซื้อได้ถึง') && !card.includes('ราคาสูงสุดที่ซื้อ') && !card.includes('ซื้อได้ไม่เกิน'), 'no wording that reads as a buy-up-to price')
 assert.ok(!planLib.includes("from '@/lib/analysis-execution-guard'"), 'action-plan keeps its constants as a tested copy instead of a runtime import')
 
@@ -199,7 +199,7 @@ for (const key of ['group', 'action', 'label', 'pct', 'shares', 'usd', 'price', 
 
 // card wording: always visible on the card (not folded into "ดูเหตุผล"), says it can be more, never a stop
 assert.ok(card.includes('data-testid="daily-action-trade-risk"'), 'the card has the trade risk line')
-assert.ok(card.includes('ถ้าลงอีก ~{fmtPct(riskPct)}% (2×ATR) อาจมากกว่านี้ (ข่าว ช่องว่างราคา งบ)') && card.includes('ไม่ใช่จุดตั้งขาย') && !card.includes('ไม้นี้ติดลบ'), 'v1.44.0: the risk wording is percent only, says it may be more and is not a stop')
+assert.ok(card.includes('ถ้าลงอีก ~{fmtPct(riskPct)}% อาจมากกว่านี้ (ข่าว ช่องว่างราคา งบ)') && card.includes('ไม่ใช่จุดตั้งขาย') && !card.includes('ไม้นี้ติดลบ') && !/\(2×ATR\) อาจมากกว่านี้/.test(card), 'v1.44.1: the risk line is percent only, says it may be more and has no ATR jargon')
 const riskIdx = card.indexOf('data-testid="daily-action-trade-risk"')
 assert.ok(riskIdx > 0 && riskIdx < card.indexOf('<details className="mt-2 text-xs">'), 'the risk line sits above the folded reasons')
 assert.ok(card.includes('const riskPct = buyCard ? row.riskPct : null'), 'shown only for buy cards')
@@ -260,5 +260,19 @@ assert.ok(card.includes('ช้อนสวนแนวโน้ม') && card.in
 assert.equal((cardCode.match(/ไม่ใช่คำสั่งซื้อ(?!ขาย)/g) ?? []).length, 0, 'the "not an order" line is not repeated on the card')
 assert.ok(!card.includes('daily-action-size') || card.indexOf('data-testid="daily-action-size"') > card.indexOf('isSell && row.pct'), 'the size line is only for sell cards')
 assert.ok(card.includes('MAX_POSITION_WEIGHT_PCT } from \'@/lib/analysis-execution-guard\''), 'the weight cap shown is the guard constant, not a copy')
+
+// ---------- v1.44.1: card wording order and plain words ----------
+const cardCode2 = card.replace(/^\s*\/\/.*$/gm, '')
+const iTrend = cardCode2.indexOf('data-testid="daily-action-counter-trend"')
+const iLevels = cardCode2.indexOf('data-testid="daily-action-levels"')
+const iFloor = cardCode2.indexOf('data-testid="daily-action-floor"')
+const iRisk = cardCode2.indexOf('data-testid="daily-action-trade-risk"')
+const iNote = cardCode2.indexOf('data-testid="daily-action-levels-note"')
+assert.ok(iTrend > -1 && iTrend < iLevels && iLevels < iFloor && iFloor < iRisk && iRisk < iNote, 'v1.44.1: order is trend chip, levels, invalid price, risk, then the pre-buy/record line')
+const visibleBeforeDetails = cardCode2.slice(cardCode2.indexOf('{showWatchBlock && ('), cardCode2.indexOf('<details className="mt-2 text-xs">'))
+assert.ok(!/ATR|EMA|limit/.test(visibleBeforeDetails.replace(/data-testid="[^"]*"/g, '')), 'v1.44.1: no ATR/EMA/limit jargon above the folded reasons')
+assert.ok(card.includes("EMA50: 'เส้นเฉลี่ย 50 วัน'") && card.includes("EMA100: 'เส้นเฉลี่ย 100 วัน'"), 'v1.44.1: EMA levels are called moving averages in plain Thai')
+assert.ok(cardCode2.indexOf('data-testid="daily-action-limit-note"') > cardCode2.indexOf('<details className="mt-2 text-xs">'), 'v1.44.1: the long pre-set limit note lives in the folded reasons')
+assert.ok(!/ไม่มีระดับ 2\/3/.test(cardCode2) && card.includes('ยังไม่มีระดับต่ำกว่านี้'), 'v1.44.1: the empty-levels message is short')
 
 console.log('✓ Watch level tests passed (level choice, distance caps, freshness, buy levels 1/2/3, display-only wiring, no money on buy cards)')
