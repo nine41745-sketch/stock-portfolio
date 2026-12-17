@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import CircularProgress from '@/components/magicui/CircularProgress'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { buildActionPlan, PLAN_GROUP_LABEL, PLAN_GROUP_ORDER, watchLevelFreshness, type ActionPlanRow, type PlanGroup } from '@/lib/action-plan'
+import { buildActionPlan, PLAN_GROUP_LABEL, PLAN_GROUP_ORDER, scaleInGuardHeadline, watchLevelFreshness, type ActionPlanRow, type PlanGroup } from '@/lib/action-plan'
 import { MAX_POSITION_WEIGHT_PCT } from '@/lib/analysis-execution-guard'
 import type { DetailedAnalysisResult } from '@/types'
 import { useMoneyFormatter } from '@/lib/currency-store'
@@ -53,10 +53,10 @@ const GUARD_LABEL: Record<string, string> = {
   SCALE_IN_GUARD: 'ด่านกันซื้อซ้ำ (Scale-in Guard)',
 }
 
-// v1.43.4: ด่าน 24 ชม. นับจากเวลาที่บันทึกในแอป (created_at ของรายการ Auto Sync) ไม่ใช่เวลาซื้อขายจริง
+// v1.43.4: ด่านฝั่งขาย 24 ชม. นับจากเวลาที่บันทึกในแอป (created_at ของรายการ Auto Sync) ไม่ใช่เวลาซื้อขายจริง
+// v1.44.2: ฝั่งซื้อ (SCALE_IN_GUARD) ไม่มีเงื่อนไข 24 ชม. หัวข้อมาจากเหตุผลจริงใน note ผ่าน scaleInGuardHeadline
 // v1.43.3: บรรทัดหลักของการ์ดถือต่อ เมื่อด่านของระบบเป็นตัวเปลี่ยนคำแนะนำของ AI (BUY_CASH แยกไปกลุ่มรอเงินแล้ว)
 const HOLD_GUARD_HEADLINE: Record<string, string> = {
-  SCALE_IN_GUARD: 'ถือต่อ · เพิ่งบันทึกซื้อในแอปไม่ถึง 24 ชม. ยังไม่ซื้อซ้ำ',
   EXECUTION_GUARD: 'ถือต่อ · เพิ่งบันทึกขายในแอปไม่ถึง 24 ชม.',
   BUY_CAPACITY: 'ถือต่อ · สัดส่วนหุ้นนี้เต็มเพดานแล้ว',
   SELL_ALL_EVIDENCE: 'ถือต่อ · ยังไม่มีหลักฐานพอให้ขายทั้งหมด',
@@ -102,10 +102,11 @@ function RowCard({ row, nowMs, weightPct }: { row: ActionPlanRow; nowMs: number;
   // v1.43.2: บรรทัดเดียวบอกว่า "ต้องทำอะไร" — เหตุผล/ตัวเลขประกอบย้ายไปไว้ใน "ดูเหตุผล" (พับไว้)
   // v1.43.3: ถือต่อแยกตามด่านที่เปลี่ยนคำแนะนำ (ด่านล่าสุดเป็นตัวตัดสิน) เพื่อไม่ให้ทุกกรณีดูเหมือน "ไม่ต้องทำอะไร"
   const lastGuard = row.guardSteps.length > 0 ? row.guardSteps[row.guardSteps.length - 1]?.guard : undefined
+  const lastNote = row.guardSteps.length > 0 ? row.guardSteps[row.guardSteps.length - 1]?.note : undefined
   const headline = buyCard
     ? 'ช้อนเพิ่มได้ · ขนาดแล้วแต่คุณ ดูระดับราคาด้านล่าง'
     : row.group === 'HOLD'
-      ? (lastGuard ? HOLD_GUARD_HEADLINE[lastGuard] : undefined)
+      ? (lastGuard === 'SCALE_IN_GUARD' ? scaleInGuardHeadline(lastNote) : lastGuard ? HOLD_GUARD_HEADLINE[lastGuard] : undefined)
         ?? (row.holdDespiteBuyRule ? 'ถือต่อ · ราคาเข้าเกณฑ์ซื้อ แต่ AI ยังไม่ให้ซื้อ' : 'ถือต่อ · วันนี้ไม่ต้องทำอะไร')
       : row.group === 'NO_RESULT' ? 'ยังไม่มีผลวิเคราะห์ กด “วิเคราะห์ใหม่”' : null
   // v1.43.8: ระดับสังเกต — เฉพาะช้อนเพิ่ม/รอเงิน ซ่อนเมื่อผลวิเคราะห์เก่าเกิน 24 ชม. และขึ้นป้ายเหลืองเมื่อเกิน 6 ชม.
@@ -221,7 +222,7 @@ function RowCard({ row, nowMs, weightPct }: { row: ActionPlanRow; nowMs: number;
             {buyCard && (
               <>
                 <p className="text-gray-400" data-testid="daily-action-guard-note">
-                  ระบบกันซื้อซ้ำ 24 ชม. นับจากเวลาที่บันทึกในแอป (ไม่ใช่เวลาที่ซื้อจริง) · ขนาดที่ซื้อแล้วแต่คุณ ระบบไม่ได้แนะนำจำนวน
+                  ด่านกันซื้อซ้ำดูว่าราคาห่างจากไม้ล่าสุดพอหรือยัง (และห่างอย่างน้อย 4 ชม. จากการบันทึกซื้อ) ไม่ได้ดูอายุของไม้ · ขนาดที่ซื้อแล้วแต่คุณ ระบบไม่ได้แนะนำจำนวน
                 </p>
                 <p className="text-gray-400" data-testid="daily-action-limit-note">
                   ตั้ง limit ล่วงหน้า = ข้ามการประเมินใหม่ (เทรนด์ ข่าว งบอาจเปลี่ยนก่อนถึงระดับ) · ถึงระดับไหนให้กลับมาดูคำแนะนำรอบใหม่ก่อน
