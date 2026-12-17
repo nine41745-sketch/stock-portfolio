@@ -109,6 +109,19 @@
   - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
 - Rollback: revert PR และ Promote deployment ก่อนหน้า
 
+## Released — v1.43.10 (Production; ไม่มี SQL)
+
+- งาน: หน้าคำแนะนำวันนี้ — การ์ด "ช้อนเพิ่ม" แสดงความเสี่ยงของไม้ที่แนะนำ (แสดงผลอย่างเดียว): "ถ้าลงอีก ~X% (2×ATR) ไม้นี้ติดลบ ~$A · อาจมากกว่านี้ (ข่าว ช่องว่างราคา งบ) · ไม่ใช่จุดตั้งขาย"; A = จำนวนหุ้นของไม้นี้ × 2 × ATR14 (ไม่เกินมูลค่าไม้) ไม่แสดงราคาระดับใด ๆ; ไม่แสดงถ้าไม่มี ATR ราคา หรือจำนวนหุ้น; อยู่ในบล็อกเดียวกับระดับสังเกต/เตือนไล่ราคา ใช้กติกาอายุเดิม (เตือน >6 ชม. ซ่อน >24 ชม.) และอยู่บนการ์ดเสมอ ไม่พับใน "ดูเหตุผล"; ไม่เปลี่ยนคำแนะนำ ขนาดไม้ ด่านเงิน ด่านกันซื้อซ้ำ 24 ชม. cron API หรือข้อมูลที่บันทึก; แผนผ่านการรีวิวจากแชท Claude แยกก่อนลงมือ (เปลี่ยนจากอ้างแนวรับเป็น 2×ATR, ตัดยอดรวมทั้งตัวและราคาระดับ ตามรีวิว)
+- ก่อนหน้า: PR #323 (squash `3f6e912250364dbb61a73f6f1c258f5cbcfb27c3`, head `191fdddd7d3139be5226994e2baa3c6de7c85e52`) แก้ lockfile อย่างเดียว `semver` 6.3.1 → 6.3.2 (dev-only, GHSA-rfgr-cjwv-66j6) เพราะ `security-audit` (full audit) ล้มกับทุก PR; audit เฉพาะ production ผ่านอยู่แล้ว; ไม่แตะ `package.json` โค้ด หรือ gate/สคริปต์ audit และไม่เพิ่ม exception; ไม่ bump เวอร์ชันและไม่ Stage/Promote
+- Merged: PR #322 squash `23e4b04f78962deb984fd9b87887a099cf97d8ec` head `2ec28527253b1b9e562329efc42ecd38a341dbd9` (merge main เข้า branch หลัง #323 ไม่ใช่ rebase จึงไม่มี force-push; head เดิมที่ได้รับอนุมัติครั้งแรกคือ `f3d56277…` เจ้าของอนุมัติใหม่ที่ head นี้) CI `verify` (รวม build)/`security-audit`/`guard`/`guard-bootstrap` ผ่าน; typecheck, eslint (0 error) และ `npm run test:critical` ผ่านในเครื่อง; ไม่ใช่งาน Runtime/Security/DB/Cron จึงไม่ได้ขอผู้ตรวจอิสระที่ head
+- ก่อน Stage: diff จาก Production `60c360a3…` ไม่แตะ `vercel.json`/cron handler (`app/api/cron`)
+- Staged: `dpl_7AVpJCPv8fN1v8AgQkZLokg6P4mK` สร้าง 2026-12-17T08:10:19Z (2026-12-17 15:10:19 +07:00) ครั้งเดียวจาก worktree สะอาดที่ `23e4b04f…`; READY, `meta.sourceGitSha` = `23e4b04f78962deb984fd9b87887a099cf97d8ec`, alias ของ deployment ว่าง; build log รัน `test:critical` (stock-portfolio@1.43.10, มี "Watch level tests passed")
+- Promoted: **2026-12-17T08:14:04Z (2026-12-17 15:14:04 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` เท่านั้น นอกชั่วโมง cron; เจ้าของอนุมัติ merge+Stage และ Promote แยกกัน; ไม่เพิ่ม/ลบโดเมน ไม่แตะ env
+- หลัง Promote: ทั้งสองโดเมนชี้ `dpl_7AVpJCPv8fN1v8AgQkZLokg6P4mK`; `/daily-actions`, `/pin` แบบไม่ล็อกอินตอบ 307, `/login` ตอบ 200 (ตรวจโดเมนหลัก)
+- Rollback target: `dpl_6DNaVwfpfR88upKW9kzKLzLAivae` (v1.43.9) — เจ้าของอนุญาต rollback ถ้ามีปัญหา (ยังไม่ได้ใช้)
+- ไม่ได้ทำ: `next build` ในเครื่อง (ใช้ CI และ build ของ Stage), QA หลังล็อกอินบน Production (บรรทัดความเสี่ยงจะขึ้นเมื่อมีการ์ดช้อนเพิ่มที่มี ATR และจำนวนหุ้น — เจ้าของดูเอง; ยังต้องดูว่าบล็อกที่มีครบ 3 ส่วนรกเกินไปหรือไม่)
+- ต่อไป: เวลา Promote ของ v1.43.10 (`2026-12-17T08:14:04Z`) ต้องเพิ่มใน `config/production-releases.ts` ในรุ่นถัดไป
+
 ## Released — v1.43.9 (Production; ไม่มี SQL)
 
 - งาน: หน้าคำแนะนำวันนี้ — การ์ด "ช้อนเพิ่ม" เตือนว่าถ้าราคาสดสูงกว่าราคาตอนวิเคราะห์เกิน ~X% (≈ $Y) สถานการณ์อาจเปลี่ยนแล้ว รอรอบถัดไป (แสดงผลอย่างเดียว): X = max(2%, 0.75 × ATR14 ÷ ราคา) นิยามเดียวกับด่านกันซื้อซ้ำ ไม่มีค่าใหม่ และมีเทสต์ตรวจค่าคงที่ที่คัดลอกกับซอร์สของด่านนั้น; อยู่ในบล็อกเดียวกับ "ระดับสังเกต" ใช้กติกาอายุเดิม (เตือน >6 ชม. ซ่อน >24 ชม.); ไม่แสดงถ้าไม่มี ATR หรือราคา และไม่แสดงบนการ์ดรอเงิน/ถือต่อ/ขาย; ไม่เปลี่ยนคำแนะนำ ด่านเงิน ด่านกันซื้อซ้ำ 24 ชม. cron API หรือข้อมูลที่บันทึก; แผนผ่านการรีวิวจากแชท Claude แยกก่อนลงมือ
