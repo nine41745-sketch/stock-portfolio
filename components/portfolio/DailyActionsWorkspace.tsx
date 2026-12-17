@@ -3,7 +3,8 @@
 import Link from 'next/link'
 import CircularProgress from '@/components/magicui/CircularProgress'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { buildActionPlan, MIN_BUY_STEP_PCT, PLAN_GROUP_LABEL, PLAN_GROUP_ORDER, watchLevelFreshness, type ActionPlanRow, type PlanGroup } from '@/lib/action-plan'
+import { buildActionPlan, PLAN_GROUP_LABEL, PLAN_GROUP_ORDER, watchLevelFreshness, type ActionPlanRow, type PlanGroup } from '@/lib/action-plan'
+import { MAX_POSITION_WEIGHT_PCT } from '@/lib/analysis-execution-guard'
 import type { DetailedAnalysisResult } from '@/types'
 import { useMoneyFormatter } from '@/lib/currency-store'
 
@@ -68,6 +69,16 @@ const ACTION_LABEL: Record<string, string> = {
   SELL_ALL: 'ขายทั้งหมด',
 }
 
+// v1.44.0: การ์ดช้อนเพิ่มไม่มีตัวเงิน — "รอเงินเพื่อช้อน" แสดงเป็น "ช้อนเพิ่ม" (เฉพาะที่ด่านเงิน BUY_CASH เป็นตัวปรับ; BUY_CAPACITY ยังเป็นถือต่อ)
+// ผลวิเคราะห์ที่เก็บไว้ไม่เปลี่ยน แค่หน้าจอจัดกลุ่มใหม่
+function displayGroup(row: ActionPlanRow): PlanGroup {
+  return row.group === 'AWAIT_CASH' ? 'BUY' : row.group
+}
+
+const TREND_LABEL: Record<string, string> = { DOWNTREND: 'ขาลง', SIDEWAYS: 'ไซด์เวย์' }
+const LEVEL_SOURCE_LABEL: Record<string, string> = { SUPPORT: 'แนวรับ', EMA50: 'EMA50', EMA100: 'EMA100' }
+const fmtPct = (fraction: number): string => (fraction * 100).toFixed(1)
+
 function fmtDateTime(iso: string | null): string {
   if (!iso) return '—'
   const d = new Date(iso)
@@ -79,41 +90,42 @@ function fmtDateTime(iso: string | null): string {
 const fmtUsd = (value: number): string => `$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const fmtShares = (value: number): string => value.toLocaleString('en-US', { maximumFractionDigits: 4 })
 
-function RowCard({ row, nowMs }: { row: ActionPlanRow; nowMs: number }) {
+function RowCard({ row, nowMs, weightPct }: { row: ActionPlanRow; nowMs: number; weightPct: number | null }) {
   // v1.41.79: ยอดเงินแสดงตามสกุลที่เลือก (ราคาตอนวิเคราะห์ต่อหุ้นคง USD)
   const amount = useMoneyFormatter(fmtUsd)
   const hasNumbers = row.shares !== null
-  const isOrder = row.group !== 'HOLD' && row.group !== 'AWAIT_CASH' && row.group !== 'NO_RESULT'
-  const shortfall = row.awaitCash?.shortfallUsd ?? null
-  const hasTrace = row.aiProposedAction !== null && row.guardSteps.length > 0
-  const hasDetails = (isOrder && row.pct !== null) || hasTrace ||row.awaitCash !== null || row.holdDespiteBuyRule !== null || row.reason !== '' || (!hasNumbers && isOrder && row.planText !== '')
+  // v1.44.0: ช้อนเพิ่ม (รวมที่เคยเป็นรอเงิน) บอกเป็นระดับราคา ไม่มีจำนวนหุ้น/ยอดเงิน; ตัวเลขจำนวนหุ้นเหลือเฉพาะการ์ดขาย
+  const buyCard = row.group === 'BUY' || row.group === 'AWAIT_CASH'
+  const isSell = row.group === 'SELL_ALL' || row.group === 'SELL_PARTIAL'
+  const hasTrace = row.aiProposedAction !== null && row.guardSteps.length > 0 && row.group !== 'AWAIT_CASH'
+  const hasDetails = isSell || buyCard || hasTrace || row.holdDespiteBuyRule !== null || row.reason !== '' || (!hasNumbers && isSell && row.planText !== '')
   // v1.43.2: บรรทัดเดียวบอกว่า "ต้องทำอะไร" — เหตุผล/ตัวเลขประกอบย้ายไปไว้ใน "ดูเหตุผล" (พับไว้)
   // v1.43.3: ถือต่อแยกตามด่านที่เปลี่ยนคำแนะนำ (ด่านล่าสุดเป็นตัวตัดสิน) เพื่อไม่ให้ทุกกรณีดูเหมือน "ไม่ต้องทำอะไร"
   const lastGuard = row.guardSteps.length > 0 ? row.guardSteps[row.guardSteps.length - 1]?.guard : undefined
-  const headline = row.group === 'AWAIT_CASH'
-    ? shortfall !== null && shortfall > 0
-      ? <>ยังไม่ซื้อ · เติมเงินอีก ~{amount(shortfall)} แล้ววิเคราะห์ใหม่</>
-      : 'ยังไม่ซื้อ · เงินยังไม่พอไม้ขั้นต่ำ รอวิเคราะห์รอบใหม่'
+  const headline = buyCard
+    ? 'ช้อนเพิ่มได้ · ขนาดแล้วแต่คุณ ดูระดับราคาด้านล่าง'
     : row.group === 'HOLD'
       ? (lastGuard ? HOLD_GUARD_HEADLINE[lastGuard] : undefined)
         ?? (row.holdDespiteBuyRule ? 'ถือต่อ · ราคาเข้าเกณฑ์ซื้อ แต่ AI ยังไม่ให้ซื้อ' : 'ถือต่อ · วันนี้ไม่ต้องทำอะไร')
       : row.group === 'NO_RESULT' ? 'ยังไม่มีผลวิเคราะห์ กด “วิเคราะห์ใหม่”' : null
   // v1.43.8: ระดับสังเกต — เฉพาะช้อนเพิ่ม/รอเงิน ซ่อนเมื่อผลวิเคราะห์เก่าเกิน 24 ชม. และขึ้นป้ายเหลืองเมื่อเกิน 6 ชม.
   // v1.43.9: บล็อกเดียวกันมีบรรทัดเตือนไล่ราคา (เฉพาะช้อนเพิ่ม) — ใช้กติกาอายุเดียวกัน
-  const watchLevel = row.group === 'BUY' || row.group === 'AWAIT_CASH' ? row.watchLevel : null
-  const chaseLimit = row.group === 'BUY' ? row.chaseLimit : null
-  // v1.43.10: ความเสี่ยงของไม้ (ลงอีก 2×ATR) เฉพาะช้อนเพิ่ม — ต้องอยู่บนการ์ดเสมอ ไม่พับไว้ใน "ดูเหตุผล"
-  const tradeRisk = row.group === 'BUY' ? row.tradeRisk : null
-  const watchFreshness = watchLevel || chaseLimit || tradeRisk ? watchLevelFreshness(row.analysedAt, nowMs) : 'EXPIRED'
-  const showWatchBlock = (watchLevel !== null || chaseLimit !== null || tradeRisk !== null) && watchFreshness !== 'EXPIRED'
+  // v1.44.0: บล็อกเดียวของการ์ดช้อนเพิ่ม = ระดับ 1/2/3 + ความเสี่ยง % (แทน "ระดับสังเกต"/เตือนไล่ราคา/ความเสี่ยงเป็น $ เดิม) — ใช้กติกาอายุเดิม
+  const levels = buyCard ? row.buyLevels : null
+  const chaseLimit = buyCard ? row.chaseLimit : null
+  const riskPct = buyCard ? row.riskPct : null
+  const hasLevelInfo = levels !== null || chaseLimit !== null || riskPct !== null
+  const watchFreshness = hasLevelInfo ? watchLevelFreshness(row.analysedAt, nowMs) : 'EXPIRED'
+  const showWatchBlock = hasLevelInfo && watchFreshness !== 'EXPIRED'
   const sharesText = row.shares !== null ? `${fmtShares(row.shares)} หุ้น` : ''
   const priceText = row.price !== null ? ` · ราคา ${fmtUsd(row.price)}` : ''
+  const trendLabel = buyCard && row.trend !== null ? TREND_LABEL[row.trend] ?? null : null
   return (
     <div className="rounded-xl border border-gray-800 bg-gray-900/40 p-4" data-testid={`daily-action-row-${row.symbol}`}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-lg font-bold text-white">{row.symbol}</span>
-        <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${GROUP_STYLE[row.group]}`}>
-          {GROUP_ICON[row.group]} {row.label}
+        <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${GROUP_STYLE[displayGroup(row)]}`}>
+          {GROUP_ICON[displayGroup(row)]} {buyCard ? PLAN_GROUP_LABEL.BUY : row.label}
         </span>
         {row.stale && (
           <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-300" data-testid="daily-action-stale">
@@ -125,40 +137,23 @@ function RowCard({ row, nowMs }: { row: ActionPlanRow; nowMs: number }) {
         {row.analysedAt ? <>{fmtDateTime(row.analysedAt)} · {MODE_LABEL[row.mode ?? 'MANUAL'] ?? 'วิเคราะห์เอง'}</> : 'ยังไม่เคยวิเคราะห์'}
       </p>
 
-      {isOrder && (
+      {isSell && (
         <div className="mt-2" data-testid="daily-action-numbers">
           {hasNumbers ? (
-            // v1.43.3: ตัวเลขใหญ่ตัวเดียวพร้อมหน่วย — ซื้อกรอกเป็นเงิน, ขายกรอกเป็นจำนวนหุ้น; ตัวเลขอื่นเป็นตัวเล็ก
-            row.group === 'BUY' ? (
-              row.topUpUsd !== null ? (
-                <div data-testid="daily-action-topup">
-                  <p className="text-base font-bold text-teal-200">💵 โอนเข้า Dime {amount(row.topUpUsd)} ก่อน</p>
-                  <p className="text-xs text-gray-300">
-                    แล้วซื้อ {row.usd !== null ? amount(row.usd) : sharesText}
-                    <span className="text-gray-500">{row.usd !== null ? ` · ≈ ${sharesText}` : ''}{priceText}</span>
-                  </p>
-                </div>
-              ) : (
-                <>
-                  <p className="text-base font-bold text-white">ซื้อ {row.usd !== null ? amount(row.usd) : sharesText}</p>
-                  <p className="text-[11px] text-gray-500">{row.usd !== null ? `≈ ${sharesText}` : ''}{priceText}</p>
-                </>
-              )
-            ) : (
-              <>
-                <p className="text-base font-bold text-white">{row.group === 'SELL_ALL' ? 'ขายทั้งหมด' : 'ขาย'} {sharesText}</p>
-                <p className="text-[11px] text-gray-500">{row.usd !== null ? <>≈ {amount(row.usd)}</> : null}{priceText}</p>
-              </>
-            )
+            // v1.43.3: ตัวเลขใหญ่ตัวเดียวพร้อมหน่วย — ขายกรอกเป็นจำนวนหุ้น; ตัวเลขอื่นเป็นตัวเล็ก
+            <>
+              <p className="text-base font-bold text-white">{row.group === 'SELL_ALL' ? 'ขายทั้งหมด' : 'ขาย'} {sharesText}</p>
+              <p className="text-[11px] text-gray-500">{row.usd !== null ? <>≈ {amount(row.usd)}</> : null}{priceText}</p>
+            </>
           ) : (
             <p className="text-xs text-gray-500">ไม่มีจำนวนหุ้น กด “วิเคราะห์ใหม่” เพื่อคำนวณ</p>
           )}
           {/* v1.43.4: ด่านกันซื้อ/ขายซ้ำเห็นเฉพาะรายการที่บันทึกในแอป — ไม่บันทึก รอบหน้าอาจแนะนำซ้ำ */}
           {hasNumbers && (
             <p className="mt-1 text-[11px] text-amber-300/90" data-testid="daily-action-record">
-              📝 {row.group === 'BUY' ? 'ซื้อ' : 'ขาย'}ใน Dime แล้ว{' '}
+              📝 ขายใน Dime แล้ว{' '}
               <Link href="/transactions" className="underline hover:text-amber-200">บันทึกในแอป</Link>{' '}
-              ทันที ไม่งั้นระบบอาจแนะนำ{row.group === 'BUY' ? 'ซื้อ' : 'ขาย'}ซ้ำ
+              ทันที ไม่งั้นระบบอาจแนะนำขายซ้ำ
             </p>
           )}
         </div>
@@ -166,30 +161,40 @@ function RowCard({ row, nowMs }: { row: ActionPlanRow; nowMs: number }) {
       {headline && (
         <p className={`mt-2 text-sm font-semibold ${row.group === 'AWAIT_CASH' ? 'text-teal-200' : 'text-gray-200'}`} data-testid="daily-action-headline">{headline}</p>
       )}
+      {buyCard && (
+        <p className="mt-1 text-[11px] text-amber-300/90" data-testid="daily-action-record">
+          📝 ซื้อใน Dime แล้ว{' '}
+          <Link href="/transactions" className="underline hover:text-amber-200">บันทึกในแอป</Link>{' '}
+          ทันที ไม่งั้นระบบอาจแนะนำซื้อซ้ำ และสัดส่วนหุ้นจะคลาดเคลื่อน
+        </p>
+      )}
+      {buyCard && weightPct !== null && (
+        <p className={`mt-1 text-xs ${weightPct >= MAX_POSITION_WEIGHT_PCT ? 'font-semibold text-red-300' : 'text-gray-300'}`} data-testid="daily-action-weight">
+          📊 สัดส่วนตอนนี้ {weightPct.toFixed(1)}% ของพอร์ต · เพดานระบบ {MAX_POSITION_WEIGHT_PCT}% ต่อหุ้น (ราคาปัจจุบัน)
+        </p>
+      )}
       {showWatchBlock && (
         <div className="mt-2 rounded-lg border border-sky-500/20 bg-sky-500/5 px-3 py-2 text-xs text-sky-100" data-testid="daily-action-watch-level">
-          {watchLevel && (
-            <>
-              <p>
-                🔭 ระดับสังเกต ≈ {fmtUsd(watchLevel.price)}: ถ้าลงถึงจะประเมินใหม่ อาจได้ซื้อ ถือ หรือขาย (ต้องผ่านเงื่อนไขเทรนด์ RSI ข่าว งบอีกครั้ง)
-              </p>
-              <p className="mt-1 text-[11px] text-gray-400">
-                ถ้าหลุดต่ำกว่า {fmtUsd(watchLevel.price)} อย่างชัดเจน ระดับนี้ใช้ไม่ได้
-                {row.price !== null && <> · ราคาตอนวิเคราะห์ {fmtUsd(row.price)}</>} · ไม่ใช่คำสั่งซื้อ
-              </p>
-            </>
-          )}
-          {chaseLimit && (
-            <p className={watchLevel ? 'mt-1.5' : ''} data-testid="daily-action-chase-limit">
-              ⬆️ ถ้าราคาสดสูงกว่าราคาตอนวิเคราะห์เกิน ~{(chaseLimit.movePct * 100).toFixed(1)}% (≈ {fmtUsd(chaseLimit.price)}) สถานการณ์อาจเปลี่ยนแล้ว รอรอบถัดไป
-              <span className="block text-[11px] text-gray-400">ราคาต่ำกว่านี้ไม่ได้แปลว่าซื้อได้ · ไม่ใช่คำสั่ง{!watchLevel && row.price !== null && <> · ราคาตอนวิเคราะห์ {fmtUsd(row.price)}</>}</span>
+          <p data-testid="daily-action-levels">
+            🎯 ระดับ 1 ตอนนี้{chaseLimit && <> (ถ้าราคาสดไม่เกิน ≈ {fmtUsd(chaseLimit.price)}, +{fmtPct(chaseLimit.movePct)}%)</>}
+            {levels?.nearSupport && <> · ใกล้แนวรับ {fmtUsd(levels.nearSupport.price)} (−{fmtPct(levels.nearSupport.dropPct)}%)</>}
+            {levels?.tiers.map((tier, index) => (
+              <span key={tier.source}> · ระดับ {index + 2} ≈ {fmtUsd(tier.price)} (−{fmtPct(tier.dropPct)}% · {LEVEL_SOURCE_LABEL[tier.source]})</span>
+            ))}
+            {levels !== null && levels.tiers.length === 0 && <span className="text-gray-400"> · ยังไม่มีระดับ 2/3 (ไม่มีแนวรับหรือ EMA ที่ต่ำกว่าราคาอย่างน้อย 1 ATR ในระยะใกล้)</span>}
+          </p>
+          <p className="mt-1 text-[11px] text-gray-300" data-testid="daily-action-levels-note">
+            ถึงระดับไหนให้กลับมาดูคำแนะนำรอบใหม่ก่อน · ตั้ง limit ล่วงหน้า = ข้ามการประเมินใหม่ (เทรนด์ ข่าว งบอาจเปลี่ยนก่อนถึงระดับ)
+            {levels?.floor && <> · ถ้าหลุดต่ำกว่า {fmtUsd(levels.floor.price)} (ต่ำกว่าระดับล่างสุดอย่างน้อย 1 ATR) แผนนี้ใช้ไม่ได้</>}
+            {row.price !== null && <> · ราคาตอนวิเคราะห์ {fmtUsd(row.price)}</>}
+          </p>
+          {riskPct !== null && (
+            <p className="mt-1.5" data-testid="daily-action-trade-risk">
+              📉 ถ้าลงอีก ~{fmtPct(riskPct)}% (2×ATR) อาจมากกว่านี้ (ข่าว ช่องว่างราคา งบ) · ไม่ใช่จุดตั้งขาย
             </p>
           )}
-          {tradeRisk && (
-            <p className={watchLevel || chaseLimit ? 'mt-1.5' : ''} data-testid="daily-action-trade-risk">
-              📉 ถ้าลงอีก ~{(tradeRisk.movePct * 100).toFixed(1)}% (2×ATR) ไม้นี้ติดลบ ~{fmtUsd(tradeRisk.lossUsd)}
-              <span className="block text-[11px] text-gray-400">อาจมากกว่านี้ (ข่าว ช่องว่างราคา งบ) · ไม่ใช่จุดตั้งขาย</span>
-            </p>
+          {trendLabel && (
+            <p className="mt-1.5 text-amber-200" data-testid="daily-action-counter-trend">⚠️ ช้อนสวนแนวโน้ม: แนวโน้มตอนวิเคราะห์เป็น{trendLabel} ไม่ใช่ขาขึ้น</p>
           )}
           {watchFreshness === 'MAYBE_OLD' && (
             <p className="mt-1 text-[11px] text-amber-300" data-testid="daily-action-watch-level-old">⚠️ ผลวิเคราะห์เก่ากว่า 6 ชม. ราคาอาจเปลี่ยนไปแล้ว ตรวจราคาสดก่อน</p>
@@ -201,29 +206,23 @@ function RowCard({ row, nowMs }: { row: ActionPlanRow; nowMs: number }) {
         <details className="mt-2 text-xs">
           <summary className="cursor-pointer text-gray-500 hover:text-gray-300">ดูเหตุผล</summary>
           <div className="mt-2 space-y-2">
-            {isOrder && row.pct !== null && (
+            {isSell && row.pct !== null && (
               <p className="text-gray-400" data-testid="daily-action-size">
                 ขนาด {row.pct}% ของหุ้นที่ถือ (ไม่ใช่ของทั้งพอร์ต) · คิดจากจำนวนที่ถือวันนี้
-                {row.group === 'BUY' && ' · ระบบกันซื้อซ้ำ 24 ชม. นับจากเวลาที่บันทึกในแอป (ไม่ใช่เวลาที่ซื้อจริง)'}
+              </p>
+            )}
+            {buyCard && (
+              <p className="text-gray-400" data-testid="daily-action-guard-note">
+                ระบบกันซื้อซ้ำ 24 ชม. นับจากเวลาที่บันทึกในแอป (ไม่ใช่เวลาที่ซื้อจริง) · ขนาดที่ซื้อแล้วแต่คุณ ระบบไม่ได้แนะนำจำนวน
               </p>
             )}
             {row.reason && <p className="text-gray-300">{row.reason}</p>}
-            {!hasNumbers && isOrder && row.planText && <p className="text-gray-500">แผนจาก AI: {row.planText}</p>}
+            {!hasNumbers && isSell && row.planText && <p className="text-gray-500">แผนจาก AI: {row.planText}</p>}
 
             {hasTrace && (
               <p className="text-gray-400" data-testid="daily-action-trace">
                 🤖 AI เสนอ {ACTION_LABEL[row.aiProposedAction as string] ?? row.aiProposedAction} → ระบบสั่ง {ACTION_LABEL[row.action ?? 'HOLD'] ?? row.action} เพราะ{' '}
                 {row.guardSteps.map(step => GUARD_LABEL[step.guard] ?? step.guard).join(' แล้ว ')}
-              </p>
-            )}
-
-            {row.awaitCash && (
-              <p className="text-teal-100" data-testid="daily-action-await-cash">
-                💵 ไม้ขั้นต่ำ {MIN_BUY_STEP_PCT}%{' '}
-                {row.awaitCash.minBuyUsd !== null ? <>≈ {amount(row.awaitCash.minBuyUsd)}</> : '(คำนวณไม่ได้)'}
-                {row.awaitCash.availableUsd !== null && <> · มีเงิน {amount(row.awaitCash.availableUsd)}</>}
-                {shortfall !== null && shortfall > 0 && <> · ต้องเติมอีกประมาณ {amount(shortfall)}</>}
-                <span className="mt-1 block text-[11px] text-gray-500">ระบบยังสั่งถือต่อจนกว่าจะวิเคราะห์รอบใหม่หลังเติมเงิน · ไม่ใช่คำแนะนำให้ซื้อ</span>
               </p>
             )}
 
@@ -244,115 +243,6 @@ function RowCard({ row, nowMs }: { row: ActionPlanRow; nowMs: number }) {
           </div>
         </details>
       )}
-    </div>
-  )
-}
-
-// v1.43.0: งบเติมเงินรายเดือน — แสดงยอดที่เหลือและแก้งบได้ (ค่า 0 = นับเฉพาะเงินใน Dime)
-interface TopupSettings {
-  budget: number
-  remaining: number
-  depositsThisMonth: number | null
-}
-
-function TopupBudgetBar({ plannedTopUpUsd }: { plannedTopUpUsd: number }) {
-  const amount = useMoneyFormatter(fmtUsd)
-  const [settings, setSettings] = useState<TopupSettings | null>(null)
-  const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [message, setMessage] = useState<string | null>(null)
-  const [reload, setReload] = useState(0)
-
-  useEffect(() => {
-    let cancelled = false
-    fetch('/api/user-settings', { cache: 'no-store' })
-      .then(response => (response.ok ? response.json() : null))
-      .then((payload: Record<string, unknown> | null) => {
-        if (cancelled || !payload) return
-        const num = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : 0)
-        setSettings({
-          budget: num(payload.monthly_topup_budget),
-          remaining: num(payload.topup_remaining),
-          depositsThisMonth: typeof payload.topup_deposits_this_month === 'number' ? payload.topup_deposits_this_month : null,
-        })
-      })
-      .catch(() => { /* แถบงบเป็นข้อมูลเสริม โหลดไม่ได้ก็ไม่แสดง */ })
-    return () => { cancelled = true }
-  }, [reload])
-
-  if (!settings) return null
-
-  const save = async () => {
-    const value = Number(draft.replace(/,/g, '').trim())
-    if (!Number.isFinite(value) || value < 0) {
-      setMessage('กรุณาใส่ตัวเลข USD ที่ไม่ติดลบ')
-      return
-    }
-    setSaving(true)
-    setMessage(null)
-    try {
-      const response = await fetch('/api/user-settings', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ monthly_topup_budget: value }),
-      })
-      if (!response.ok) throw new Error('save failed')
-      setEditing(false)
-      setMessage('บันทึกงบแล้ว · มีผลกับการวิเคราะห์รอบถัดไป')
-      setReload(key => key + 1)
-    } catch {
-      setMessage('บันทึกงบไม่สำเร็จ กรุณาลองใหม่')
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return (
-    <div className="mt-3 rounded-lg border border-gray-800 bg-gray-950/50 px-3 py-2 text-sm text-gray-300" data-testid="daily-actions-topup-budget">
-      {editing ? (
-        <form className="flex flex-wrap items-center gap-2" onSubmit={event => { event.preventDefault(); void save() }}>
-          <label htmlFor="topup-budget-input" className="text-gray-300">งบเติมเงินต่อเดือน (USD)</label>
-          <input
-            id="topup-budget-input"
-            type="number"
-            inputMode="decimal"
-            min={0}
-            step="0.01"
-            value={draft}
-            onChange={event => setDraft(event.target.value)}
-            className="w-32 rounded-md border border-gray-700 bg-gray-900 px-2 py-1 text-white"
-            data-testid="daily-actions-topup-input"
-          />
-          <button type="submit" disabled={saving} className="rounded-md bg-blue-600 px-3 py-1 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-50">บันทึก</button>
-          <button type="button" disabled={saving} onClick={() => { setEditing(false); setMessage(null) }} className="rounded-md border border-gray-600 px-3 py-1 text-xs font-semibold text-gray-200 hover:bg-gray-800">ยกเลิก</button>
-        </form>
-      ) : (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="min-w-0">
-            {settings.budget > 0 ? (
-              <>
-                งบเติมเดือนนี้ เหลือ <span className="font-semibold text-teal-200">{amount(settings.remaining)}</span> จาก {amount(settings.budget)}
-                {plannedTopUpUsd > 0 && <> · ต้องเติมตามแผนวันนี้ <span className="font-semibold text-teal-200">{amount(plannedTopUpUsd)}</span></>}
-              </>
-            ) : (
-              <>ยังไม่ได้ตั้งงบเติมเงินต่อเดือน · ระบบนับเฉพาะเงินใน Dime</>
-            )}
-          </p>
-          <button
-            type="button"
-            onClick={() => { setDraft(settings.budget > 0 ? String(settings.budget) : ''); setEditing(true); setMessage(null) }}
-            className="rounded-md border border-gray-600 px-3 py-1 text-xs font-semibold text-gray-200 hover:bg-gray-800"
-            data-testid="daily-actions-topup-edit"
-          >
-            {settings.budget > 0 ? 'แก้งบ' : 'ตั้งงบ'}
-          </button>
-        </div>
-      )}
-      <p className="mt-1 text-[11px] text-gray-500">
-        เงินพร้อมช้อน = เงินใน Dime + งบเดือนนี้ที่เหลือ (งบ − ยอดเติมทุนที่บันทึกในเดือนนี้ตามเวลาไทย) · ไม่ใช่คำแนะนำให้ซื้อ
-      </p>
-      {message && <p className="mt-1 text-xs text-gray-400" role="status">{message}</p>}
     </div>
   )
 }
@@ -421,9 +311,32 @@ export default function DailyActionsWorkspace() {
 
   const heldCount = data?.heldSymbols?.length ?? plan.rows.length
   const cronRun = data?.latestDailyCronRun
-  // ผลจาก /api/analyze ไม่มี analysisMode (null) หรือเป็น MANUAL — คิดงบซื้อแยกทีละตัว ต่างจาก cron ที่แชร์งบก้อนเดียว
-  const hasManualBuy = plan.rows.some(row => row.group === 'BUY' && (row.mode === null || row.mode === 'MANUAL'))
-  const staleOrderCount = plan.rows.filter(row => row.stale && (row.group === 'BUY' || row.group === 'SELL_PARTIAL' || row.group === 'SELL_ALL')).length
+  // v1.44.0: ยอดรวมเหลือเฉพาะขาย (ช้อนเพิ่มไม่มีตัวเงิน)
+  const staleOrderCount = plan.rows.filter(row => row.stale && (row.group === 'SELL_PARTIAL' || row.group === 'SELL_ALL')).length
+  const missingSellNumbers = plan.rows.filter(row => (row.group === 'SELL_PARTIAL' || row.group === 'SELL_ALL') && row.shares === null).length
+  const groupCount = (group: PlanGroup) => plan.rows.filter(row => displayGroup(row) === group).length
+  const hasBuyCards = plan.rows.some(row => row.group === 'BUY' || row.group === 'AWAIT_CASH')
+
+  // v1.44.0: สัดส่วนปัจจุบันของหุ้นต่อพอร์ต (อ่านอย่างเดียวจาก /api/risk เฉพาะเมื่อมีการ์ดช้อนเพิ่ม) — ถ้าโหลดไม่ได้ก็ไม่แสดง ไม่เดา
+  const [weights, setWeights] = useState<Record<string, number>>({})
+  useEffect(() => {
+    if (!hasBuyCards) return
+    let cancelled = false
+    fetch('/api/risk', { cache: 'no-store' })
+      .then(response => (response.ok ? response.json() : null))
+      .then((payload: { positions?: Array<{ symbol?: unknown; weight_pct?: unknown }> } | null) => {
+        if (cancelled || !payload || !Array.isArray(payload.positions)) return
+        const next: Record<string, number> = {}
+        for (const position of payload.positions) {
+          if (typeof position.symbol === 'string' && typeof position.weight_pct === 'number' && Number.isFinite(position.weight_pct)) {
+            next[position.symbol.toUpperCase()] = position.weight_pct
+          }
+        }
+        setWeights(next)
+      })
+      .catch(() => { /* สัดส่วนเป็นข้อมูลเสริม โหลดไม่ได้ก็ไม่แสดง */ })
+    return () => { cancelled = true }
+  }, [hasBuyCards, reloadKey])
 
   // วิเคราะห์ใหม่ทีละตัวผ่าน /api/analyze เดิม — เรียกจากปุ่ม "ยืนยัน" ในกล่องยืนยันเท่านั้น (guard/แคช/การบันทึกผลชุดเดียวกับเดิม) หยุดเมื่อโควตา AI เต็ม
   async function reanalyzeAll() {
@@ -481,7 +394,7 @@ export default function DailyActionsWorkspace() {
         <div>
           <h1 className="text-xl font-bold text-white md:text-2xl">✅ คำแนะนำวันนี้</h1>
           <p className="mt-1 text-sm text-gray-400">
-            สรุปผลวิเคราะห์ล่าสุดของหุ้นที่ถืออยู่ว่าตัวไหนควรถือต่อ ช้อนเพิ่ม หรือขาย พร้อมจำนวนหุ้นและมูลค่า · อ่านจากผลที่ระบบวิเคราะห์ไว้แล้ว ไม่เรียก AI ซ้ำ
+            สรุปผลวิเคราะห์ล่าสุดของหุ้นที่ถืออยู่ว่าตัวไหนควรถือต่อ ช้อนเพิ่ม หรือขาย · ขายบอกจำนวนหุ้น ช้อนเพิ่มบอกระดับราคา (ขนาดที่ซื้อแล้วแต่คุณ) · อ่านจากผลที่ระบบวิเคราะห์ไว้แล้ว ไม่เรียก AI ซ้ำ
           </p>
         </div>
         <button
@@ -531,39 +444,33 @@ export default function DailyActionsWorkspace() {
               วิเคราะห์ล่าสุด <span className="font-semibold text-white">{fmtDateTime(plan.totals.latestAnalysedAt)}</span>
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
-              {PLAN_GROUP_ORDER.filter(group => plan.totals.counts[group] > 0).map(group => (
+              {PLAN_GROUP_ORDER.filter(group => group !== 'AWAIT_CASH' && groupCount(group) > 0).map(group => (
                 <span key={group} className={`rounded-full border px-3 py-1 text-xs font-semibold ${GROUP_STYLE[group]}`}>
-                  {GROUP_ICON[group]} {PLAN_GROUP_LABEL[group]} {plan.totals.counts[group]} ตัว
+                  {GROUP_ICON[group]} {PLAN_GROUP_LABEL[group]} {groupCount(group)} ตัว
                 </span>
               ))}
             </div>
-            {(plan.totals.buyUsd > 0 || plan.totals.sellUsd > 0) && (
+            {plan.totals.sellUsd > 0 && (
               <p className="mt-3 text-sm text-gray-300" data-testid="daily-actions-totals">
-                {plan.totals.buyUsd > 0 && <>ซื้อรวม <span className="font-semibold text-green-400">{amount(plan.totals.buyUsd)}</span></>}
-                {plan.totals.buyUsd > 0 && plan.totals.sellUsd > 0 && ' · '}
-                {plan.totals.sellUsd > 0 && <>ขายรวม <span className="font-semibold text-orange-400">{amount(plan.totals.sellUsd)}</span></>}
+                ขายรวม <span className="font-semibold text-orange-400">{amount(plan.totals.sellUsd)}</span>
               </p>
             )}
-            {plan.totals.missingNumbers > 0 && (
-              <p className="mt-2 text-xs text-gray-500">มี {plan.totals.missingNumbers} ตัวที่ผลวิเคราะห์ไม่มีตัวเลขจำนวนหุ้น จึงไม่รวมในยอดข้างบน</p>
+            {missingSellNumbers > 0 && (
+              <p className="mt-2 text-xs text-gray-500">มี {missingSellNumbers} ตัวที่ผลวิเคราะห์ไม่มีตัวเลขจำนวนหุ้น จึงไม่รวมในยอดข้างบน</p>
             )}
             {staleOrderCount > 0 && (
               <p className="mt-2 text-xs text-amber-300" data-testid="daily-actions-stale-totals">ยอดรวมนี้รวม {staleOrderCount} ตัวที่พอร์ตถูกแก้หลังวิเคราะห์ ตัวเลขอาจไม่ตรงกับพอร์ตตอนนี้</p>
             )}
-            <TopupBudgetBar plannedTopUpUsd={plan.totals.topUpUsd} />
-            {hasManualBuy && (
-              <p className="mt-2 text-xs text-gray-500">ผลที่วิเคราะห์เองคิดเงินซื้อแยกทีละตัว ยอดซื้อรวมอาจเกินเงินที่พร้อมใช้ โปรดเทียบกับเงินสดก่อนทำจริง</p>
-            )}
           </section>
 
-          {PLAN_GROUP_ORDER.map(group => {
-            const rows = plan.rows.filter(row => row.group === group)
+          {PLAN_GROUP_ORDER.filter(group => group !== 'AWAIT_CASH').map(group => {
+            const rows = plan.rows.filter(row => displayGroup(row) === group)
             if (rows.length === 0) return null
             return (
               <section key={group} className="space-y-2" data-testid={`daily-actions-group-${group}`}>
                 <h2 className="text-sm font-semibold text-gray-300">{GROUP_ICON[group]} {PLAN_GROUP_LABEL[group]} ({rows.length})</h2>
                 <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                  {rows.map(row => <RowCard key={row.symbol} row={row} nowMs={nowMs} />)}
+                  {rows.map(row => <RowCard key={row.symbol} row={row} nowMs={nowMs} weightPct={weights[row.symbol.toUpperCase()] ?? null} />)}
                 </div>
               </section>
             )

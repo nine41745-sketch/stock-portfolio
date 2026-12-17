@@ -80,6 +80,13 @@ export interface ActionPlanRow {
   chaseLimit: ChaseLimit | null
   // v1.43.10: ความเสี่ยงของไม้ที่แนะนำเฉพาะการ์ดช้อนเพิ่มที่มีจำนวนหุ้น (null = ไม่มี ATR ราคา หรือจำนวนหุ้น)
   tradeRisk: TradeRisk | null
+  // v1.44.0: การ์ดช้อนเพิ่ม (รวมที่เคยเป็นรอเงิน) บอกเป็นระดับราคาเท่านั้น ไม่มีจำนวนหุ้น/ยอดเงิน
+  // ระดับ 2/3 + แนวรับใกล้ราคา (null = ไม่มี ATR หรือราคา)
+  buyLevels: BuyLevels | null
+  // ลงอีก 2×ATR คิดเป็นสัดส่วนของราคา (0.12 = 12%) ไม่มียอดเงิน
+  riskPct: number | null
+  // แนวโน้มตอนวิเคราะห์ (ใช้ขึ้นชิป "ช้อนสวนแนวโน้ม")
+  trend: string | null
   // v1.43.0: BUY ที่ต้องเติมเงินเข้า Dime ก่อนซื้อ (USD จากงบเติมเงินรายเดือน; null = เงินใน Dime พอ)
   topUpUsd: number | null
   stale: boolean
@@ -175,6 +182,9 @@ function emptyRow(symbol: string, stale: boolean): ActionPlanRow {
     watchLevel: null,
     chaseLimit: null,
     tradeRisk: null,
+    buyLevels: null,
+    riskPct: null,
+    trend: null,
     topUpUsd: null,
     stale,
   }
@@ -198,6 +208,73 @@ export function pickTradeRisk(
   if (px === null || atr === null || qty === null) return null
   const drop = Math.min(RISK_ATR_MULTIPLE * atr, px)
   return { movePct: Math.round((drop / px) * 10000) / 10000, lossUsd: Math.round(qty * drop * 100) / 100 }
+}
+
+export interface BuyLevelTier {
+  price: number
+  source: WatchLevelSource
+  // สัดส่วนที่ต่ำกว่าราคาตอนวิเคราะห์ (0.06 = 6%)
+  dropPct: number
+}
+
+export interface BuyLevels {
+  // แนวรับที่อยู่ต่ำกว่าราคาไม่ถึง 1 ATR — บอกในบรรทัดระดับ 1 ไม่นับเป็นระดับ 2
+  nearSupport: { price: number; dropPct: number } | null
+  // ระดับ 2 และ 3 (เท่าที่มี) แต่ละระดับต่ำกว่าระดับก่อนหน้าอย่างน้อย 1 ATR และอยู่ในเพดาน 4 ATR / 15% จากราคา
+  tiers: BuyLevelTier[]
+  // ต่ำกว่าระดับล่างสุดที่แสดงอีก 1 ATR — ต่ำกว่านี้ถือว่าแผนใช้ไม่ได้ (null = ไม่มีระดับให้อ้างอิง)
+  floor: { price: number; dropPct: number } | null
+}
+
+const MAX_BUY_TIERS = 2
+
+export function pickBuyLevels(
+  technical: Partial<Pick<TechnicalSnapshot, 'support' | 'ema50' | 'ema100' | 'atr14'>> | null | undefined,
+  price: number | null,
+): BuyLevels | null {
+  const px = positive(price)
+  const atr = positive(technical?.atr14)
+  if (px === null || atr === null || !technical) return null
+  const round2 = (value: number) => Math.round(value * 100) / 100
+  const round4 = (value: number) => Math.round(value * 10000) / 10000
+  const support = positive(technical.support)
+  let nearSupport: BuyLevels['nearSupport'] = null
+  if (support !== null && support < px && px - support < atr * WATCH_LEVEL_MIN_ATR - 1e-9) {
+    nearSupport = { price: round2(support), dropPct: round4((px - support) / px) }
+  }
+  const maxDrop = Math.min(atr * WATCH_LEVEL_MAX_ATR, px * (WATCH_LEVEL_MAX_PCT / 100))
+  const candidates = (['SUPPORT', 'EMA50', 'EMA100'] as const)
+    .map(source => ({
+      source,
+      price: positive(source === 'SUPPORT' ? technical.support : source === 'EMA50' ? technical.ema50 : technical.ema100),
+    }))
+    .filter((c): c is { source: WatchLevelSource; price: number } => c.price !== null && c.price < px && px - c.price <= maxDrop + 1e-9)
+    .sort((a, b) => b.price - a.price)
+  const picked: Array<{ source: WatchLevelSource; price: number }> = []
+  for (const candidate of candidates) {
+    const previous = picked.length > 0 ? picked[picked.length - 1] : null
+    const reference = previous ? previous.price : px
+    if (reference - candidate.price >= atr * WATCH_LEVEL_MIN_ATR - 1e-9) {
+      if (picked.length < MAX_BUY_TIERS) picked.push(candidate)
+      continue
+    }
+    // อยู่ใกล้ระดับก่อนหน้าไม่ถึง 1 ATR: ถ้าเป็นแนวรับและอยู่ห่างไม่เกิน 0.5 ATR ให้ใช้แนวรับแทน EMA (เหมือนกติการะดับสังเกต)
+    if (previous && previous.source !== 'SUPPORT' && candidate.source === 'SUPPORT' && previous.price - candidate.price <= atr * WATCH_LEVEL_EMA_NEAR_SUPPORT_ATR + 1e-9) {
+      picked[picked.length - 1] = candidate
+    }
+  }
+  const tiers: BuyLevelTier[] = picked.map(level => ({ price: round2(level.price), source: level.source, dropPct: round4((px - level.price) / px) }))
+  const lowest = picked.length > 0 ? picked[picked.length - 1].price : nearSupport ? nearSupport.price : null
+  const floorPrice = lowest !== null ? lowest - atr * WATCH_LEVEL_MIN_ATR : null
+  const floor = floorPrice !== null && floorPrice > 0 ? { price: round2(floorPrice), dropPct: round4((px - floorPrice) / px) } : null
+  return { nearSupport, tiers, floor }
+}
+
+export function pickRiskPct(
+  technical: Partial<Pick<TechnicalSnapshot, 'atr14'>> | null | undefined,
+  price: number | null,
+): number | null {
+  return pickTradeRisk(technical, price, 1)?.movePct ?? null
 }
 
 export interface ChaseLimit {
@@ -348,11 +425,25 @@ export function buildActionRow(
     watchLevel: action === 'BUY' ? pickWatchLevel(result.technical, price) : null,
     // v1.43.9: เฉพาะการ์ดช้อนเพิ่ม (BUY) — รอเงิน/ถือต่อ/ขายไม่แสดง
     chaseLimit: action === 'BUY' ? pickChaseLimit(result.technical, price) : null,
+    // v1.44.0: ระดับ 2/3 และความเสี่ยง % ของการ์ดช้อนเพิ่ม (รอเงินใส่ในสาขาด้านล่าง)
+    buyLevels: action === 'BUY' ? pickBuyLevels(result.technical, price) : null,
+    riskPct: action === 'BUY' ? pickRiskPct(result.technical, price) : null,
+    trend: typeof result.technical?.trend === 'string' ? result.technical.trend : null,
   }
   if (action === 'HOLD') {
     const awaitCash = awaitCashInfo(result, base.guardSteps, price, heldShares)
     return awaitCash
-      ? { ...base, group: 'AWAIT_CASH', label: PLAN_GROUP_LABEL.AWAIT_CASH, awaitCash, watchLevel: pickWatchLevel(result.technical, price) }
+      ? {
+        ...base,
+        group: 'AWAIT_CASH',
+        label: PLAN_GROUP_LABEL.AWAIT_CASH,
+        awaitCash,
+        watchLevel: pickWatchLevel(result.technical, price),
+        // v1.44.0: หน้าจอแสดงการ์ดนี้เป็น "ช้อนเพิ่ม" ไม่มีตัวเงิน จึงต้องมีระดับและเกณฑ์ไล่ราคาเหมือนการ์ดช้อนเพิ่ม
+        chaseLimit: pickChaseLimit(result.technical, price),
+        buyLevels: pickBuyLevels(result.technical, price),
+        riskPct: pickRiskPct(result.technical, price),
+      }
       : base
   }
 
