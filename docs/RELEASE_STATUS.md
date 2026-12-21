@@ -109,6 +109,19 @@
   - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
 - Rollback: revert PR และ Promote deployment ก่อนหน้า
 
+## Released — v1.44.3 (Production; ไม่มี SQL)
+
+- งาน: อัป Next.js 16.5.1 → 16.5.3 (`next`, `eslint-config-next`, `@next/env`, `@next/eslint-plugin-next` และ `@next/swc-*`) เป็นรุ่นแพตช์ความปลอดภัยตามประกาศของ Next.js 2026-12-15; lockfile มาจาก Dependabot #332; assertion ที่ล็อกเวอร์ชันย้ายไป 16.5.3 (ยังล็อกตายตัว); เพิ่มเวลา Promote ของ v1.44.2 ใน `config/production-releases.ts`; ไม่แตะโค้ดแอป หน้าจอ API cron; ไม่มี SQL
+- Merged: PR #336 squash `631aabbfa7b425ad26f07a3975827e1f2b63bcd4` head `09b085884bb60d568b82d7095709981e87f2a859` CI 6/6 ผ่าน (`verify` รวม build, `security-audit`, `guard`, `guard-bootstrap`); typecheck, eslint (0 error), `npm audit --omit=dev` (0 vulnerabilities) และ `npm run build` ผ่านในเครื่อง
+- รีวิวอิสระ: session ผู้ตรวจแยก (อ่านอย่างเดียว) ที่ head `09b08588…` ผล "ผ่านแบบมีข้อสังเกต" — diff เปลี่ยนเฉพาะแพ็กเกจ Next และเวอร์ชันแอป, lockfile ตรงกับ #332, ไม่มี assertion หลวมลง, ไม่แตะ `proxy.ts`/cron/CI/SQL; ข้อสังเกต: ผู้ตรวจรันในเครื่องด้วย Node 24 (CI ใช้ 22 ผ่าน)
+- ก่อน Stage: diff จาก Production `a9370b59…` ไม่แตะ `vercel.json`/cron handler (`app/api/cron`); `deploymentEnabled.main` ยังเป็น false
+- Staged: `dpl_CzkL1MTUe44VsYSw8iHicab8ja3Z` สร้าง 2026-12-21T18:07:26Z (2026-12-22 01:07:26 +07:00) ครั้งเดียวจาก worktree สะอาดที่ `631aabbf…`; READY, `meta.sourceGitSha` = `631aabbfa7b425ad26f07a3975827e1f2b63bcd4`, alias ของ deployment ว่าง; build log รัน `test:critical` (stock-portfolio@1.44.3) และ build บน Next.js 16.5.3
+- Promoted: **2026-12-21T18:18:41Z (2026-12-22 01:18:41 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` เท่านั้น นอกชั่วโมง cron; เจ้าของอนุมัติ merge+Stage และ Promote แยกกัน
+- หลัง Promote: ทั้งสองโดเมนชี้ `dpl_CzkL1MTUe44VsYSw8iHicab8ja3Z`; `/login` 200, `/pin` และ `/daily-actions` แบบไม่ล็อกอินตอบ 307 (ตรวจโดเมนหลักหลังรอ 15 วินาที); ปิด Dependabot #332 ว่าถูกแทนด้วย #336
+- Rollback target: `dpl_FKGBCQGkAL7LKkMipqaLzrzR1qbH` (v1.44.2) — ยังไม่ได้ใช้
+- ไม่ได้ทำ: ตรวจหน้าจริงหลังล็อกอิน (Auth/PIN) บน v1.44.3; ไม่ได้ทดสอบ exploit ของ advisory
+- ต่อไป: เวลา Promote ของ v1.44.3 (`2026-12-21T18:18:41Z`) ต้องเพิ่มใน `config/production-releases.ts` ในรุ่นถัดไป; Dependabot #331, #333, #334, #335 รอรุ่น v1.44.4
+
 ## Released — v1.44.2 (Production; ไม่มี SQL)
 
 - งาน: หน้าคำแนะนำวันนี้ — แก้หัวข้อการ์ด "ถือต่อ" ของด่านกันซื้อซ้ำ (`SCALE_IN_GUARD`) ให้ตรงเหตุผลจริง (แสดงผลอย่างเดียว): เดิมขึ้น "เพิ่งบันทึกซื้อในแอปไม่ถึง 24 ชม." กับทุกเหตุผล ทั้งที่ฝั่งซื้อไม่มีเงื่อนไข 24 ชม. (มีแค่ห่าง 4 ชม. กับ "ราคาต้องเปลี่ยนจากไม้ล่าสุด"; 24 ชม. ใช้กับฝั่งขายเท่านั้น); ตอนนี้ `scaleInGuardHeadline` อ่านจาก note ของด่าน: "ราคายังไม่ห่างจากไม้ล่าสุดพอ (ต้องห่าง ≥ X%)", "เพิ่งบันทึกซื้อไม่ถึง 4 ชม.", "สัดส่วนหุ้นนี้เต็มเพดานแล้ว", "ข้อมูลตรวจซื้อซ้ำไม่ครบ", แมปไม่ได้ = ข้อความกลาง; แก้บรรทัด 24 ชม. ที่ผิดใน "ดูเหตุผล" ของการ์ดช้อนเพิ่ม (ที่เพิ่มใน v1.44.0); ไม่แตะ `lib/analysis-execution-guard.ts` กติกาของด่าน ด่านเงิน คำแนะนำ ข้อมูลที่เก็บ cron หรือ API; พบจากการ์ด EOSE จริงบน v1.44.1 (เหตุผลจริง: ไม่มี New Trigger ราคาห่างจากไม้ล่าสุดไม่ถึง 11.5% ไม่เกี่ยวกับเวลา)
