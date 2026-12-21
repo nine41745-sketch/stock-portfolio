@@ -14,8 +14,8 @@ assert.doesNotMatch(css, /@apply border-border|bg-background|--background:/, 'no
 
 const pkg = JSON.parse(read('package.json'))
 const lock = JSON.parse(read('package-lock.json'))
-assert.equal(pkg.dependencies?.motion, '15.0.2', 'motion is pinned to the reviewed version')
-assert.equal(lock.packages?.['node_modules/motion']?.version, '15.0.2')
+assert.equal(pkg.dependencies?.motion, '15.0.3', 'motion is pinned to the reviewed version')
+assert.equal(lock.packages?.['node_modules/motion']?.version, '15.0.3')
 assert.ok(lock.packages?.['node_modules/motion']?.integrity, 'motion keeps an integrity hash')
 for (const name of ['framer-motion', 'clsx', 'tailwind-merge', 'tailwindcss-animate', 'class-variance-authority', 'lucide-react']) {
   assert.equal(pkg.dependencies?.[name], undefined, `${name} is not a direct dependency`)
