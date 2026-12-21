@@ -109,6 +109,20 @@
   - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
 - Rollback: revert PR และ Promote deployment ก่อนหน้า
 
+## Released — v1.44.4 (Production; ไม่มี SQL)
+
+- งาน: อัปเดตแพ็กเกจ patch 4 ตัวรวมในรุ่นเดียว (ไม่มี SQL) — `@supabase/supabase-js` 2.120.0 → 2.120.1 (+ `auth-js`, `functions-js`, `postgrest-js`, `realtime-js`, `storage-js`), `motion` 15.0.2 → 15.0.3 (+ `framer-motion`, `motion-dom`), `@types/react` 19.3.3 → 19.3.4, `postcss` 8.5.34 → 8.5.35; lockfile ทำจาก `main` เอง (เทียบแล้วเปลี่ยนเฉพาะ 11 รายการนี้) แทน Dependabot #331, #333, #334, #335; `package.json` เปลี่ยนเฉพาะเลข `motion` ที่ล็อกตายตัว; assertion ที่ล็อกเวอร์ชันย้ายไปเลขใหม่ (ยังล็อกตายตัว); เพิ่มเวลา Promote ของ v1.44.3 ใน `config/production-releases.ts`; ไม่แตะโค้ดแอป หน้าจอ API cron
+- Merged: PR #338 squash `4e9615b4b5ebf95779c2411aed6f7a8ae223892c` head `1617df94c44a3542a2f64a46009e2147f4fb7aee` CI 6/6 ผ่าน (`verify` รวม build, `security-audit`, `guard`, `guard-bootstrap`); typecheck, eslint (0 error), `npm audit --omit=dev` (0 vulnerabilities) และ `npm run build` ผ่านในเครื่อง
+- รีวิวอิสระ: session ผู้ตรวจแยก (อ่านอย่างเดียว) ที่ head `1617df94…` ผล "ผ่านแบบมีข้อสังเกต" — lockfile เปลี่ยนเฉพาะ 11 รายการ, `resolved` มาจาก registry.npmjs.org พร้อม integrity ตรงกับของ Dependabot ทุกบรรทัด, ไม่มี assertion หลวมลง, ไม่แตะ `proxy.ts`/cron/CI/SQL; release notes supabase-js 2.120.1 เป็นแก้บั๊กไม่มี breaking change; ข้อสังเกต: ผู้ตรวจรันด้วย Node 24 (CI ใช้ 22 ผ่าน) และไม่ได้เปิดโค้ด `.rpc()` ทั้ง 42 จุดเพื่อดูการพึ่ง Prefer header
+- ก่อน Stage: diff จาก Production `631aabbf…` ไม่แตะ `vercel.json`/cron handler (`app/api/cron`); `deploymentEnabled.main` ยังเป็น false
+- Staged: `dpl_91Bzni3sgRbFSB2Azi7gnSU44LLV` สร้าง 2026-12-21T18:53:46Z (2026-12-22 01:53:46 +07:00) ครั้งเดียวจาก worktree สะอาดที่ `4e9615b4…`; READY, `meta.sourceGitSha` = `4e9615b4b5ebf95779c2411aed6f7a8ae223892c`, alias ของ deployment ว่าง; build log รัน `test:critical` (stock-portfolio@1.44.4)
+- Promoted: **2026-12-21T18:56:37Z (2026-12-22 01:56:37 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` เท่านั้น นอกชั่วโมง cron; เจ้าของอนุมัติ merge+Stage และ Promote แยกกัน
+- หลัง Promote: ทั้งสองโดเมนชี้ `dpl_91Bzni3sgRbFSB2Azi7gnSU44LLV`; `/login` 200, `/pin` และ `/daily-actions` แบบไม่ล็อกอินตอบ 307 (ตรวจโดเมนหลักหลังรอ 15 วินาที)
+- ตรวจหน้าจริงหลังล็อกอิน (เจ้าของปลดล็อก PIN เอง ผมอ่านอย่างเดียว): ป้ายเวอร์ชัน v1.44.4; `/daily-actions` โหลดผลวิเคราะห์ครบ 8 ตัว; `/api/risk` ตอบ 200 (8 สถานะ) และ `/api/portfolios` ตอบ 200 (GET อ่านอย่างเดียว) แปลว่า session/Auth ผ่าน supabase-js ใหม่ทำงานได้; ไม่มี error ใน console นอกจาก 401 จากการโหลดหน้าก่อนปลดล็อก; ปิด Dependabot #331, #333, #334, #335 ว่าถูกแทนด้วย #338
+- Rollback target: `dpl_CzkL1MTUe44VsYSw8iHicab8ja3Z` (v1.44.3) — ยังไม่ได้ใช้
+- ไม่ได้ทำ: ตรวจ RLS ฝั่งฐานข้อมูล, ตรวจการเขียนข้อมูล (ไม่เทรด/ไม่บันทึกบน Production), ดูการเคลื่อนไหวของ `motion` ทางสายตา
+- ต่อไป: เวลา Promote ของ v1.44.4 (`2026-12-21T18:56:37Z`) ต้องเพิ่มใน `config/production-releases.ts` ในรุ่นถัดไป
+
 ## Released — v1.44.3 (Production; ไม่มี SQL)
 
 - งาน: อัป Next.js 16.5.1 → 16.5.3 (`next`, `eslint-config-next`, `@next/env`, `@next/eslint-plugin-next` และ `@next/swc-*`) เป็นรุ่นแพตช์ความปลอดภัยตามประกาศของ Next.js 2026-12-15; lockfile มาจาก Dependabot #332; assertion ที่ล็อกเวอร์ชันย้ายไป 16.5.3 (ยังล็อกตายตัว); เพิ่มเวลา Promote ของ v1.44.2 ใน `config/production-releases.ts`; ไม่แตะโค้ดแอป หน้าจอ API cron; ไม่มี SQL
