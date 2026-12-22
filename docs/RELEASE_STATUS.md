@@ -109,6 +109,20 @@
   - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
 - Rollback: revert PR และ Promote deployment ก่อนหน้า
 
+## Released — v1.44.8 (Production; ไม่มี SQL)
+
+- งาน: เก็บจุดที่ยังอ่านยากในโหมดสว่างจาก v1.44.7 — ปุ่ม "คำนวณสถานการณ์" หน้าความเสี่ยงกลับเป็นตัวหนังสือขาว (`.risk-dashboard .text-white` ทับกฎปุ่มสีทึบ) และ `text-green-400`/`text-yellow-400` เข้มขึ้นหนึ่งระดับทุกหน้า; เทสต์จับกรณีสีเฉพาะหน้าทับสีขาวของปุ่ม; เพิ่มเวลา Promote ของ v1.44.7 ใน `config/production-releases.ts`; ไม่แตะ API กติกาคำแนะนำ Auth/PIN cron หรือ dependency
+- Merged: PR #346 squash `31e95e09239d9615ee6badb5c4a536cb9ffc55c8` head `e3312fbd44e791591104b286fc5c86a62235cc22` CI 6/6 ผ่าน; typecheck, eslint (0 error), `npm audit --omit=dev` (0 vulnerabilities), เทสต์ทั้ง 54 ตัวใน `test:critical` และ `next build` ผ่านในเครื่อง (Node 24; CI ใช้ 22)
+- รีวิวอิสระ: ไม่ได้ทำ (แก้เฉพาะสี ไม่แตะ security/DB/cron/CI gate)
+- ก่อน Stage: diff จาก Production `4724c8b9…` ไม่แตะ `vercel.json` หรือ `app/api`; `deploymentEnabled.main` ยังเป็น false
+- Staged: `dpl_6PE2kWXTek6dzdVAfFg5S4BANfxs` สร้าง 2026-12-22T19:11:04Z (2026-12-23 02:11:04 +07:00) ครั้งเดียวจาก worktree สะอาดที่ `31e95e09…`; READY, `meta.sourceGitSha` = `31e95e09239d9615ee6badb5c4a536cb9ffc55c8`, alias ของ deployment ว่าง; build log รัน `test:critical` (stock-portfolio@1.44.8)
+- Promoted: **2026-12-22T19:13:02Z (2026-12-23 02:13:02 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` เท่านั้น นอกชั่วโมง cron; เจ้าของอนุมัติ merge+Stage และ Promote แยกกัน
+- หลัง Promote: ทั้งสองโดเมนชี้ `dpl_6PE2kWXTek6dzdVAfFg5S4BANfxs`; `/login` 200, `/pin` และ `/daily-actions` แบบไม่ล็อกอินตอบ 307 ทั้งสองโดเมน
+- ตรวจหน้าจริงหลังล็อกอิน (เจ้าของปลดล็อก PIN เอง อ่านอย่างเดียว; สลับโหมดสว่างชั่วคราวในหน้าที่เปิด ไม่บันทึกการตั้งค่า): ป้าย v1.44.8; วัดซ้ำ 3 หน้าที่เคยต่ำกว่าเกณฑ์ รวม 669 จุด ไม่มีจุดต่ำกว่า 4.5 — ความเสี่ยงต่ำสุด 4.85 (ปุ่ม 2.66 → 6.70), พอร์ตต่ำสุด 4.58, คำแนะนำวันนี้ต่ำสุด 5.17
+- Rollback target: `dpl_DeToQswLjTfmtAjiW6mvgEfRd1We` (v1.44.7) — ยังไม่ได้ใช้
+- ไม่ได้ทำ: วัดซ้ำอีก 9 หน้าที่ผ่านแล้วใน v1.44.7; ข้อความที่ขึ้นเฉพาะตอนมีข้อผิดพลาด/บันทึกสำเร็จ และผลหลังกดคำนวณบนหน้าจริง; ปุ่มพื้นเขียว/ส้ม/ฟ้า-600 ตัวหนังสือขาว (3.3–4.4 จากการจำลอง) ไม่ได้แก้
+- ต่อไป: เวลา Promote ของ v1.44.8 (`2026-12-22T19:13:02Z`) ต้องเพิ่มใน `config/production-releases.ts` ในรุ่นถัดไป
+
 ## Released — v1.44.7 (Production; ไม่มี SQL)
 
 - งาน: ข้อความสีอ่อนและกล่องพื้นเข้มที่อ่านไม่ออกในโหมดสว่างของทุกหน้า (คลาสสีไม่มีสีทดแทน) — เพิ่มสีใน `app/globals.css` ใต้ `[data-theme="light"]` เท่านั้น ไม่แก้ไฟล์ `.tsx`; โหมดมืดและหน้า PIN คงเดิม; เทสต์ใหม่ `scripts/test-light-mode-colors.mjs` สแกน 68 ไฟล์; เพิ่มเวลา Promote ของ v1.44.6 ใน `config/production-releases.ts`; ไม่แตะ API กติกาคำแนะนำ Auth/PIN หรือ cron
