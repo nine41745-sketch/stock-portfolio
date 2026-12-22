@@ -159,6 +159,15 @@
   outline-color: #1d4ed8;
 }
 
+/* v1.44.6: pale text on the daily actions page was unreadable on the light cards. Local on purpose, like the risk dashboard. */
+[data-theme="light"] .daily-actions .text-amber-200,
+[data-theme="light"] .daily-actions .hover\:text-amber-200:hover { color: #92400e !important; }
+[data-theme="light"] .daily-actions .text-sky-100,
+[data-theme="light"] .daily-actions .text-sky-100\/80,
+[data-theme="light"] .daily-actions .text-sky-200 { color: #075985 !important; }
+[data-theme="light"] .daily-actions .text-blue-100 { color: #1e40af !important; }
+[data-theme="light"] .daily-actions .text-teal-300 { color: #115e59 !important; }
+
 /* Risk dashboard semantic surfaces need explicit light-theme colors. Keep these
    overrides local so other pages retain their existing light-theme palette. */
 [data-theme="light"] .risk-dashboard .text-yellow-200,

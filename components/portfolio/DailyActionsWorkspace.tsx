@@ -159,7 +159,7 @@ function RowCard({ row, nowMs, weightPct }: { row: ActionPlanRow; nowMs: number;
           )}
           {/* v1.43.4: ด่านกันซื้อ/ขายซ้ำเห็นเฉพาะรายการที่บันทึกในแอป — ไม่บันทึก รอบหน้าอาจแนะนำซ้ำ */}
           {hasNumbers && (
-            <p className="mt-1 text-[11px] text-amber-300/90" data-testid="daily-action-record">
+            <p className="mt-1 text-[11px] text-amber-300" data-testid="daily-action-record">
               📝 ขายใน Dime แล้ว{' '}
               <Link href="/transactions" className="underline hover:text-amber-200">บันทึกในแอป</Link>{' '}
               ทันที ไม่งั้นระบบอาจแนะนำขายซ้ำ
@@ -448,7 +448,7 @@ export default function DailyActionsWorkspace() {
 
 
   return (
-    <div ref={workspaceRef} tabIndex={-1} className="space-y-4 outline-none" data-testid="daily-actions-workspace">
+    <div ref={workspaceRef} tabIndex={-1} className="daily-actions space-y-4 outline-none" data-testid="daily-actions-workspace">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-white md:text-2xl">✅ คำแนะนำวันนี้</h1>

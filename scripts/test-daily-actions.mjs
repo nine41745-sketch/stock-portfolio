@@ -280,4 +280,14 @@ assert.ok(holdRow.indexOf('<ReasonBody row={row} />') > holdRow.indexOf('</summa
 assert.equal(workspace.split('<ReasonBody row={row} />').length - 1, 2, 'both the cards and the HOLD rows use the shared reasons')
 assert.ok(/group === 'HOLD' \? \([\s\S]{0,300}<HoldRow key=\{row\.symbol\} row=\{row\} \/>[\s\S]{0,200}\) : \([\s\S]{0,200}<RowCard /.test(workspace), 'only HOLD is folded; sell, buy and no-result keep the full card')
 
+// ---------- v1.44.6: every coloured text on the page has a light-mode colour (an opacity variant such as /90 does not inherit the plain one) ----------
+const pageCss = read('app/globals.css')
+const colouredText = new Set([...workspace.matchAll(/(?:hover:)?text-(?:amber|sky|teal|red|orange|yellow|green|blue)-[1-4]00(?:\/\d+)?(?![\w/])/g)].map(m => m[0]))
+assert.ok(colouredText.has('text-amber-300') && colouredText.has('text-sky-100') && colouredText.has('hover:text-amber-200'), 'the scan finds the known colours')
+for (const cls of colouredText) {
+  const selector = '.' + cls.replace(/[:/]/g, '\\$&') + (cls.startsWith('hover:') ? ':hover' : '')
+  assert.ok(['[data-theme="light"] ', '[data-theme="light"] .daily-actions '].some(scope => [' {', ','].some(end => pageCss.includes(scope + selector + end))), `${cls} needs a light-mode colour`)
+}
+assert.ok(workspace.includes('className="daily-actions space-y-4'), 'the page carries the class its light-mode colours are scoped to')
+
 console.log('✓ Daily actions tests passed (structured sizing, plan builder, page wiring, no AI button on the portfolio page)')
