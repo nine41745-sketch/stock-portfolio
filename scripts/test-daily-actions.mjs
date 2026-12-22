@@ -268,4 +268,16 @@ assert.ok(workspace.includes("lastGuard === 'SCALE_IN_GUARD' ? scaleInGuardHeadl
 assert.ok(!workspace.includes('เพิ่งบันทึกซื้อในแอปไม่ถึง 24') && !workspace.includes('ระบบกันซื้อซ้ำ 24 ชม.'), 'no buy-side 24-hour claim on the card')
 assert.ok(workspace.includes('เพิ่งบันทึกขายในแอปไม่ถึง 24 ชม.'), 'the sell-side 24-hour guard keeps its real wording')
 
+// ---------- v1.44.5: advice before news; HOLD is one row per stock, folded, without hiding why it is held ----------
+assert.ok(page.indexOf('<DailyActionsWorkspace />') < page.indexOf('<MarketSentimentSummary />'), 'the advice comes before the news panel')
+const holdRow = workspace.slice(workspace.indexOf('function HoldRow('), workspace.indexOf('export default function DailyActionsWorkspace()'))
+const holdClosed = holdRow.slice(holdRow.indexOf('<summary'), holdRow.indexOf('</summary>'))
+assert.ok(holdRow.includes('<details className="group') && !/<details[^>]*\sopen/.test(holdRow), 'a HOLD row starts folded')
+for (const id of ['daily-action-headline', 'daily-action-stale', 'daily-action-time']) assert.ok(holdClosed.includes(`data-testid="${id}"`), `${id} is visible without opening the row`)
+assert.ok(holdClosed.includes('{row.symbol}') && holdClosed.includes('holdHeadline(row)') && holdClosed.includes('{row.stale && ('), 'the folded row names the stock and the real hold reason')
+assert.ok(!/truncate|line-clamp/.test(holdClosed), 'the hold reason wraps, it is never cut')
+assert.ok(holdRow.indexOf('<ReasonBody row={row} />') > holdRow.indexOf('</summary>'), 'opening the row shows the same reasons as the other cards')
+assert.equal(workspace.split('<ReasonBody row={row} />').length - 1, 2, 'both the cards and the HOLD rows use the shared reasons')
+assert.ok(/group === 'HOLD' \? \([\s\S]{0,300}<HoldRow key=\{row\.symbol\} row=\{row\} \/>[\s\S]{0,200}\) : \([\s\S]{0,200}<RowCard /.test(workspace), 'only HOLD is folded; sell, buy and no-result keep the full card')
+
 console.log('✓ Daily actions tests passed (structured sizing, plan builder, page wiring, no AI button on the portfolio page)')

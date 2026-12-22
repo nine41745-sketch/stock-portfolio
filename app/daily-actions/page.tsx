@@ -24,8 +24,9 @@ export default async function DailyActionsPage() {
         <PortfolioRequiredNotice />
       ) : (
         <div className="mx-auto w-full max-w-7xl">
-          <MarketSentimentSummary />
+          {/* v1.44.5: คำแนะนำมาก่อน ข่าวเป็นข้อมูลประกอบอยู่ท้ายหน้า */}
           <DailyActionsWorkspace />
+          <MarketSentimentSummary />
         </div>
       )}
     </div>
