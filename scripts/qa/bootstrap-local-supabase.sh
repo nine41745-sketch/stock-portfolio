@@ -55,4 +55,11 @@ docker exec -i "$db" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < supaba
 docker exec -i "$db" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < supabase/verify_least_privilege.sql >/dev/null 2>&1 || {
   echo 'Least-privilege post-bootstrap verification failed.' >&2; exit 1;
 }
+# v1.44.9 closes the remaining broad client grants; the browser QA then runs with the real privileges.
+docker exec -i "$db" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < supabase/migration_table_privileges_v1.44.9.sql >/dev/null 2>&1 || {
+  echo 'Table-privilege migration failed on disposable database.' >&2; exit 1;
+}
+docker exec -i "$db" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < supabase/verify_table_privileges_v1.44.9.sql >/dev/null 2>&1 || {
+  echo 'Table-privilege verification failed.' >&2; exit 1;
+}
 echo 'Repository SQL bootstrap, portfolio isolation, idempotency, actual rollback, and roll-forward passed on disposable local database.'
