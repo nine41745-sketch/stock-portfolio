@@ -31,8 +31,8 @@
 [data-theme="light"] .text-gray-700 { color: #334155 !important; }
 
 /* Semantic colors were tuned for dark mode originally; use darker variants on light backgrounds. */
-[data-theme="light"] .text-green-400 { color: #15803d !important; }
-[data-theme="light"] .text-yellow-400 { color: #a16207 !important; }
+[data-theme="light"] .text-green-400 { color: #166534 !important; }
+[data-theme="light"] .text-yellow-400 { color: #854d0e !important; }
 [data-theme="light"] .text-orange-400 { color: #c2410c !important; }
 [data-theme="light"] .text-red-400 { color: #b91c1c !important; }
 [data-theme="light"] .text-blue-400 { color: #1d4ed8 !important; }
@@ -221,7 +221,16 @@
 [data-theme="light"] .risk-dashboard .text-amber-200 { color: #854d0e !important; }
 [data-theme="light"] .risk-dashboard .text-gray-500 { color: #475569 !important; }
 [data-theme="light"] .risk-dashboard .text-white { color: #0f172a !important; }
-[data-theme="light"] .risk-dashboard .bg-blue-600.text-white { color: #ffffff !important; }
+/* v1.44.8: the scoped .text-white rule above beats the page-wide button rule, so every solid button colour is repeated here. */
+[data-theme="light"] .risk-dashboard .bg-blue-600.text-white,
+[data-theme="light"] .risk-dashboard .bg-blue-500.text-white,
+[data-theme="light"] .risk-dashboard .bg-blue-700.text-white,
+[data-theme="light"] .risk-dashboard .bg-violet-700.text-white,
+[data-theme="light"] .risk-dashboard .bg-green-600.text-white,
+[data-theme="light"] .risk-dashboard .bg-red-600.text-white,
+[data-theme="light"] .risk-dashboard .bg-red-700.text-white,
+[data-theme="light"] .risk-dashboard .bg-orange-600.text-white,
+[data-theme="light"] .risk-dashboard .bg-purple-600.text-white { color: #ffffff !important; }
 [data-theme="light"] .risk-dashboard .bg-yellow-500\/10 { background-color: #fef9c3 !important; }
 [data-theme="light"] .risk-dashboard .bg-red-500\/10 { background-color: #fef2f2 !important; }
 [data-theme="light"] .risk-dashboard .bg-red-500\/15 { background-color: #fee2e2 !important; }

@@ -30,4 +30,12 @@ assert.deepEqual(problems, [], 'these colours have no light-mode value in app/gl
 // the scan itself must notice a missing colour
 assert.deepEqual(missingLightColours('"text-lime-200/70 bg-gray-950/35 text-amber-200 dark:text-lime-100"'), ['text-lime-200/70', 'bg-gray-950/35'])
 
+// v1.44.8: a page scope that recolours .text-white is more specific than the page-wide button rule, so it must keep every solid button white too
+const whiteOnSolid = scope => new Set([...css.matchAll(/\[data-theme="light"\] ((?:\.[\w-]+ )?)\.(bg-[a-z]+-\d+)\.text-white(?=[ ,])/g)].filter(m => m[1] === scope).map(m => m[2]))
+const solids = whiteOnSolid('')
+assert.ok(solids.size >= 9, 'the page-wide button rule is found')
+const scopes = [...css.matchAll(/\[data-theme="light"\] (\.[\w-]+ )\.text-white(?=[ ,])/g)].map(m => m[1])
+assert.deepEqual(scopes, ['.risk-dashboard '], 'the scopes that recolour .text-white')
+for (const scope of scopes) assert.deepEqual([...solids].filter(cls => !whiteOnSolid(scope).has(cls)), [], `solid buttons that lose their white text inside ${scope}`)
+
 console.log(`✓ Light mode colour tests passed (${files.length} files)`)
