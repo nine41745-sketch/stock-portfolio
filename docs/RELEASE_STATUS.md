@@ -109,6 +109,21 @@
   - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
 - Rollback: revert PR และ Promote deployment ก่อนหน้า
 
+## Released — v1.44.7 (Production; ไม่มี SQL)
+
+- งาน: ข้อความสีอ่อนและกล่องพื้นเข้มที่อ่านไม่ออกในโหมดสว่างของทุกหน้า (คลาสสีไม่มีสีทดแทน) — เพิ่มสีใน `app/globals.css` ใต้ `[data-theme="light"]` เท่านั้น ไม่แก้ไฟล์ `.tsx`; โหมดมืดและหน้า PIN คงเดิม; เทสต์ใหม่ `scripts/test-light-mode-colors.mjs` สแกน 68 ไฟล์; เพิ่มเวลา Promote ของ v1.44.6 ใน `config/production-releases.ts`; ไม่แตะ API กติกาคำแนะนำ Auth/PIN หรือ cron
+- Merged: PR #344 squash `4724c8b967f368a7c194038a8b76a82e7af7beea` head `3a2691d81ef71ff91c9b5299f75b9230bbd8d1f8` CI 6/6 ผ่าน; typecheck, eslint (0 error), `npm audit --omit=dev` (0 vulnerabilities), `test:critical` และ `next build` ผ่านในเครื่อง (Node 24; CI ใช้ 22); วัด 410 คู่สีด้วย CSS ที่ build แล้ว ต่ำสุด 4.71
+- รีวิวอิสระ: ไม่ได้ทำ (แก้เฉพาะสี ไม่แตะ security/DB/cron/CI gate)
+- ก่อน Stage: diff จาก Production `c8ca03b6…` ไม่แตะ `vercel.json` หรือ `app/api`
+- Staged: `dpl_DeToQswLjTfmtAjiW6mvgEfRd1We` สร้าง 2026-12-22T18:56:24Z (2026-12-23 01:56:24 +07:00) ครั้งเดียวจาก worktree สะอาดที่ `4724c8b9…`; READY, `meta.sourceGitSha` = `4724c8b967f368a7c194038a8b76a82e7af7beea`, alias ของ deployment ว่าง; build log รัน `test:critical` (stock-portfolio@1.44.7)
+- Promoted: **2026-12-22T18:58:28Z (2026-12-23 01:58:28 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` เท่านั้น นอกชั่วโมง cron; เจ้าของอนุมัติ merge+Stage และ Promote แยกกัน
+- หลัง Promote: ทั้งสองโดเมนชี้ `dpl_DeToQswLjTfmtAjiW6mvgEfRd1We`; `/login` 200, `/pin` และ `/daily-actions` แบบไม่ล็อกอินตอบ 307 ทั้งสองโดเมน
+- ตรวจหน้าจริงหลังล็อกอิน (เจ้าของปลดล็อก PIN เอง อ่านอย่างเดียว; สลับโหมดสว่างชั่วคราวในหน้าที่เปิด ไม่บันทึกการตั้งค่า): ป้าย v1.44.7 ทุกหน้า; วัด 12 หน้า รวม 2,192 จุด ผ่าน 4.5 ทั้งหมดใน 9 หน้า; เหลือ 21 จุดต่ำกว่าเกณฑ์ใน 3 หน้า
+- ยังเหลือ (มีอยู่ก่อนรุ่นนี้): ปุ่ม "คำนวณสถานการณ์" หน้าความเสี่ยง 2.66 เพราะ `.risk-dashboard .text-white` ทับสีขาวของ `.bg-blue-700` (เทสต์ใหม่จับการทับกันแบบนี้ไม่ได้); ป้ายข่าวและเปอร์เซ็นต์สีเขียว/เหลืองหน้าพอร์ต 3.91–4.46; ตัวเลขสีเขียวหน้าคำแนะนำวันนี้ 4.3
+- Rollback target: `dpl_8nmx6Ds7SDMdKx672nzJRNxcAkTr` (v1.44.6) — ยังไม่ได้ใช้
+- ไม่ได้ทำ: ดูข้อความที่ขึ้นเฉพาะตอนมีข้อผิดพลาด/บันทึกสำเร็จ ผลหลังกดตรวจหุ้นหรือคำนวณ และสีตอนชี้เมาส์บนหน้าจริง
+- ต่อไป: เวลา Promote ของ v1.44.7 (`2026-12-22T18:58:28Z`) ต้องเพิ่มใน `config/production-releases.ts` ในรุ่นถัดไป
+
 ## Released — v1.44.6 (Production; ไม่มี SQL)
 
 - งาน: หน้า "คำแนะนำวันนี้" ในโหมดสว่าง ข้อความสีอ่อนอ่านไม่ออก (คลาสสีไม่มีสีทดแทนใน `globals.css`) — แก้ข้อความเตือนบันทึกการขาย กล่องระดับราคาและคำเตือนสวนแนวโน้มบนการ์ดช้อนเพิ่ม เกณฑ์ซื้อใน "ดูเหตุผล" และกล่องยืนยันวิเคราะห์ใหม่; สีใหม่จำกัดเฉพาะ `.daily-actions`; เทสต์ใหม่บังคับให้ทุกคลาสสีตัวอักษรในหน้านี้มีสีของโหมดสว่าง; เพิ่มเวลา Promote ของ v1.44.5 ใน `config/production-releases.ts`; ไม่แตะ API กติกาคำแนะนำ Auth/PIN หรือ cron
