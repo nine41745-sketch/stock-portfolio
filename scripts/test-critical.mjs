@@ -356,15 +356,19 @@ assert.match(lightModeCss, /color-scheme: light/, 'Light mode must render native
 
 // Release metadata must match the verified deployment and the owner's scoped gate approval.
 const packageJson = JSON.parse(fs.readFileSync('package.json', 'utf8'))
-assert.equal(packageJson.version, '1.44.7', 'Package version must match the v1.44.7 candidate')
+assert.equal(packageJson.version, '1.44.8', 'Package version must match the v1.44.8 candidate')
 assert.equal(packageJson.overrides?.['cross-spawn'], '^7.1.0', 'cross-spawn must stay on the patched 7.1 line (GHSA-ghv9-86vm-4v8m)')
 const releasePackageLock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'))
 assert.equal(releasePackageLock.version, packageJson.version, 'Lockfile version must match package.json')
 assert.equal(releasePackageLock.packages?.['']?.version, packageJson.version, 'Lockfile root package version must match package.json')
 const releaseTsconfig = JSON.parse(fs.readFileSync('tsconfig.json', 'utf8'))
-assert.deepEqual(releaseTsconfig.compilerOptions?.paths?.['@/config/changelog'], ['./config/changelog-v1447'], 'Version badge must resolve to the v1.44.7 changelog')
+assert.deepEqual(releaseTsconfig.compilerOptions?.paths?.['@/config/changelog'], ['./config/changelog-v1448'], 'Version badge must resolve to the v1.44.8 changelog')
+const currentVersionChangelog1448 = fs.readFileSync('config/changelog-v1448.ts', 'utf8')
+assert.match(currentVersionChangelog1448, /version: 'v1.44.8'/, 'The changelog must document the current version')
+assert.match(currentVersionChangelog1448, /from '\.\/changelog-v1447'/, 'The v1.44.8 changelog must chain from v1.44.7')
+assert.ok(currentVersionChangelog1448.includes('โหมดสว่าง') && currentVersionChangelog1448.includes('ไม่มี SQL'), 'The v1.44.8 changelog must name the light-mode fix')
 const currentVersionChangelog1447 = fs.readFileSync('config/changelog-v1447.ts', 'utf8')
-assert.match(currentVersionChangelog1447, /version: 'v1.44.7'/, 'The changelog must document the current version')
+assert.match(currentVersionChangelog1447, /version: 'v1.44.7'/, 'The changelog must document the previous version')
 assert.match(currentVersionChangelog1447, /from '\.\/changelog-v1446'/, 'The v1.44.7 changelog must chain from v1.44.6')
 assert.ok(currentVersionChangelog1447.includes('โหมดสว่าง') && currentVersionChangelog1447.includes('ไม่มี SQL'), 'The v1.44.7 changelog must name the light-mode fix')
 const currentVersionChangelog1446 = fs.readFileSync('config/changelog-v1446.ts', 'utf8')
@@ -919,7 +923,7 @@ for (const [file, expectedTime] of changelogReleaseTimes) {
   assert.ok(source.includes(`date: '${expectedTime}'`), `${file} must include release time in YYYY-MM-DD HH:MM ICT format`)
 }
 
-assert.deepEqual(tsconfig.compilerOptions?.paths?.['@/config/changelog'], ['./config/changelog-v1447'], 'Current candidate must use the v1.44.7 version badge')
+assert.deepEqual(tsconfig.compilerOptions?.paths?.['@/config/changelog'], ['./config/changelog-v1448'], 'Current candidate must use the v1.44.8 version badge')
 assert.match(releaseChangelog, /date: 'เวลาเดิมใน Changelog — 2026-10-14 03:05 ICT \(ยังไม่มีหลักฐานยืนยันว่าเป็นเวลา Production\)'/, 'v1.34.0 must preserve its stored timestamp and disclose that Production timing is unverified')
 assert.match(latestReleaseChangelog, /date: '\d{4}-\d{2}-\d{2} \d{2}:\d{2} ICT'/, 'v1.35.0 changelog must contain a timestamp in the repository format')
 
