@@ -159,6 +159,47 @@
   outline-color: #1d4ed8;
 }
 
+/* v1.44.7: colours that had no light-mode value (pale warnings on pale cards, dark translucent boxes). An opacity variant
+   such as /80 is its own class and needs its own entry. scripts/test-light-mode-colors.mjs fails when a new one is missing. */
+[data-theme="light"] .text-amber-200,
+[data-theme="light"] .text-amber-400\/80,
+[data-theme="light"] .text-amber-400\/90 { color: #92400e !important; }
+[data-theme="light"] .text-yellow-100,
+[data-theme="light"] .text-yellow-100\/80,
+[data-theme="light"] .text-yellow-200,
+[data-theme="light"] .text-yellow-200\/80,
+[data-theme="light"] .text-yellow-300\/70,
+[data-theme="light"] .text-yellow-600 { color: #854d0e !important; }
+[data-theme="light"] .text-red-200,
+[data-theme="light"] .text-red-200\/80,
+[data-theme="light"] .text-red-300\/70,
+[data-theme="light"] .hover\:text-red-300:hover { color: #991b1b !important; }
+[data-theme="light"] .text-orange-200 { color: #9a3412 !important; }
+[data-theme="light"] .text-green-200 { color: #166534 !important; }
+[data-theme="light"] .text-emerald-200,
+[data-theme="light"] .text-emerald-300,
+[data-theme="light"] .text-emerald-400 { color: #065f46 !important; }
+[data-theme="light"] .text-sky-200 { color: #075985 !important; }
+[data-theme="light"] .text-blue-100\/80,
+[data-theme="light"] .text-blue-300\/70,
+[data-theme="light"] .hover\:text-blue-300:hover,
+[data-theme="light"] .hover\:text-blue-400:hover { color: #1e40af !important; }
+[data-theme="light"] .hover\:text-gray-100:hover,
+[data-theme="light"] .hover\:text-gray-200:hover,
+[data-theme="light"] .hover\:text-gray-300:hover,
+[data-theme="light"] .hover\:text-gray-400:hover { color: #0f172a !important; }
+[data-theme="light"] .bg-gray-900\/30,
+[data-theme="light"] .bg-gray-900\/70 { background-color: #f8fafc !important; }
+[data-theme="light"] .bg-gray-950\/40,
+[data-theme="light"] .bg-gray-950\/70 { background-color: #f8fafc !important; }
+[data-theme="light"] .bg-blue-950\/30 { background-color: #eff6ff !important; }
+[data-theme="light"] .bg-red-950\/30 { background-color: #fef2f2 !important; }
+[data-theme="light"] .hover\:bg-red-900\/40:hover { background-color: #fee2e2 !important; }
+[data-theme="light"] .hover\:bg-gray-700:hover { background-color: #cbd5e1 !important; }
+[data-theme="light"] .hover\:bg-gray-900\/40:hover,
+[data-theme="light"] .hover\:bg-gray-900\/80:hover { background-color: #f1f5f9 !important; }
+[data-theme="light"] .bg-red-700.text-white { color: #ffffff !important; }
+
 /* v1.44.6: pale text on the daily actions page was unreadable on the light cards. Local on purpose, like the risk dashboard. */
 [data-theme="light"] .daily-actions .text-amber-200,
 [data-theme="light"] .daily-actions .hover\:text-amber-200:hover { color: #92400e !important; }
