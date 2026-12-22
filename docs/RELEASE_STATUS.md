@@ -109,6 +109,20 @@
   - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
 - Rollback: revert PR และ Promote deployment ก่อนหน้า
 
+## Released — v1.44.5 (Production; ไม่มี SQL)
+
+- งาน: หน้า "คำแนะนำวันนี้" แสดงคำแนะนำก่อน แล้วย้ายแผง "อารมณ์ตลาดจากข่าว" ไปท้ายหน้า; หุ้น "ถือต่อ" เป็นแถวเดียวต่อตัว กดเพื่อดูเหตุผล (เหตุผลที่ถือ ป้ายพอร์ตเปลี่ยน และเวลาวิเคราะห์เห็นได้โดยไม่ต้องกด); การ์ดขาย/ช้อนเพิ่ม/ยังไม่มีผลวิเคราะห์คงแบบเดิม; เพิ่มเวลา Promote ของ v1.44.4 ใน `config/production-releases.ts`; ไม่แตะ API กติกาคำแนะนำ ด่านซื้อ/ขาย Auth/PIN หรือ cron
+- Merged: PR #340 squash `3b8f0c768850ed6a0b696253b3fe0905561763a3` head `3b24a772d745ef11cbb22870ff44c31730857d42` CI 6/6 ผ่าน; typecheck, eslint (0 error), `npm audit --omit=dev` (0 vulnerabilities), `test:critical` และ `next build` ผ่านในเครื่อง (Node 24; CI ใช้ 22)
+- รีวิวอิสระ: ไม่ได้ทำ (แก้เฉพาะการแสดงผล ไม่แตะ security/DB/cron/CI gate)
+- ก่อน Stage: diff จาก Production `4e9615b4…` ไม่แตะ `vercel.json` หรือ `app/api`; `deploymentEnabled.main` ยังเป็น false
+- Staged: `dpl_9WMi86Ye7UfPnpCumXp5t9hjJxsh` สร้าง 2026-12-22T17:29:05Z (2026-12-23 00:29:05 +07:00) ครั้งเดียวจาก worktree สะอาดที่ `3b8f0c76…`; READY, `meta.sourceGitSha` = `3b8f0c768850ed6a0b696253b3fe0905561763a3`, alias ของ deployment ว่าง; build log รัน `test:critical`
+- Promoted: **2026-12-22T17:42:37Z (2026-12-23 00:42:37 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` เท่านั้น นอกชั่วโมง cron; เจ้าของอนุมัติ merge+Stage และ Promote แยกกัน
+- หลัง Promote: ทั้งสองโดเมนชี้ `dpl_9WMi86Ye7UfPnpCumXp5t9hjJxsh`; `/login` 200, `/pin` และ `/daily-actions` แบบไม่ล็อกอินตอบ 307 ทั้งสองโดเมน
+- ตรวจหน้าจริงหลังล็อกอิน (เจ้าของปลดล็อก PIN เอง อ่านอย่างเดียว): ป้ายเวอร์ชัน v1.44.5; แถวถือต่อพับอยู่ตอนเปิดหน้าและแสดงเหตุผล/เวลา; กดแล้วเห็นเหตุผลครบ; แผงข่าวอยู่ท้ายหน้าและโหลดได้; กว้าง 375 และ 1280 px ไม่ล้นแนวนอน; ไม่มี error ใน console นอกจาก 401 จากการโหลดหน้าก่อนหน้า
+- Rollback target: `dpl_91Bzni3sgRbFSB2Azi7gnSU44LLV` (v1.44.4) — ยังไม่ได้ใช้
+- ไม่ได้ทำ: ดูป้าย "พอร์ตเปลี่ยนหลังวิเคราะห์" บนแถวถือต่อจริงและโหมดสว่างบน Production (ตรวจด้วยข้อมูลสมมติแล้ว)
+- ต่อไป: เวลา Promote ของ v1.44.5 (`2026-12-22T17:42:37Z`) ต้องเพิ่มใน `config/production-releases.ts` ในรุ่นถัดไป
+
 ## Released — v1.44.4 (Production; ไม่มี SQL)
 
 - งาน: อัปเดตแพ็กเกจ patch 4 ตัวรวมในรุ่นเดียว (ไม่มี SQL) — `@supabase/supabase-js` 2.120.0 → 2.120.1 (+ `auth-js`, `functions-js`, `postgrest-js`, `realtime-js`, `storage-js`), `motion` 15.0.2 → 15.0.3 (+ `framer-motion`, `motion-dom`), `@types/react` 19.3.3 → 19.3.4, `postcss` 8.5.34 → 8.5.35; lockfile ทำจาก `main` เอง (เทียบแล้วเปลี่ยนเฉพาะ 11 รายการนี้) แทน Dependabot #331, #333, #334, #335; `package.json` เปลี่ยนเฉพาะเลข `motion` ที่ล็อกตายตัว; assertion ที่ล็อกเวอร์ชันย้ายไปเลขใหม่ (ยังล็อกตายตัว); เพิ่มเวลา Promote ของ v1.44.3 ใน `config/production-releases.ts`; ไม่แตะโค้ดแอป หน้าจอ API cron
