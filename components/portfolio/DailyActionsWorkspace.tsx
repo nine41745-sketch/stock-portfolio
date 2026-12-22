@@ -90,25 +90,33 @@ function fmtDateTime(iso: string | null): string {
 const fmtUsd = (value: number): string => `$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const fmtShares = (value: number): string => value.toLocaleString('en-US', { maximumFractionDigits: 4 })
 
+const isSellRow = (row: ActionPlanRow): boolean => row.group === 'SELL_ALL' || row.group === 'SELL_PARTIAL'
+const isBuyRow = (row: ActionPlanRow): boolean => row.group === 'BUY' || row.group === 'AWAIT_CASH'
+const hasGuardTrace = (row: ActionPlanRow): boolean => row.aiProposedAction !== null && row.guardSteps.length > 0 && row.group !== 'AWAIT_CASH'
+
+// v1.43.3: ถือต่อแยกตามด่านที่เปลี่ยนคำแนะนำ (ด่านล่าสุดเป็นตัวตัดสิน) เพื่อไม่ให้ทุกกรณีดูเหมือน "ไม่ต้องทำอะไร"
+function holdHeadline(row: ActionPlanRow): string {
+  const lastStep = row.guardSteps[row.guardSteps.length - 1]
+  const lastGuard = lastStep?.guard
+  const lastNote = lastStep?.note
+  return (lastGuard === 'SCALE_IN_GUARD' ? scaleInGuardHeadline(lastNote) : lastGuard ? HOLD_GUARD_HEADLINE[lastGuard] : undefined)
+    ?? (row.holdDespiteBuyRule ? 'ถือต่อ · ราคาเข้าเกณฑ์ซื้อ แต่ AI ยังไม่ให้ซื้อ' : 'ถือต่อ · วันนี้ไม่ต้องทำอะไร')
+}
+
 function RowCard({ row, nowMs, weightPct }: { row: ActionPlanRow; nowMs: number; weightPct: number | null }) {
   // v1.41.79: ยอดเงินแสดงตามสกุลที่เลือก (ราคาตอนวิเคราะห์ต่อหุ้นคง USD)
   const amount = useMoneyFormatter(fmtUsd)
   const hasNumbers = row.shares !== null
   // v1.44.0: ช้อนเพิ่ม (รวมที่เคยเป็นรอเงิน) บอกเป็นระดับราคา ไม่มีจำนวนหุ้น/ยอดเงิน; ตัวเลขจำนวนหุ้นเหลือเฉพาะการ์ดขาย
-  const buyCard = row.group === 'BUY' || row.group === 'AWAIT_CASH'
-  const isSell = row.group === 'SELL_ALL' || row.group === 'SELL_PARTIAL'
-  const hasTrace = row.aiProposedAction !== null && row.guardSteps.length > 0 && row.group !== 'AWAIT_CASH'
+  const buyCard = isBuyRow(row)
+  const isSell = isSellRow(row)
+  const hasTrace = hasGuardTrace(row)
   const hasDetails = isSell || buyCard || hasTrace || row.holdDespiteBuyRule !== null || row.reason !== '' || (!hasNumbers && isSell && row.planText !== '')
   // v1.43.2: บรรทัดเดียวบอกว่า "ต้องทำอะไร" — เหตุผล/ตัวเลขประกอบย้ายไปไว้ใน "ดูเหตุผล" (พับไว้)
-  // v1.43.3: ถือต่อแยกตามด่านที่เปลี่ยนคำแนะนำ (ด่านล่าสุดเป็นตัวตัดสิน) เพื่อไม่ให้ทุกกรณีดูเหมือน "ไม่ต้องทำอะไร"
-  const lastGuard = row.guardSteps.length > 0 ? row.guardSteps[row.guardSteps.length - 1]?.guard : undefined
-  const lastNote = row.guardSteps.length > 0 ? row.guardSteps[row.guardSteps.length - 1]?.note : undefined
+  // v1.44.5: ถือต่อไม่ใช้การ์ดนี้แล้ว (ดู HoldRow)
   const headline = buyCard
     ? 'ช้อนเพิ่มได้ · ขนาดแล้วแต่คุณ ดูระดับราคาด้านล่าง'
-    : row.group === 'HOLD'
-      ? (lastGuard === 'SCALE_IN_GUARD' ? scaleInGuardHeadline(lastNote) : lastGuard ? HOLD_GUARD_HEADLINE[lastGuard] : undefined)
-        ?? (row.holdDespiteBuyRule ? 'ถือต่อ · ราคาเข้าเกณฑ์ซื้อ แต่ AI ยังไม่ให้ซื้อ' : 'ถือต่อ · วันนี้ไม่ต้องทำอะไร')
-      : row.group === 'NO_RESULT' ? 'ยังไม่มีผลวิเคราะห์ กด “วิเคราะห์ใหม่”' : null
+    : row.group === 'NO_RESULT' ? 'ยังไม่มีผลวิเคราะห์ กด “วิเคราะห์ใหม่”' : null
   // v1.43.8: ระดับสังเกต — เฉพาะช้อนเพิ่ม/รอเงิน ซ่อนเมื่อผลวิเคราะห์เก่าเกิน 24 ชม. และขึ้นป้ายเหลืองเมื่อเกิน 6 ชม.
   // v1.43.9: บล็อกเดียวกันมีบรรทัดเตือนไล่ราคา (เฉพาะช้อนเพิ่ม) — ใช้กติกาอายุเดียวกัน
   // v1.44.0: บล็อกเดียวของการ์ดช้อนเพิ่ม = ระดับ 1/2/3 + ความเสี่ยง % (แทน "ระดับสังเกต"/เตือนไล่ราคา/ความเสี่ยงเป็น $ เดิม) — ใช้กติกาอายุเดิม
@@ -213,53 +221,88 @@ function RowCard({ row, nowMs, weightPct }: { row: ActionPlanRow; nowMs: number;
       {hasDetails && (
         <details className="mt-2 text-xs">
           <summary className="cursor-pointer text-gray-500 hover:text-gray-300">ดูเหตุผล</summary>
-          <div className="mt-2 space-y-2">
-            {isSell && row.pct !== null && (
-              <p className="text-gray-400" data-testid="daily-action-size">
-                ขนาด {row.pct}% ของหุ้นที่ถือ (ไม่ใช่ของทั้งพอร์ต) · คิดจากจำนวนที่ถือวันนี้
-              </p>
-            )}
-            {buyCard && (
-              <>
-                <p className="text-gray-400" data-testid="daily-action-guard-note">
-                  ด่านกันซื้อซ้ำดูว่าราคาห่างจากไม้ล่าสุดพอหรือยัง (และห่างอย่างน้อย 4 ชม. จากการบันทึกซื้อ) ไม่ได้ดูอายุของไม้ · ขนาดที่ซื้อแล้วแต่คุณ ระบบไม่ได้แนะนำจำนวน
-                </p>
-                <p className="text-gray-400" data-testid="daily-action-limit-note">
-                  ตั้ง limit ล่วงหน้า = ข้ามการประเมินใหม่ (เทรนด์ ข่าว งบอาจเปลี่ยนก่อนถึงระดับ) · ถึงระดับไหนให้กลับมาดูคำแนะนำรอบใหม่ก่อน
-                </p>
-                <p className="text-gray-400" data-testid="daily-action-atr-note">
-                  ระดับล่างสุดที่ใช้ได้ = ต่ำกว่าระดับล่างสุดอย่างน้อย 1 ATR (ATR = ช่วงราคาแกว่งเฉลี่ยรายวัน) · ความเสี่ยง % = 2×ATR · ระดับ 2/3 ห่างกันอย่างน้อย 1 ATR และอยู่ในระยะไม่เกิน 4 ATR หรือ 15% จากราคา
-                </p>
-              </>
-            )}
-            {row.reason && <p className="text-gray-300">{row.reason}</p>}
-            {!hasNumbers && isSell && row.planText && <p className="text-gray-500">แผนจาก AI: {row.planText}</p>}
-
-            {hasTrace && (
-              <p className="text-gray-400" data-testid="daily-action-trace">
-                🤖 AI เสนอ {ACTION_LABEL[row.aiProposedAction as string] ?? row.aiProposedAction} → ระบบสั่ง {ACTION_LABEL[row.action ?? 'HOLD'] ?? row.action} เพราะ{' '}
-                {row.guardSteps.map(step => GUARD_LABEL[step.guard] ?? step.guard).join(' แล้ว ')}
-              </p>
-            )}
-
-            {row.holdDespiteBuyRule && (
-              <div className="text-sky-200" data-testid="daily-action-buy-rule">
-                <p>📋 เข้าเกณฑ์ซื้อ: {row.holdDespiteBuyRule.met.join(' · ')}</p>
-                {/* ถ้า AI เสนอ action อื่นแล้ว guard เปลี่ยนเป็นถือต่อ เหตุผลอยู่ในบรรทัด "AI เสนอ → ระบบสั่ง" ด้านบนแล้ว */}
-                {(row.aiProposedAction === null || row.aiProposedAction === 'HOLD') && (
-                  <p className="mt-1 text-sky-100/80">
-                    {row.holdDespiteBuyRule.holdReason
-                      ? <>AI ให้ถือต่อเพราะ: {row.holdDespiteBuyRule.holdReason}</>
-                      : 'AI ไม่ได้ระบุเหตุผลที่ไม่เลือกซื้อ'}
-                  </p>
-                )}
-                <p className="mt-1 text-[11px] text-gray-500">ระบบตรวจเกณฑ์โดยไม่รวมข่าว · ไม่ใช่คำแนะนำให้ซื้อ</p>
-              </div>
-            )}
-          </div>
+          <ReasonBody row={row} />
         </details>
       )}
     </div>
+  )
+}
+
+// เนื้อหาใน "ดูเหตุผล" ใช้ร่วมกันทั้งการ์ดขาย/ช้อนเพิ่ม และแถวถือต่อ
+function ReasonBody({ row }: { row: ActionPlanRow }) {
+  const isSell = isSellRow(row)
+  const buyCard = isBuyRow(row)
+  const hasNumbers = row.shares !== null
+  const hasTrace = hasGuardTrace(row)
+  return (
+    <div className="mt-2 space-y-2">
+      {isSell && row.pct !== null && (
+        <p className="text-gray-400" data-testid="daily-action-size">
+          ขนาด {row.pct}% ของหุ้นที่ถือ (ไม่ใช่ของทั้งพอร์ต) · คิดจากจำนวนที่ถือวันนี้
+        </p>
+      )}
+      {buyCard && (
+        <>
+          <p className="text-gray-400" data-testid="daily-action-guard-note">
+            ด่านกันซื้อซ้ำดูว่าราคาห่างจากไม้ล่าสุดพอหรือยัง (และห่างอย่างน้อย 4 ชม. จากการบันทึกซื้อ) ไม่ได้ดูอายุของไม้ · ขนาดที่ซื้อแล้วแต่คุณ ระบบไม่ได้แนะนำจำนวน
+          </p>
+          <p className="text-gray-400" data-testid="daily-action-limit-note">
+            ตั้ง limit ล่วงหน้า = ข้ามการประเมินใหม่ (เทรนด์ ข่าว งบอาจเปลี่ยนก่อนถึงระดับ) · ถึงระดับไหนให้กลับมาดูคำแนะนำรอบใหม่ก่อน
+          </p>
+          <p className="text-gray-400" data-testid="daily-action-atr-note">
+            ระดับล่างสุดที่ใช้ได้ = ต่ำกว่าระดับล่างสุดอย่างน้อย 1 ATR (ATR = ช่วงราคาแกว่งเฉลี่ยรายวัน) · ความเสี่ยง % = 2×ATR · ระดับ 2/3 ห่างกันอย่างน้อย 1 ATR และอยู่ในระยะไม่เกิน 4 ATR หรือ 15% จากราคา
+          </p>
+        </>
+      )}
+      {row.reason && <p className="text-gray-300">{row.reason}</p>}
+      {!hasNumbers && isSell && row.planText && <p className="text-gray-500">แผนจาก AI: {row.planText}</p>}
+
+      {hasTrace && (
+        <p className="text-gray-400" data-testid="daily-action-trace">
+          🤖 AI เสนอ {ACTION_LABEL[row.aiProposedAction as string] ?? row.aiProposedAction} → ระบบสั่ง {ACTION_LABEL[row.action ?? 'HOLD'] ?? row.action} เพราะ{' '}
+          {row.guardSteps.map(step => GUARD_LABEL[step.guard] ?? step.guard).join(' แล้ว ')}
+        </p>
+      )}
+
+      {row.holdDespiteBuyRule && (
+        <div className="text-sky-200" data-testid="daily-action-buy-rule">
+          <p>📋 เข้าเกณฑ์ซื้อ: {row.holdDespiteBuyRule.met.join(' · ')}</p>
+          {/* ถ้า AI เสนอ action อื่นแล้ว guard เปลี่ยนเป็นถือต่อ เหตุผลอยู่ในบรรทัด "AI เสนอ → ระบบสั่ง" ด้านบนแล้ว */}
+          {(row.aiProposedAction === null || row.aiProposedAction === 'HOLD') && (
+            <p className="mt-1 text-sky-100/80">
+              {row.holdDespiteBuyRule.holdReason
+                ? <>AI ให้ถือต่อเพราะ: {row.holdDespiteBuyRule.holdReason}</>
+                : 'AI ไม่ได้ระบุเหตุผลที่ไม่เลือกซื้อ'}
+            </p>
+          )}
+          <p className="mt-1 text-[11px] text-gray-500">ระบบตรวจเกณฑ์โดยไม่รวมข่าว · ไม่ใช่คำแนะนำให้ซื้อ</p>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// v1.44.5: ถือต่อ = แถวเดียวต่อตัว กดเพื่อดูเหตุผล — เหตุผลที่ถือ ป้ายพอร์ตเปลี่ยน และเวลาวิเคราะห์ต้องเห็นได้โดยไม่ต้องกด
+function HoldRow({ row }: { row: ActionPlanRow }) {
+  const hasReason = row.reason !== '' || hasGuardTrace(row) || row.holdDespiteBuyRule !== null
+  return (
+    <details className="group border-b border-gray-800 last:border-b-0" data-testid={`daily-action-row-${row.symbol}`}>
+      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 [&::-webkit-details-marker]:hidden" data-testid="daily-action-hold-summary">
+        <span aria-hidden="true" className="text-base leading-none text-gray-400 transition-transform group-open:rotate-90">▸</span>
+        <span className="font-bold text-white sm:w-16">{row.symbol}</span>
+        <span className="ml-auto text-[11px] text-gray-500 sm:order-last" data-testid="daily-action-time">{row.analysedAt ? fmtDateTime(row.analysedAt) : 'ยังไม่เคยวิเคราะห์'}</span>
+        <span className="w-full text-sm text-gray-200 sm:w-auto" data-testid="daily-action-headline">{holdHeadline(row).replace(/^ถือต่อ · /, '')}</span>
+        {row.stale && (
+          <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-300" data-testid="daily-action-stale">
+            ⚠️ พอร์ตเปลี่ยนหลังวิเคราะห์
+          </span>
+        )}
+      </summary>
+      <div className="px-4 pb-3 text-xs">
+        {row.analysedAt && <p className="text-[11px] text-gray-500">{MODE_LABEL[row.mode ?? 'MANUAL'] ?? 'วิเคราะห์เอง'}</p>}
+        {hasReason ? <ReasonBody row={row} /> : <p className="mt-2 text-gray-500">ผลวิเคราะห์นี้ไม่มีเหตุผลเพิ่มเติม</p>}
+      </div>
+    </details>
   )
 }
 
@@ -485,9 +528,15 @@ export default function DailyActionsWorkspace() {
             return (
               <section key={group} className="space-y-2" data-testid={`daily-actions-group-${group}`}>
                 <h2 className="text-sm font-semibold text-gray-300">{GROUP_ICON[group]} {PLAN_GROUP_LABEL[group]} ({rows.length})</h2>
-                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                  {rows.map(row => <RowCard key={row.symbol} row={row} nowMs={nowMs} weightPct={weights[row.symbol.toUpperCase()] ?? null} />)}
-                </div>
+                {group === 'HOLD' ? (
+                  <div className="rounded-xl border border-gray-800 bg-gray-900/40" data-testid="daily-actions-hold-list">
+                    {rows.map(row => <HoldRow key={row.symbol} row={row} />)}
+                  </div>
+                ) : (
+                  <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                    {rows.map(row => <RowCard key={row.symbol} row={row} nowMs={nowMs} weightPct={weights[row.symbol.toUpperCase()] ?? null} />)}
+                  </div>
+                )}
               </section>
             )
           })}

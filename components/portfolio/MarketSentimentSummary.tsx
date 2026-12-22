@@ -39,7 +39,7 @@ export default function MarketSentimentSummary() {
   }, [])
 
   return (
-    <section aria-labelledby="market-sentiment-title" className="mb-4 rounded-xl border border-gray-800 bg-gray-900/50 p-4" data-testid="market-sentiment-summary">
+    <section aria-labelledby="market-sentiment-title" className="mt-6 rounded-xl border border-gray-800 bg-gray-900/50 p-4" data-testid="market-sentiment-summary">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 id="market-sentiment-title" className="text-sm font-semibold text-white">🧠 อารมณ์ตลาดจากข่าว</h2>
         <Link href="/intelligence" className="text-xs font-semibold text-blue-400 hover:text-blue-300">ดูวิเคราะห์ตลาดเต็ม →</Link>
