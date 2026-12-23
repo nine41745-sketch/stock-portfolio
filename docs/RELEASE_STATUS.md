@@ -109,6 +109,27 @@
   - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
 - Rollback: revert PR และ Promote deployment ก่อนหน้า
 
+## Released — v1.44.10 รวม v1.44.9 (Production; มี SQL ของ v1.44.9)
+
+- งาน v1.44.9: จำกัดสิทธิ์ตารางของ `anon`/`authenticated` ใน 12 ตารางให้เหลือเท่าที่แอปใช้ (มี SQL; ไม่เปลี่ยนโค้ดแอปที่เรียกฐานข้อมูล) — ปิดข้อค้างที่พบตอนตรวจ v1.43.0
+- งาน v1.44.10 (ไม่มี SQL): ชื่อปุ่ม 3 ปุ่มสำหรับโปรแกรมอ่านหน้าจอตรงกับข้อความที่เห็น และโครงรายการในแผงพื้นฐาน; ปรับ Authenticated Browser QA ให้ตรงกับหน้าจอปัจจุบัน และเพิ่มเทสต์การบันทึกกับการถูกปฏิเสธสิทธิ์
+- Merged: PR #350 squash `4efac08032fd84941afea064e3045a5b9a844010` head `0f86783db418ba7e80b1fff2f4b46daa9cecd76a`; PR #351 squash `d7355bfe5c02445a3e9e386af7b1b64026b9132f` head `209f5014f4de50c84e2a2837be92429608cc1e0c`; CI 6/6 ผ่านทั้งสอง PR
+- รีวิวอิสระ: APPROVE WITH NITS ทั้งสอง PR ที่ head ข้างต้น ไม่มีข้อที่บล็อก
+- Authenticated Browser QA ก่อนรัน SQL บน Production: run 51266893222 ที่ `4efac080…` ไม่ผ่าน (เทสต์เก่าไม่ตรงหน้า PIN) จึงแก้เทสต์ใน PR #351; run 51275434751 ที่ `d7355bfe…` ผ่าน 94 รายการ กับฐานจำลองที่มีสิทธิ์ชุดใหม่
+- Migration (เจ้าของอนุมัติแยก): `supabase/migration_table_privileges_v1.44.9.sql` รันบน Production ทั้งไฟล์ผ่าน Supabase `execute_sql` (ไม่มีรายการใน migration history) เมื่อ **2026-12-23T19:20:29Z (2026-12-24 02:20:29 +07:00)** นอกชั่วโมง cron สำเร็จ; ครั้งแรกหน้าต่างยืนยันของเครื่องมือหมดอายุ จึงไม่มีอะไรถูกรัน และตรวจแล้วว่าฐานยังเหมือนเดิมก่อนรันจริง
+  - ก่อนรัน (อ่านอย่างเดียว): เก็บผล `snapshot_table_privileges_v1.44.9.sql` ไว้ในเครื่อง; ด่าน preflight ผ่าน; เจ้าของตาราง RLS และข้อความ policy ตรงกับที่ไฟล์ verify คาด; รายการ GRANT ใน rollback ตรงกับสิทธิ์จริงก่อนรัน
+  - หลังรัน: `verify_table_privileges_v1.44.9.sql` ผ่านครบ 18 ตาราง; `anon` ไม่มีสิทธิ์ในตารางใดของ schema `public`; Supabase security advisor เหลือ WARN เดียว (leaked password protection ปิดอยู่) และ INFO "RLS enabled, no policy" 4 ตารางที่ตั้งใจปิด
+  - ตรวจหน้าจริงบน v1.44.8 หลังรัน SQL (เจ้าของปลดล็อก PIN เอง อ่านอย่างเดียว): เปิด 13 หน้า คำขอ API ตอบ 200 ทั้งหมด; เจ้าของบันทึกโน้ตเอง 1 ครั้งสำเร็จ; log ไม่พบคำขอที่ถูกปฏิเสธหรือ error ถึง 2026-12-23T19:30Z
+- ตั้งค่า Supabase Auth: เจ้าของปิดการสมัครบัญชีใหม่เอง (2026-12-24 +07:00); ตรวจจาก `/auth/v1/settings` ได้ `disable_signup: true`
+- ก่อน Stage: diff จาก Production `31e95e09…` ไม่แตะ `vercel.json` หรือ `app/api`; `deploymentEnabled.main` ยังเป็น false
+- Staged: `dpl_4xZ9NPrGSh7GUVgkkVhbo2aFHRDz` สร้าง 2026-12-23T19:30:43Z (2026-12-24 02:30:43 +07:00) ครั้งเดียวจาก worktree สะอาดที่ `d7355bfe…`; READY, `meta.sourceGitSha` = `d7355bfe5c02445a3e9e386af7b1b64026b9132f`, alias ของ deployment ว่าง; build log รัน `test:critical` (stock-portfolio@1.44.10)
+- Promoted: **2026-12-23T19:32:42Z (2026-12-24 02:32:42 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` เท่านั้น นอกชั่วโมง cron; เจ้าของอนุมัติ merge, SQL, Stage และ Promote แยกกัน
+- หลัง Promote: ทั้งสองโดเมนชี้ `dpl_4xZ9NPrGSh7GUVgkkVhbo2aFHRDz`; `/login` 200, `/pin` และ `/daily-actions` แบบไม่ล็อกอินตอบ 307 ทั้งสองโดเมน
+- ตรวจหน้าจริงหลังล็อกอิน (อ่านอย่างเดียว): ป้าย v1.44.10; ชื่อปุ่มทั้ง 3 ปุ่มถูกต้อง; หน้าพอร์ต ศูนย์ลงทุน และความเสี่ยง คำขอ API ตอบ 200 ทั้งหมด
+- Rollback target: `dpl_6PE2kWXTek6dzdVAfFg5S4BANfxs` (v1.44.8) — ยังไม่ได้ใช้; ใช้งานได้กับสิทธิ์ชุดใหม่ จึงไม่ต้องย้อน SQL เมื่อย้อนโค้ด; `rollback_table_privileges_v1.44.9.sql` เปิดสิทธิ์กว้างกลับ ต้องอนุมัติแยก
+- ไม่ได้ทำ: ดูแผงพื้นฐานบนหน้าจริง; บันทึกตั้งค่า หุ้น และกฎบน Production (มีเฉพาะผลจากฐานจำลอง); ดูผล cron รอบแรกหลังเปลี่ยนสิทธิ์
+- ต่อไป: เวลา Promote ของ v1.44.9 และ v1.44.10 (`2026-12-23T19:32:42Z`) ต้องเพิ่มใน `config/production-releases.ts` ในรุ่นถัดไป; ข้อสังเกตระดับต่ำของผู้ตรวจ (เทสต์สิทธิ์ 2 จาก 13 รายการพิสูจน์ได้แค่ RLS, ตัวนับ PIN และอัตราแลกเปลี่ยน, การสแกนโค้ดบางรูปแบบ)
+
 ## Released — v1.44.8 (Production; ไม่มี SQL)
 
 - งาน: เก็บจุดที่ยังอ่านยากในโหมดสว่างจาก v1.44.7 — ปุ่ม "คำนวณสถานการณ์" หน้าความเสี่ยงกลับเป็นตัวหนังสือขาว (`.risk-dashboard .text-white` ทับกฎปุ่มสีทึบ) และ `text-green-400`/`text-yellow-400` เข้มขึ้นหนึ่งระดับทุกหน้า; เทสต์จับกรณีสีเฉพาะหน้าทับสีขาวของปุ่ม; เพิ่มเวลา Promote ของ v1.44.7 ใน `config/production-releases.ts`; ไม่แตะ API กติกาคำแนะนำ Auth/PIN cron หรือ dependency
