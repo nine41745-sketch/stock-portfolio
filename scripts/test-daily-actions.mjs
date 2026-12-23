@@ -278,7 +278,7 @@ assert.ok(holdClosed.includes('{row.symbol}') && holdClosed.includes('holdHeadli
 assert.ok(!/truncate|line-clamp/.test(holdClosed), 'the hold reason wraps, it is never cut')
 assert.ok(holdRow.indexOf('<ReasonBody row={row} />') > holdRow.indexOf('</summary>'), 'opening the row shows the same reasons as the other cards')
 assert.equal(workspace.split('<ReasonBody row={row} />').length - 1, 2, 'both the cards and the HOLD rows use the shared reasons')
-assert.ok(/group === 'HOLD' \? \([\s\S]{0,300}<HoldRow key=\{row\.symbol\} row=\{row\} \/>[\s\S]{0,200}\) : \([\s\S]{0,200}<RowCard /.test(workspace), 'only HOLD is folded; sell, buy and no-result keep the full card')
+assert.ok(/group === 'HOLD' \? \([\s\S]{0,300}<HoldRow key=\{row\.symbol\} row=\{row\} [^\n]*\/>[\s\S]{0,200}\) : \([\s\S]{0,200}<RowCard /.test(workspace), 'only HOLD is folded; sell, buy and no-result keep the full card')
 
 // ---------- v1.44.6: every coloured text on the page has a light-mode colour (an opacity variant such as /90 does not inherit the plain one) ----------
 const pageCss = read('app/globals.css')

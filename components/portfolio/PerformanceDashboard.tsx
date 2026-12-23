@@ -322,6 +322,8 @@ export default function PerformanceDashboard() {
   }
 
   const summary = data.summary
+  // v1.45.0: หน้านี้นับจากรายการแรกที่บันทึกในแอป ส่วนหน้าพอร์ตเทียบกับเงินลงทุนสะสม — บอกให้ชัดว่าเป็นคนละฐาน (สูตรเดิม)
+  const ledgerSince = data.history.start_date && !data.history.truncated ? `นับจากรายการแรกที่บันทึก ${dateLabel(data.history.start_date)}` : 'นับเฉพาะรายการที่บันทึกในแอป'
   const noLedger = data.by_symbol.length === 0 && data.closed_trades.length === 0 && summary.opening_cost === 0 && summary.gross_buys === 0
 
   return (
@@ -366,13 +368,17 @@ export default function PerformanceDashboard() {
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="มูลค่าหุ้น" value={money(summary.market_value)} sub={`ต้นทุนคงเหลือ ${money(summary.open_cost)}`} />
-        <StatCard label="P/L รวม" value={money(summary.total_pnl)} valueClass={pnlClass(summary.total_pnl)} sub="รับรู้แล้ว + ยังไม่รับรู้ + ปันผล" />
+        <StatCard label="P/L รวม" value={money(summary.total_pnl)} valueClass={pnlClass(summary.total_pnl)} sub={`รับรู้แล้ว + ยังไม่รับรู้ + ปันผล · ${ledgerSince}`} />
         <StatCard label="กำไร/ขาดทุนที่รับรู้" value={money(summary.realized_pnl)} valueClass={pnlClass(summary.realized_pnl)} sub={`FIFO · ${summary.closed_trades} รายการขาย`} />
         <StatCard label="กำไร/ขาดทุนที่ยังไม่รับรู้" value={money(summary.unrealized_pnl)} valueClass={pnlClass(summary.unrealized_pnl)} sub="หุ้นที่ยังถืออยู่" />
         <StatCard label="Win Rate" value={summary.win_rate_pct === null ? '—' : `${summary.win_rate_pct.toFixed(1)}%`} ring={summary.win_rate_pct === null ? undefined : <CircularProgress value={summary.win_rate_pct} colorClassName={summary.win_rate_pct >= 50 ? 'text-green-400' : 'text-yellow-400'} />} sub={`${summary.wins} ดีลกำไร ÷ ${summary.closed_trades} ดีลปิดทั้งหมด (รวมดีลเสมอ) · นับจาก SELL ที่ FIFO ยอมรับ`} />
         <StatCard label="กระแสเงินสุทธิ" value={money(summary.net_cash_flow)} sub={`ฝาก ${money(summary.deposits)} · ถอน ${money(summary.withdrawals)}`} />
         <StatCard className="col-span-2" label="มูลค่ารวมตามระบบ" value={money(data.balances.configured_total_value)} sub={`หุ้น + เงินสด Dime ${money(data.balances.dime_balance)}`} />
       </section>
+
+      <p className="text-xs text-gray-400" data-testid="performance-pnl-basis">
+        “P/L รวม” ในหน้านี้เป็นคนละตัวกับ “ผลตอบแทนจากเงินลงทุน” ใน<Link href="/dashboard" className="underline hover:text-gray-300">หน้าพอร์ต</Link> ซึ่งเอาหุ้น + เงินสด Dime เทียบกับเงินลงทุนสะสม จึงรวมผลก่อนเริ่มบันทึกในแอปด้วย ตัวเลขต่างกันได้ ไม่ใช่ข้อผิดพลาด
+      </p>
 
       <section aria-labelledby="advanced-trade-stats-title" className="space-y-3 rounded-xl border border-gray-800 bg-gray-900/40 p-4 sm:p-5">
         <div>
