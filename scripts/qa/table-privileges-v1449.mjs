@@ -230,19 +230,36 @@ try {
   for (const path of ['verify_bootstrap_security.sql', 'verify_least_privilege.sql', 'verify_portfolio_watchlist_v1.35.0.sql']) { stage = path; sql(file('supabase/' + path)) }
   pass('older security verifiers still pass')
 
+  stage = 'rollback-drift'
+  for (const [change, undo] of [['GRANT SELECT ON public.portfolios TO anon;', 'REVOKE SELECT ON public.portfolios FROM anon;'], ['GRANT INSERT ON public.holdings TO authenticated;', 'REVOKE INSERT ON public.holdings FROM authenticated;']]) {
+    sql(change); const drifted = snapshot(); refused(rollback, /Wrong privilege/); assert.deepEqual(snapshot(), drifted); sql(undo)
+  }
   stage = 'rollback'
   sql(rollback); assert.deepEqual(snapshot(), before); assert.equal(rows(), rowsBefore)
-  refused(rollback, /nothing to roll back/); assert.deepEqual(snapshot(), before)
+  refused(rollback, /Wrong privilege/); assert.deepEqual(snapshot(), before)
   sql(forward); sql(verify); assert.deepEqual(snapshot(), after)
-  pass('rollback restores the exact earlier state, refuses a second run, and the migration applies again')
+  pass('rollback refuses a changed state, restores the exact earlier one, refuses a second run, and the migration applies again')
 
   stage = 'verifier-sensitivity'
   for (const [change, undo] of [['GRANT DELETE ON public.holdings TO anon;', 'REVOKE DELETE ON public.holdings FROM anon;'], ['GRANT MAINTAIN ON public.watchlist TO authenticated;', 'REVOKE MAINTAIN ON public.watchlist FROM authenticated;'],
     ['REVOKE UPDATE ON public.holdings FROM authenticated;', 'GRANT UPDATE ON public.holdings TO authenticated;'], ['GRANT SELECT (price) ON public.price_cache TO anon;', 'REVOKE SELECT (price) ON public.price_cache FROM anon;']]) {
     sql(change); refused(verify, /Wrong privilege|Column privilege/); sql(undo)
   }
-  assert.deepEqual(snapshot(), after)
-  pass('verifier notices an extra privilege, a missing one and a column grant')
+  const drift = [
+    ['ALTER POLICY holdings_select_own ON public.holdings USING (true);', 'ALTER POLICY holdings_select_own ON public.holdings USING (auth.uid() = user_id);', /Unexpected policy rule/],
+    ['ALTER POLICY holdings_update_own ON public.holdings WITH CHECK (true);', 'ALTER POLICY holdings_update_own ON public.holdings WITH CHECK (auth.uid() = user_id);', /Unexpected policy rule/],
+    ['ALTER POLICY analysis_cron_runs_select_own ON public.analysis_cron_runs USING (auth.uid() = user_id OR portfolio_id IS NULL);', `ALTER POLICY analysis_cron_runs_select_own ON public.analysis_cron_runs USING (auth.uid() = user_id AND (portfolio_id IS NULL OR EXISTS (SELECT 1 FROM public.portfolios p WHERE p.id = portfolio_id AND p.user_id = auth.uid())));`, /Unexpected policy rule/],
+    ['CREATE POLICY loose ON public.portfolios FOR SELECT USING (true);', 'DROP POLICY loose ON public.portfolios;', /Unexpected policy:/],
+    ['CREATE POLICY user_pin_security_select_own ON public.user_pin_security FOR SELECT USING (auth.uid() = user_id);', 'DROP POLICY user_pin_security_select_own ON public.user_pin_security;', /Unexpected policy:/],
+    ['GRANT ALL ON public.trade_plans TO anon;', 'REVOKE ALL ON public.trade_plans FROM anon;', /Wrong privilege: anon trade_plans/],
+    ['GRANT INSERT ON public.portfolio_capital_movements TO authenticated;', 'REVOKE INSERT ON public.portfolio_capital_movements FROM authenticated;', /Wrong privilege/],
+    ['ALTER TABLE public.trade_plans DISABLE ROW LEVEL SECURITY;', 'ALTER TABLE public.trade_plans ENABLE ROW LEVEL SECURITY;', /RLS is off/],
+    ['CREATE TABLE public.tp_unlisted (id int); GRANT SELECT ON public.tp_unlisted TO anon;', 'DROP TABLE public.tp_unlisted;', /Wrong privilege: anon tp_unlisted/],
+    ['CREATE VIEW public.tp_view AS SELECT * FROM public.holdings; GRANT SELECT ON public.tp_view TO authenticated;', 'DROP VIEW public.tp_view;', /Wrong privilege: authenticated tp_view/],
+  ]
+  for (const [change, undo, message] of drift) { stage = 'verifier: ' + change; sql(change); refused(verify, message); sql(undo) }
+  assert.deepEqual(snapshot(), after); sql(verify)
+  pass(`verifier notices an extra privilege, a missing one, a column grant and ${drift.length} later changes to policies, older tables, new tables and views`)
 } catch (error) { failure = error; console.error(`FAIL ${stage}: ${error.message}`) } finally {
   if (resource) {
     assertOwned(JSON.parse(docker(['inspect', resource.id]).stdout)[0], { ...resource, run })
