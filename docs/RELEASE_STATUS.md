@@ -109,6 +109,21 @@
   - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
 - Rollback: revert PR และ Promote deployment ก่อนหน้า
 
+## Released — v1.44.11 (Production; ไม่มี SQL; แก้ลำดับการดึงข้อมูลใน cron ก่อนตลาดเปิด)
+
+- งาน: วันประกาศงบของหุ้นที่ถืออยู่ไม่ครบในปฏิทิน แจ้งเตือน และตัวกระตุ้นก่อนตลาดเปิด เพราะขอปฏิทินงบทั้งตลาดในคำขอเดียว เปลี่ยนเป็นขอทีละตัว ลองซ้ำ 1 ครั้งเมื่อล้มเหลว และแยก "ไม่มีวัน" ออกจาก "โหลดไม่สำเร็จ"; เพิ่ม CPI ปี 2027 ครบ 12 ครั้งตาม BLS; ปรับ FOMC ปี 2027 ตามประกาศของเฟด 2026-11-12 และเพิ่มรอบ 25–26 ม.ค. 2028; การประชุมเฟดแสดงจนถึงวันประกาศผล; เพิ่มเวลา Promote ของ v1.44.9 และ v1.44.10 ใน `config/production-releases.ts`
+- `app/api/cron/premarket-analyze/route.ts`: ขอวันประกาศงบหลังได้ราคา แทนการขอพร้อมกัน; ไม่แตะการยืนยันตัวตน ช่วงเวลา การบันทึกผล หรือตารางใน `vercel.json`
+- Merged: PR #353 squash `6d33ab4ab577c4c7bd592da0da106799fb81312b` head `3fa26a849bfe27d0b82d9189c4851cd22aa25990`; CI 6/6 ผ่าน และ CI ของ main ที่ squash SHA ผ่าน; ในเครื่อง (Node 22.23.4) eslint 0 error, typecheck, `test:critical` 56/56 คำสั่ง, `next build` ผ่าน และ `npm audit --omit=dev` 0 vulnerabilities
+- รีวิวอิสระ: APPROVE WITH NITS สองรอบ (`dae68bb0…` แล้วแก้ข้อสังเกตและตรวจซ้ำที่ head `3fa26a84…`) ไม่มีข้อที่บล็อก; assertion เดิมที่บังคับให้ขอทั้งตลาดครั้งเดียวเปลี่ยนเป็นบังคับให้ทุกคำขอระบุหุ้น พร้อมเทสต์พฤติกรรมใหม่ `scripts/test-earnings-calendar.mjs`
+- ก่อน Stage: diff จาก Production `d7355bfe…` แตะ cron handler ไฟล์เดียวตามข้างบน เจ้าของทราบก่อนอนุมัติ; ไม่แตะ `vercel.json`, Auth/PIN หรือ SQL; `deploymentEnabled.main` ยังเป็น false
+- Staged: `dpl_HexTKhRMJbfYScNTZGwZmBCb1XMq` สร้าง 2026-12-23T20:11:36Z (2026-12-24 03:11 +07:00) ครั้งเดียวจาก worktree สะอาดที่ `6d33ab4a…`; READY, `meta.sourceGitSha` = `6d33ab4ab577c4c7bd592da0da106799fb81312b`, alias ของ deployment ว่าง; build log รัน `test:critical` รวมเทสต์ใหม่
+- Promoted: **2026-12-23T20:14:18Z (2026-12-24 03:14:18 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` เท่านั้น นอกชั่วโมง cron; เจ้าของอนุมัติ merge+Stage และ Promote แยกกัน
+- หลัง Promote: ทั้งสองโดเมนชี้ `dpl_HexTKhRMJbfYScNTZGwZmBCb1XMq`; `/login` 200, `/pin`, `/daily-actions` และ `/calendar` แบบไม่ล็อกอินตอบ 307 ทั้งสองโดเมน
+- ตรวจหน้าจริงหลังล็อกอิน (อ่านอย่างเดียว เฉพาะ `/calendar`): วันประกาศงบที่เคยขาดขึ้นครบตรงกับผลรายตัว, แสดงรายชื่อที่ไม่พบวัน, CPI และ FOMC พร้อมเวลาไทยถูกต้อง, ไม่มีคำเตือนโหลดข้อมูลไม่สำเร็จ
+- Rollback target: `dpl_4xZ9NPrGSh7GUVgkkVhbo2aFHRDz` (v1.44.10) — ยังไม่ได้ใช้; ไม่ต้องย้อนข้อมูล
+- ไม่ได้ทำ: ดูผลรอบ cron จริงด้วยโค้ดใหม่; ดูหน้าแจ้งเตือนบนหน้าจริง; Authenticated Browser QA ที่ SHA นี้
+- ต่อไป: เวลา Promote (`2026-12-23T20:14:18Z`) ต้องเพิ่มใน `config/production-releases.ts` ในรุ่นถัดไป; ข้อสังเกตระดับต่ำของผู้ตรวจ (จำกัดเวลารอต่อคำขอ Finnhub, เรียงลำดับคำขอใน `lib/alerts-data.ts` แบบเดียวกับ cron, เทสต์เวลารอก่อนลองซ้ำและวันเริ่มประชุมปี 2028); เพดาน 60 คำขอต่อนาทียังมีผลเมื่อหุ้นรวมทุกพอร์ตมีมากและไม่มีแคช
+
 ## Released — v1.44.10 รวม v1.44.9 (Production; มี SQL ของ v1.44.9)
 
 - งาน v1.44.9: จำกัดสิทธิ์ตารางของ `anon`/`authenticated` ใน 12 ตารางให้เหลือเท่าที่แอปใช้ (มี SQL; ไม่เปลี่ยนโค้ดแอปที่เรียกฐานข้อมูล) — ปิดข้อค้างที่พบตอนตรวจ v1.43.0
