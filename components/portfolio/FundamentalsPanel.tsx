@@ -176,7 +176,7 @@ export default function FundamentalsPanel() {
               <dl className="mt-3 grid grid-cols-2 gap-2">
                 {(['eps', 'pe', 'ps', 'pb'] as const).map(id => {
                   const item = result.observations.find(observation => observation.id === id && observation.period === 'TTM')
-                  return <div key={id} className="rounded-lg bg-white p-2 dark:bg-gray-950"><dt className="text-xs text-gray-600 dark:text-gray-300">{METRIC_LABELS[id]} · TTM</dt><dd className="break-words font-medium">{item ? formatValue(item) : '—'}</dd><span className="text-xs text-gray-600 dark:text-gray-300">{item?.value != null ? 'Finnhub' : STATUS_LABELS[result.providerStatus === 'available' ? 'missing' : result.providerStatus]}</span></div>
+                  return <div key={id} className="rounded-lg bg-white p-2 dark:bg-gray-950"><dt className="text-xs text-gray-600 dark:text-gray-300">{METRIC_LABELS[id]} · TTM</dt><dd className="break-words font-medium">{item ? formatValue(item) : '—'}</dd><dd className="text-xs text-gray-600 dark:text-gray-300">{item?.value != null ? 'Finnhub' : STATUS_LABELS[result.providerStatus === 'available' ? 'missing' : result.providerStatus]}</dd></div>
                 })}
               </dl>
               <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">ตัวเลขที่ไม่พบจะแสดงเป็นขีด ไม่ใช่ศูนย์ · เวลาต้นทางของ Metrics ยังไม่ทราบ</p>

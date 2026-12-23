@@ -154,7 +154,7 @@ export default function AppTabs() {
               onClick={toggleTheme}
               className="min-h-9 rounded-lg border border-gray-700 bg-gray-950 px-3 py-1.5 text-xs font-semibold text-gray-300 hover:bg-gray-800 hover:text-white"
               title={theme === 'light' ? 'โหมดปัจจุบัน: สว่าง · กดเพื่อเปลี่ยนเป็นมืด' : 'โหมดปัจจุบัน: มืด · กดเพื่อเปลี่ยนเป็นสว่าง'}
-              aria-label={theme === 'light' ? 'โหมดสว่าง กดเพื่อเปลี่ยนเป็นโหมดมืด' : 'โหมดมืด กดเพื่อเปลี่ยนเป็นโหมดสว่าง'}
+              aria-label={theme === 'light' ? 'สว่าง · โหมดปัจจุบัน กดเพื่อเปลี่ยนเป็นโหมดมืด' : 'มืด · โหมดปัจจุบัน กดเพื่อเปลี่ยนเป็นโหมดสว่าง'}
             >
               {theme === 'light' ? '☀️ สว่าง' : '🌙 มืด'}
             </button>

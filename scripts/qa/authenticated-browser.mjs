@@ -769,8 +769,9 @@ try {
  assert.equal(Number((await readJson('/api/user-settings')).cash_balance??0),0,'Portfolio A must not receive portfolio B settings')
 
  // The same user calling PostgREST directly must be stopped by table privileges (42501), not by an empty RLS result.
+ const anonKey=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
  const direct=(token,method,path,body)=>fetch(new URL('/rest/v1/'+path,sb),localFetchOptions({method,
-  headers:{apikey:process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,authorization:'Bearer '+token,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})}))
+  headers:{apikey:anonKey,authorization:'Bearer '+token,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})}))
  const own=`user_id=eq.${encodeURIComponent(qaUser.id)}`
  const forbidden=[
   ['GET','user_pin_security?select=user_id'],['PATCH',`user_pin_security?${own}`,{failed_attempts:0}],['DELETE',`user_pin_security?${own}`],
@@ -786,7 +787,7 @@ try {
   assert.equal((await response.json()).code,'42501',`${method} ${path.split('?')[0]} must be refused by privilege`)
  }
  for(const table of ['holdings','portfolios','user_settings','scratchpad_notes','user_pin_security','price_cache','daily_analyses','watchlist']){
-  const response=await direct(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,'GET',`${table}?select=*`)
+  const response=await direct(anonKey,'GET',`${table}?select=*`)
   assert.equal(response.status,401,`Anonymous read of ${table} must be refused; received ${response.status}`)
   assert.equal((await response.json()).code,'42501',`Anonymous read of ${table} must be refused by privilege`)
  }
