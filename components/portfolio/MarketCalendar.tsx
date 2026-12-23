@@ -8,6 +8,7 @@ interface CalendarResponse {
   generatedAt: string
   trackedSymbols: string[]
   events: MarketCalendarEvent[]
+  earningsWithoutDate: string[]
   warnings: string[]
   calendarMetadata: {
     macroScheduleVerifiedAt: string
@@ -59,6 +60,7 @@ const NOTE_TH: Record<string, string> = {
   'Tentative until confirmed by the preceding meeting.': 'วันประชุมยังไม่ยืนยัน จะยืนยันในการประชุมครั้งก่อนหน้า',
   'SEP meeting; tentative until confirmed.': 'รอบที่เฟดประกาศประมาณการเศรษฐกิจ (SEP) วันประชุมยังไม่ยืนยัน',
   'Tentative until confirmed.': 'วันประชุมยังไม่ยืนยัน',
+  'Policy strategy discussion; no rate decision is scheduled.': 'หารือกลยุทธ์นโยบายการเงิน ไม่มีกำหนดประกาศดอกเบี้ย วันประชุมยังไม่ยืนยัน',
   'Company earnings calendar; verify close to the event because schedules can change.': 'วันประกาศงบจากปฏิทินบริษัท ควรตรวจอีกครั้งใกล้วันจริง เพราะตารางอาจเปลี่ยน',
   'Macro dates are a static snapshot of official published schedules; re-check official sources before acting.': 'วันที่ FOMC และ CPI เป็นภาพที่บันทึกไว้จากตารางทางการ ควรตรวจแหล่งทางการอีกครั้งก่อนตัดสินใจ',
 }
@@ -76,6 +78,7 @@ function noteTh(note: string | null): string | null {
 
 function eventTitleTh(event: { type: string; title: string }): string {
   if (event.type === 'EARNINGS') return 'ประกาศงบ'
+  if (event.title === 'FOMC Strategy Meeting') return 'ประชุม FOMC เรื่องกลยุทธ์ (ไม่ประกาศดอกเบี้ย)'
   if (event.type === 'FOMC') return 'ประชุม FOMC (นโยบายดอกเบี้ยของเฟด)'
   const cpi = /^US CPI — ([A-Za-z]+) (\d{4})$/.exec(event.title)
   const monthIndex = cpi ? MONTHS_EN.indexOf(cpi[1]) : -1
@@ -209,6 +212,12 @@ export default function MarketCalendar() {
             {data.warnings.map(warning => <li key={warning}>• {warning}</li>)}
           </ul>
         </section>
+      )}
+
+      {data.earningsWithoutDate.length > 0 && (
+        <p className="text-xs text-gray-400" data-testid="calendar-earnings-without-date">
+          ยังไม่มีวันประกาศงบใน 60 วันข้างหน้า: <span className="font-semibold text-gray-300">{data.earningsWithoutDate.join(', ')}</span>
+        </p>
       )}
 
       <section className="space-y-3">

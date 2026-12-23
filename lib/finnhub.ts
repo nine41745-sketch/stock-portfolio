@@ -7,8 +7,7 @@ import { sanitizeWeek52 } from '@/lib/week52'
 const BASE = 'https://finnhub.io/api/v1'
 const KEY  = process.env.FINNHUB_API_KEY!
 
-// Keep bursts bounded. Alerts/Calendar additionally use one shared earnings-calendar
-// request instead of one earnings request per symbol.
+// Keep bursts bounded: every multi-symbol helper here works in small groups.
 const CHUNK_SIZE = 6
 const CHUNK_DELAY_MS = 250
 const delay = (ms: number) => new Promise(r => setTimeout(r, ms))
@@ -181,28 +180,8 @@ export interface UpcomingEarnings {
   hour: string | null    // 'bmo' (before market open) | 'amc' (after close) | 'dmh' (during hours) | null
 }
 
-interface EarningsCalendarRow {
-  symbol?: string
-  date?: string
-  hour?: string
-}
-
 function fmtDate(d: Date): string {
   return d.toISOString().split('T')[0]
-}
-
-function daysUntilDate(date: string, today: Date): number {
-  const [year, month, day] = date.split('-').map(Number)
-  const todayUtc = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
-  const eventUtc = Date.UTC(year, month - 1, day)
-  return Math.round((eventUtc - todayUtc) / 86400000)
-}
-
-function toUpcomingEarnings(row: EarningsCalendarRow, today: Date): UpcomingEarnings | null {
-  if (!row.date || !/^\d{4}-\d{2}-\d{2}$/.test(row.date)) return null
-  const daysUntil = daysUntilDate(row.date, today)
-  if (daysUntil < 0) return null
-  return { date: row.date, daysUntil, hour: row.hour ?? null }
 }
 
 // เช็ควันประกาศผลประกอบการที่ใกล้ที่สุด — ใช้เตือนความเสี่ยงก่อน AI วิเคราะห์
@@ -233,41 +212,28 @@ export async function getUpcomingEarningsStatus(symbol: string, context?: Discov
   }
 }
 
-// Alerts/Calendar needs earnings for many tracked symbols at once. Finnhub's calendar
-// endpoint can return the date range in one response, so filter that response locally
-// instead of issuing one request per ticker.
+// v1.44.11: many symbols are asked one by one, in small groups. The former single request for the whole market
+// came back incomplete: symbols that report earlier in the 60-day window were missing without any error.
+// Each answer is cached for 6 hours, and a failed lookup stays 'unknown' instead of reading as "no earnings".
+export async function getUpcomingEarningsStatusForSymbols(symbols: string[]): Promise<Record<string, EarningsStatus>> {
+  const uniqueSymbols = normalizeSymbols(symbols)
+  const result: Record<string, EarningsStatus> = {}
+
+  for (let i = 0; i < uniqueSymbols.length; i += CHUNK_SIZE) {
+    const chunk = uniqueSymbols.slice(i, i + CHUNK_SIZE)
+    const statuses = await Promise.all(chunk.map(symbol => getUpcomingEarningsStatus(symbol)))
+    chunk.forEach((symbol, index) => { result[symbol] = statuses[index] })
+    if (i + CHUNK_SIZE < uniqueSymbols.length) await delay(CHUNK_DELAY_MS)
+  }
+
+  const failed = Object.values(result).filter(item => item.status === 'unknown').length
+  if (failed) console.warn(`[finnhub] earnings date unavailable for ${failed}/${uniqueSymbols.length} symbols`)
+  return result
+}
+
 export async function getUpcomingEarningsForSymbols(
   symbols: string[]
 ): Promise<Record<string, UpcomingEarnings | null>> {
-  const uniqueSymbols = normalizeSymbols(symbols)
-  const result = Object.fromEntries(uniqueSymbols.map(symbol => [symbol, null])) as Record<string, UpcomingEarnings | null>
-  if (!uniqueSymbols.length) return result
-
-  try {
-    const today = new Date()
-    const to = new Date(today)
-    to.setDate(to.getDate() + 60)
-
-    const url = `${BASE}/calendar/earnings?from=${fmtDate(today)}&to=${fmtDate(to)}&token=${KEY}`
-    const res = await fetch(url, { next: { revalidate: 21600 } })
-    if (!res.ok) {
-      console.warn(`[finnhub] batch earnings calendar HTTP ${res.status}`)
-      return result
-    }
-
-    const data = await res.json()
-    const rows: EarningsCalendarRow[] = data?.earningsCalendar ?? []
-    const wanted = new Set(uniqueSymbols)
-
-    for (const row of [...rows].sort((a, b) => String(a.date ?? '').localeCompare(String(b.date ?? '')))) {
-      const symbol = String(row.symbol ?? '').trim().toUpperCase()
-      if (!wanted.has(symbol) || result[symbol] !== null) continue
-      result[symbol] = toUpcomingEarnings(row, today)
-    }
-
-    return result
-  } catch (e) {
-    console.error('[finnhub] getUpcomingEarningsForSymbols error:', e)
-    return result
-  }
+  const statuses = await getUpcomingEarningsStatusForSymbols(symbols)
+  return Object.fromEntries(Object.entries(statuses).map(([symbol, status]) => [symbol, status.earnings]))
 }

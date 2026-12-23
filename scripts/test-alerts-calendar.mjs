@@ -110,15 +110,17 @@ assert.match(dataLoader, /get_decrypted_holdings/, 'Alerts must track real Holdi
 assert.match(dataLoader, /get_decrypted_trade_plans/, 'Alerts must use active Trade Plan levels')
 assert.match(dataLoader, /getMultipleQuotes/, 'Alerts must use current prices')
 assert.match(dataLoader, /getTechnicalIndicators/, 'Support/Resistance alerts must use technical data')
-assert.match(dataLoader, /getUpcomingEarningsForSymbols/, 'Alerts must batch Finnhub earnings calendar access')
+assert.match(dataLoader, /getUpcomingEarningsStatusForSymbols/, 'Alerts must use the grouped per-symbol earnings lookup')
 assert.match(dataLoader, /getMultipleAllTimeHigh/, 'Alerts must load ATH levels with a bounded batch helper')
-assert.doesNotMatch(dataLoader, /getUpcomingEarnings\(symbol\)/, 'Alerts must not issue one Finnhub earnings call per ticker')
+assert.doesNotMatch(dataLoader, /getUpcomingEarnings\(symbol\)/, 'Alerts must not start its own unbounded earnings calls')
 assert.doesNotMatch(dataLoader, /\.insert\(|\.update\(|\.delete\(|\.upsert\(/, 'Alerts/Calendar loader must remain read-only')
 
 const finnhub = fs.readFileSync('lib/finnhub.ts', 'utf8')
-assert.match(finnhub, /export async function getUpcomingEarningsForSymbols/, 'Finnhub helper must support one shared earnings-calendar request')
+assert.match(finnhub, /export async function getUpcomingEarningsForSymbols/, 'Finnhub helper must serve many symbols')
 assert.match(finnhub, /for \(let i = 0; i < uniqueSymbols\.length; i \+= CHUNK_SIZE\)/, 'Multi-quote requests must be chunked instead of one unbounded Promise.all')
-assert.match(finnhub, /calendar\/earnings\?from=.*&to=.*&token=/, 'Batch earnings helper must use one date-range calendar endpoint')
+// v1.44.11: a whole-market request came back incomplete; every request must name its symbol (behaviour: test-earnings-calendar.mjs)
+assert.equal((finnhub.match(/calendar\/earnings\?/g) ?? []).length, 1, 'There is one earnings request in the quote library')
+assert.match(finnhub, /calendar\/earnings\?from=.*&to=.*&symbol=.*&token=/, 'The earnings request must name a symbol')
 
 const alertsUi = fs.readFileSync('components/portfolio/AlertsCenter.tsx', 'utf8')
 assert.match(alertsUi, /🔔 แจ้งเตือน/)
@@ -150,7 +152,7 @@ assert.match(versioning, /package-lock\.json.*track/i, 'Versioning guide must re
 assert.doesNotMatch(versioning, /ไม่ track package-lock\.json/, 'Versioning guide must not claim the lockfile is untracked')
 
 const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
-assert.equal(pkg.version, '1.44.10', 'Prepared Release Candidate must expose v1.41.57 metadata')
+assert.equal(pkg.version, '1.44.11', 'Prepared Release Candidate must expose v1.41.57 metadata')
 assert.match(pkg.scripts['test:critical'], /test-alerts-calendar\.mjs/, 'Alerts/Calendar regression must be part of critical build gate')
 
 console.log('✓ Alerts + Calendar regression tests passed')
