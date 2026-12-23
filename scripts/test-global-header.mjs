@@ -66,4 +66,8 @@ const performanceUi = read('components/portfolio/PerformanceDashboard.tsx')
 assert.ok(performanceUi.includes('const money = (value: number | null) => formatMoney(value, currency, exchangeRate)'), 'performance money goes through the shared currency')
 assert.ok(performanceUi.includes('Math.abs(value * rate)'), 'THB is a display-time conversion of the USD value')
 assert.ok(performanceUi.includes('performance-thb-note') && performanceUi.includes('ไม่ใช่เรท ณ วันที่ซื้อขายจริง'), 'THB numbers are labelled as an estimate at today rate')
+// v1.44.10: the accessible name of a button must contain its visible text (WCAG 2.5.3).
+assert.ok(/aria-label=\{theme === 'light' \? 'สว่าง · /.test(appTabs) && appTabs.includes(": 'มืด · โหมดปัจจุบัน"), 'the theme button name starts with its visible text')
+assert.ok(!commandCenter.includes('aria-label="โหลดข้อมูลพอร์ตที่เลือกใหม่"') && !commandCenter.includes('aria-label="ร้องขอราคา Finnhub แบบจำกัด"'), 'Command Center buttons are named by their visible text')
+assert.ok(!/<\/dd>\s*<span/.test(read('components/portfolio/FundamentalsPanel.tsx')), 'definition lists hold only dt and dd')
 console.log('PASS global header, sub-header and shared currency')

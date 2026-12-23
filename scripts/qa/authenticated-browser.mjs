@@ -167,7 +167,7 @@ const created=await fetch(new URL('/auth/v1/admin/users',sb),{
 assert.equal(created.status,200)
 const qaUser=await created.json()
 pass('Synthetic user created by local Auth Admin')
-let outside=0, mode='synthetic', watchlistMode='normal', scannerMode='mock', riskMode='synthetic', secRiskMode='synthetic', uiUxMode=false, uiUxPortfolioId=null, uiUxStockChecks=0
+let outside=0, mode='synthetic', watchlistMode='normal', scannerMode='mock', riskMode='synthetic', secRiskMode='synthetic', uiUxMode=false, uiUxPortfolioId=null, uiUxStockChecks=0, uiUxScannerBatches=0
 setStage('BROWSER_STARTING')
 browser=await chromium.launch({headless:true})
 try {
@@ -301,7 +301,11 @@ try {
   if(uiUxMode&&u.pathname==='/api/market-intelligence') return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(marketFixture())})
   if(uiUxMode&&u.pathname==='/api/news') return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({news:[{symbol:'SYN1',headline:'Synthetic headline',headlineTh:'ข่าวจำลอง',source:'Fixture',datetime:1793059200,url:'https://example.com/news',impact:'NEUTRAL'}]})})
   if(uiUxMode&&u.pathname==='/api/alerts') return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(alertsFixture())})
-  if(uiUxMode&&u.pathname==='/api/scanner') return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({items:scannerFixture()})})
+  if(uiUxMode&&u.pathname==='/api/scanner'){
+   // The app scans in batches and never sends a symbol twice, so only the first batch may return the 12 candidates.
+   const items=uiUxScannerBatches++===0?scannerFixture():[]
+   return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({items})})
+  }
   if(uiUxMode&&u.pathname==='/api/stock-check'){
    uiUxStockChecks++
    const symbol=u.searchParams.get('symbol')??'SYN1'
@@ -485,13 +489,22 @@ try {
  setStage('pin-unlock')
  await page.getByText('ใส่ PIN 6 หลัก').waitFor()
  const pinField=page.locator('input[type=password]').first()
- await pinField.fill('999999')
- await page.getByRole('button',{name:'เข้าสู่พอร์ต'}).click()
- await page.getByText('PIN ไม่ถูกต้อง').waitFor()
+ // The PIN page submits by itself once six digits are typed (v1.43.1), so each PIN must cause exactly one check.
+ const pinVerifyStatuses=[]
+ const recordPinVerify=response=>{if(new URL(response.url()).pathname==='/api/pin/verify')pinVerifyStatuses.push(response.status())}
+ page.on('response',recordPinVerify)
+ await pinField.pressSequentially('99999')
+ assert.deepEqual(pinVerifyStatuses,[],'Five digits must not be sent for checking')
+ await pinField.press('9')
+ await page.getByRole('alert').filter({hasText:'PIN ไม่ถูกต้อง'}).waitFor()
+ assert.equal(await pinField.inputValue(),'','A rejected PIN must be cleared')
+ assert.match(page.url(),/\/pin(?:\?|$)/,'A rejected PIN must stay on the PIN page')
+ assert.deepEqual(pinVerifyStatuses,[401],'A wrong PIN must be checked exactly once')
  assert.equal((await requestGet(page.request,new URL('/api/fundamentals?symbols=AAPL',base).href)).status(),401)
- await pinField.fill(pin)
- await page.getByRole('button',{name:'เข้าสู่พอร์ต'}).click()
+ await pinField.pressSequentially(pin)
  await page.waitForURL(/\/(?:dashboard|scanner)(?:\?|$)/)
+ page.off('response',recordPinVerify)
+ assert.deepEqual(pinVerifyStatuses,[401,200],'The correct PIN must be checked exactly once')
   const pinUnlockControl=await requestGet(page.request,new URL('/api/fundamentals?symbols=AAPL',base).href)
   recordPinReadyControl(authAttemptA,pinUnlockControl,lockTransition)
   authAttemptA.phase='pin-ready'
@@ -542,7 +555,7 @@ try {
  await page.getByRole('heading',{name:'SEC EDGAR · Annual GAAP EPS จาก 10-K'}).waitFor()
  for(const status of ['ไม่มีข้อมูลในแหล่งนี้','เกินโควตาผู้ให้บริการ','ไม่พร้อมใช้งาน / สิทธิ์ไม่รองรับ','ข้อมูลเก่า']) await page.getByText(status,{exact:true}).first().waitFor()
  assert(await page.getByText(/Finnhub · synthetic/).count()>0,'Source field must be visible for a synthetic value')
- assert(await page.getByText(/ผลที่ระบบรับเมื่อ .* ICT/).count()>0,'Response time must use Asia/Bangkok')
+ assert(await page.getByText(/ระบบรับ response .* ICT/).count()>0,'Response time must use Asia/Bangkok')
  pass('Fundamentals synthetic partial data distinguishes missing, rate-limited, unavailable and stale with source/time provenance')
  uiUxStockChecks=0
  async function assertResponsive(pageName){
@@ -589,11 +602,11 @@ try {
  await page.getByRole('button',{name:'🔥 โอกาสวันนี้'}).click()
  await page.getByRole('button',{name:'สแกนโอกาสวันนี้'}).click()
  await page.getByRole('heading',{name:/ผ่านเกณฑ์เบื้องต้น/}).waitFor()
- await page.getByRole('heading',{name:'ผลยืนยัน Stock Check (Validated)'}).waitFor()
+ await page.getByRole('heading',{name:'ผลยืนยันที่ผ่านเกณฑ์โอกาส'}).waitFor()
  assert.equal(uiUxStockChecks,6,'Automatic Stock Check must not exceed six candidates')
- assert.equal(await page.getByRole('button',{name:'ตรวจ Stock Check'}).count(),6,'Six remaining preliminary candidates must be available on demand')
+ assert.equal(await page.getByRole('button',{name:'ตรวจแผนหุ้น'}).count(),6,'Six remaining preliminary candidates must be available on demand')
  const preliminaryCandidates=page.locator('section[aria-label="หุ้นผ่านเกณฑ์เบื้องต้น"]')
- const onDemandButton=preliminaryCandidates.getByRole('button',{name:'ตรวจ Stock Check'}).first()
+ const onDemandButton=preliminaryCandidates.getByRole('button',{name:'ตรวจแผนหุ้น'}).first()
  const onDemandCandidateLabel=(await onDemandButton.locator('..').locator('span').first().innerText()).trim()
  const onDemandCandidate=preliminaryCandidates.locator('div.grid > div').filter({hasText:onDemandCandidateLabel}).first()
  const onDemandResponse=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/stock-check')
@@ -714,9 +727,83 @@ try {
  pass('Watchlist, Collection, and investment rules remain isolated across two selected portfolios; same Symbol can hold different targets')
  pass('Deleting a Collection preserves its Watchlist rows; incomplete rule inputs remain unavailable')
 
+ // Saves that run with the signed-in user's own database privileges (v1.44.9). Portfolio B keeps A untouched for later checks.
+ setStage('account-a-saves-with-client-privileges')
+ const requestPut=(path,data)=>page.request.put(new URL(path,base).href,{timeout:15_000,data})
+ const readJson=async path=>{const response=await requestGet(page.request,new URL(path,base).href);assert.equal(response.status(),200,`${path} must be readable`);return response.json()}
+ const selectPortfolio=async id=>assert.equal((await requestPost(page.request,new URL('/api/portfolios/select',base).href,{data:{portfolio_id:id}})).status(),200)
+ await selectPortfolio(portfolioB.id)
+ const emptyNote=await readJson('/api/scratchpad')
+ assert.equal(emptyNote.revision,null,'The synthetic account must start without a note')
+ const createdNote=await requestPut('/api/scratchpad',{content:'Synthetic note 1',expectedRevision:null,userId:emptyNote.userId})
+ assert.equal(createdNote.status(),200,'A first note must be saved')
+ const updatedNote=await requestPut('/api/scratchpad',{content:'Synthetic note 2',expectedRevision:(await createdNote.json()).revision,userId:emptyNote.userId})
+ assert.equal(updatedNote.status(),200,'An existing note must be updated')
+ assert.equal((await requestPut('/api/scratchpad',{content:'Stale',expectedRevision:'2020-01-01T00:00:00Z',userId:emptyNote.userId})).status(),409,'A stale note must not overwrite the newer one')
+ assert.equal((await readJson('/api/scratchpad')).content,'Synthetic note 2')
+ pass('Notes are created and updated through the app; a stale revision is rejected')
+ for(const amounts of [{cash_balance:1234.5,dime_balance:50},{cash_balance:99.25,dime_balance:51}]){
+  assert.equal((await requestPut('/api/user-settings',amounts)).status(),200,'Settings must be saved')
+  const settings=await readJson('/api/user-settings')
+  assert.deepEqual([Number(settings.cash_balance),Number(settings.dime_balance)],[amounts.cash_balance,amounts.dime_balance])
+ }
+ pass('Settings are created and then updated through the app')
+ assert.equal((await requestPost(page.request,new URL('/api/holdings',base).href,{data:{symbol:'MSFT',shares:2,cost_basis:100,notes:'Synthetic'}})).status(),200)
+ const holding=(await readJson('/api/holdings')).holdings.find(item=>item.symbol==='MSFT')
+ assert(holding,'The synthetic holding must be stored')
+ assert.equal((await requestPut(`/api/holdings/${holding.id}`,{shares:3,notes:'Synthetic edited'})).status(),200,'A holding must be editable')
+ const editedHolding=(await readJson('/api/holdings')).holdings.find(item=>item.id===holding.id)
+ assert.deepEqual([Number(editedHolding.shares),editedHolding.notes,Number(editedHolding.cost_basis)],[3,'Synthetic edited',100],'Editing shares must keep the encrypted cost')
+ assert.equal((await requestDelete(page.request,new URL(`/api/holdings/${holding.id}`,base).href)).status(),200,'A holding must be deletable')
+ assert.deepEqual((await readJson('/api/holdings')).holdings,[])
+ pass('A holding is added, edited and deleted through the app')
+ const editableRule=await requestPost(page.request,new URL('/api/watchlist/rules',base).href,{data:{name:'Synthetic editable rule',rule_type:'CASH_AT_OR_BELOW',threshold:10}})
+ assert.equal(editableRule.status(),201)
+ const editableRuleId=(await editableRule.json()).rule.id
+ const patchedRule=await requestPatch(page.request,new URL('/api/watchlist/rules',base).href,{data:{id:editableRuleId,name:'Synthetic edited rule',rule_type:'CASH_AT_OR_BELOW',threshold:20}})
+ assert.equal(patchedRule.status(),200,'An investment rule must be editable')
+ assert.equal((await patchedRule.json()).rule.threshold,20)
+ assert.equal((await requestDelete(page.request,new URL('/api/watchlist/rules?id='+encodeURIComponent(editableRuleId),base).href)).status(),200)
+ pass('An investment rule is edited and deleted through the app')
+ await selectPortfolio(portfolioA.id)
+ assert.equal(Number((await readJson('/api/user-settings')).cash_balance??0),0,'Portfolio A must not receive portfolio B settings')
+
+ // The same user calling PostgREST directly must be stopped by table privileges (42501), not by an empty RLS result.
+ const anonKey=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+ const direct=(token,method,path,body)=>fetch(new URL('/rest/v1/'+path,sb),localFetchOptions({method,
+  headers:{apikey:anonKey,authorization:'Bearer '+token,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})}))
+ const own=`user_id=eq.${encodeURIComponent(qaUser.id)}`
+ const forbidden=[
+  ['GET','user_pin_security?select=user_id'],['PATCH',`user_pin_security?${own}`,{failed_attempts:0}],['DELETE',`user_pin_security?${own}`],
+  ['GET','price_cache?select=*'],['POST','price_cache',{symbol:'AAPL'}],
+  ['POST','holdings',{user_id:qaUser.id,portfolio_id:portfolioB.id,symbol:'AAPL',shares:1}],
+  ['POST','watchlist',{user_id:qaUser.id,symbol:'AAPL'}],['DELETE',`watchlist?${own}`],
+  ['POST','daily_analyses',{user_id:qaUser.id}],['DELETE',`user_settings?${own}`],['DELETE',`scratchpad_notes?${own}`],
+  ['PATCH',`portfolios?${own}`,{name:'x'}],['DELETE',`portfolios?${own}`],
+ ]
+ for(const [method,path,body] of forbidden){
+  const response=await direct(accountAAccessToken,method,path,body)
+  assert.equal(response.status,403,`Signed-in ${method} ${path.split('?')[0]} must be refused; received ${response.status}`)
+  assert.equal((await response.json()).code,'42501',`${method} ${path.split('?')[0]} must be refused by privilege`)
+ }
+ for(const table of ['holdings','portfolios','user_settings','scratchpad_notes','user_pin_security','price_cache','daily_analyses','watchlist']){
+  const response=await direct(anonKey,'GET',`${table}?select=*`)
+  assert.equal(response.status,401,`Anonymous read of ${table} must be refused; received ${response.status}`)
+  assert.equal((await response.json()).code,'42501',`Anonymous read of ${table} must be refused by privilege`)
+ }
+ const ownNote=await direct(accountAAccessToken,'GET','scratchpad_notes?select=content')
+ assert.equal(ownNote.status,200)
+ assert.deepEqual(await ownNote.json(),[{content:'Synthetic note 2'}],'The direct-call check must use a token that really works')
+ pass(`Direct PostgREST calls: ${forbidden.length} signed-in operations and 8 anonymous reads are refused by table privileges`)
+
   // Authenticated v1.40 composition uses only the selected synthetic portfolio and performs no implicit provider refresh.
   setStage('investment-command-center-live-disposable')
   const guardCountBefore=await readNetworkGuardAttempts()
+  // The app header asks for the USD/THB display rate on every page (/api/exchange-rate makes one outbound call).
+  // Count those calls exactly; any other outbound attempt still fails the check below.
+  let exchangeRateResponses=0
+  const countExchangeRate=response=>{if(new URL(response.url()).pathname==='/api/exchange-rate')exchangeRateResponses++}
+  page.on('response',countExchangeRate)
   const transactionsSnapshot=await requestGet(page.request,new URL('/api/transactions',base).href)
   assert.equal(transactionsSnapshot.status(),200)
   assert.match(transactionsSnapshot.headers()['cache-control']??'',/no-store/)
@@ -747,13 +834,15 @@ try {
    for(const width of [375,768,1440]){
     await page.setViewportSize({width,height:1000})
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,`Command Center horizontal overflow at ${width}px ${theme}`)
-    const axe=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze()
+    const axe=await analyzeSettledPage(page)
     const relevant=axe.violations.filter(v=>v.impact==='critical'||v.impact==='serious'||v.id==='color-contrast')
     assert.equal(relevant.length,0,`Command Center axe findings at ${width}px ${theme}: `+JSON.stringify(relevant.map(v=>({id:v.id,impact:v.impact,targets:v.nodes.map(n=>n.target)}))))
     pass(`v1.40 Command Center axe and responsive ${width}px ${theme}`)
    }
   }
-  assert.equal(await readNetworkGuardAttempts(),guardCountBefore,'Opening the command center must not attempt outbound provider requests')
+  await drainEvidence()
+  page.off('response',countExchangeRate)
+  assert.equal(await readNetworkGuardAttempts(),guardCountBefore+exchangeRateResponses,'Opening the command center must not attempt outbound provider requests other than the header exchange rate')
   await page.setViewportSize({width:1440,height:1000})
   pass('v1.40 snapshot is selected-portfolio scoped, no-store, no-refresh on open, and has no trading execution')
 
@@ -775,13 +864,13 @@ try {
  await page.getByText('โหลด Risk ไม่สำเร็จ').waitFor()
  await page.emulateMedia({colorScheme:'light'})
  if(await page.locator('html').getAttribute('data-theme')!=='light') await page.locator('button[title^="โหมดปัจจุบัน:"]').click()
- const riskErrorAxe=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze()
+ const riskErrorAxe=await analyzeSettledPage(page)
  assert.equal(riskErrorAxe.violations.filter(v=>v.impact==='critical'||v.impact==='serious'||v.id==='color-contrast').length,0,'Risk error state must pass critical/serious axe checks in light theme')
  pass('Risk unavailable/error state passes critical/serious Light Theme axe checks')
  riskMode='empty'
  await reload()
  await page.getByText('ยังไม่มี Holdings ที่มีราคาปัจจุบันสำหรับคำนวณ').waitFor()
- const riskEmptyAxe=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze()
+ const riskEmptyAxe=await analyzeSettledPage(page)
  assert.equal(riskEmptyAxe.violations.filter(v=>v.impact==='critical'||v.impact==='serious'||v.id==='color-contrast').length,0,'Risk empty state must pass critical/serious axe checks in light theme')
  pass('Risk empty state passes critical/serious Light Theme axe checks')
  riskMode='synthetic'
@@ -998,7 +1087,7 @@ try {
      modeSnapshots.set(appTheme,snapshot)
      pass(`System ${systemTheme} + App ${appTheme}: palette is internally consistent with contrast checks`)
     }
-    const axe=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze()
+    const axe=await analyzeSettledPage(page)
     const relevant=axe.violations.filter(v=>v.impact==='critical'||v.impact==='serious'||v.id==='color-contrast')
     assert.equal(relevant.length,0,`Axe serious/critical or contrast violations in ${systemTheme}/${appTheme}: `+JSON.stringify(relevant.map(v=>({id:v.id,impact:v.impact,targets:v.nodes.map(n=>n.target)}))))
     pass(`Axe WCAG A/AA plus all color-contrast checks: System ${systemTheme} + App ${appTheme}`)
@@ -1079,8 +1168,15 @@ await writeFile(dir+'/theme-matrix-evidence.json',JSON.stringify({status:'PASS',
 console.log('Authenticated Browser QA passed: '+checks.length+' checks; external network is blocked by policy.')
 clearTimeout(deadlineTimer)
 
+// Theme switches fade colours; measuring during the fade reports contrast that nobody sees at rest.
+async function analyzeSettledPage(page){
+ await page.evaluate(()=>new Promise(resolve=>window.requestAnimationFrame(()=>window.requestAnimationFrame(resolve))))
+ await page.waitForFunction(()=>document.getAnimations().every(animation=>animation.playState==='finished'||animation.effect?.getComputedTiming().iterations===Infinity))
+ return new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze()
+}
+
 async function assertRiskAxe(page,label,evidenceDir){
- const axe=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze()
+ const axe=await analyzeSettledPage(page)
  const relevant=axe.violations.filter(v=>v.impact==='critical'||v.impact==='serious'||v.id==='color-contrast')
  const computed=await page.locator('[data-app-shell-nav] button, [data-app-shell-nav] nav a, .risk-dashboard .text-gray-500, .risk-dashboard .text-gray-600').evaluateAll(elements=>elements.map(element=>{
   const style=getComputedStyle(element)
@@ -1109,10 +1205,10 @@ function alertsFixture(){
  return {generatedAt:'2026-10-27T00:00:00.000Z',trackedSymbols:['SYN1'],alerts:[{id:'synthetic-alert',symbol:'SYN1',kind:'NEAR_SUPPORT',severity:'WARNING',title:'ใกล้แนวรับจำลอง',detail:'ข้อมูลจำลองสำหรับการตรวจ UI',price:100,level:98.77,distancePct:1.25,eventDate:null}],summary:{total:1,critical:0,warning:1,info:0},warnings:[],methodology:{source:'synthetic'}}
 }
 function scannerFixture(){
- return Array.from({length:12},(_,index)=>({symbol:`SYN${String(index+1).padStart(2,'0')}`,score:80-index,setup:'PULLBACK',price:100,trend:'UPTREND',ema50:98,ema200:90,support:97,resistance:110,riskReward:1.5,earnings:null}))
+ return Array.from({length:12},(_,index)=>({symbol:`SYN${String(index+1).padStart(2,'0')}`,score:80-index,setup:'PULLBACK',price:100,trend:'UPTREND',ema50:98,ema200:90,support:97,resistance:110,riskReward:1.5,earnings:null,label:'น่าสนใจ',categoryScores:{trend:20,momentum:15,volume:10,priceLocation:10,relativeStrength:10,riskCatalyst:5},earningsStatus:'none',earningsUnknownPenalty:0,priceAsOf:new Date().toISOString(),priceSource:'Yahoo'}))
 }
 function stockCheckFixture(symbol){
- return {symbol,checkedAt:new Date().toISOString(),price:100,priceSource:'historical',dayChangePct:null,score:70,label:'เฝ้าดู',setup:'PULLBACK',scannerReasons:['Synthetic only'],trend:'UPTREND',ema50:98,ema200:90,atr14:null,rsi14:null,weeklyRsi14:null,macdHistogram:null,volumeRatio:null,support:97,resistance:110,week52High:null,week52Low:null,return20dPct:null,return60dPct:null,relativeStrength20:null,relativeStrength60:null,pe:null,earnings:null,plan:{decision:'WATCH',decisionLabel:'เฝ้าดู',buyMode:null,summary:'ผลจำลอง ยังไม่มีคำสั่งซื้อ',entryZone:{low:98,high:100},stopLoss:95,target1:110,target2:null,breakoutTrigger:null,riskRewardAtEntry:1.5,riskRewardNow:1.2,reasons:['Synthetic only'],warnings:[]}}
+ return {symbol,checkedAt:new Date().toISOString(),price:100,priceSource:'historical',dayChangePct:null,score:70,label:'เฝ้าดู',setup:'PULLBACK',scannerReasons:['Synthetic only'],trend:'UPTREND',ema50:98,ema200:90,atr14:null,rsi14:null,weeklyRsi14:null,macdHistogram:null,volumeRatio:null,support:97,resistance:110,week52High:null,week52Low:null,return20dPct:null,return60dPct:null,relativeStrength20:null,relativeStrength60:null,pe:null,earnings:null,categoryScores:{trend:20,momentum:15,volume:10,priceLocation:10,relativeStrength:10,riskCatalyst:5},earningsStatus:'none',earningsUnknownPenalty:0,quoteTimestamp:null,priceAsOf:new Date().toISOString(),priceSourceLabel:'Yahoo',plan:{decision:'WATCH',decisionLabel:'เฝ้าดู',buyMode:null,summary:'ผลจำลอง ยังไม่มีคำสั่งซื้อ',entryZone:{low:98,high:100},stopLoss:95,target1:110,target2:null,breakoutTrigger:null,riskRewardAtEntry:1.5,riskRewardNow:1.2,reasons:['Synthetic only'],warnings:[]}}
 }
 
 function fixture(){

@@ -197,10 +197,10 @@ export default function InvestmentCommandCenter() {
             <p className="mt-1 text-xs text-gray-400">สร้าง Snapshot: {formatTime(snapshot.generatedAt)} · เวลานี้ไม่ยืนยันความสดของข้อมูลตลาด</p>
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
-            <button type="button" onClick={() => void loadSnapshot()} disabled={loading} className="min-h-11 rounded-lg border border-gray-700 bg-gray-950 px-4 py-2 text-sm font-semibold text-gray-200 hover:bg-gray-800 disabled:opacity-60" aria-label="โหลดข้อมูลพอร์ตที่เลือกใหม่">
+            <button type="button" onClick={() => void loadSnapshot()} disabled={loading} className="min-h-11 rounded-lg border border-gray-700 bg-gray-950 px-4 py-2 text-sm font-semibold text-gray-200 hover:bg-gray-800 disabled:opacity-60" title="โหลดข้อมูลพอร์ตที่เลือกใหม่">
               โหลดข้อมูลพอร์ต
             </button>
-            <button type="button" onClick={() => void loadSnapshot(true)} disabled={loading || refreshingMarket} className="min-h-11 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-60" aria-label="ร้องขอราคา Finnhub แบบจำกัด">
+            <button type="button" onClick={() => void loadSnapshot(true)} disabled={loading || refreshingMarket} className="min-h-11 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-60" title="ร้องขอราคา Finnhub แบบจำกัด">
               {refreshingMarket ? 'กำลังขอราคา…' : 'อัปเดตราคา (สูงสุด 12 หุ้น)'}
             </button>
           </div>
