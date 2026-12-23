@@ -20,6 +20,7 @@ import { getAthState } from '@/lib/ath'
 import { isAwaitCashHold, PLAN_GROUP_LABEL } from '@/lib/action-plan'
 import { peKindHint, peKindLabel } from '@/lib/pe-kind'
 import { getImportantSupportState } from '@/lib/important-support'
+import { MIN_SIGNALS_FOR_CONCLUSION, scoreSignals, splitTrackRecord, type TrackRecordSignal } from '@/lib/track-record-summary'
 
 interface Props {
   holdings: HoldingWithPrice[]
@@ -223,6 +224,7 @@ interface TrackRecordData {
   days: number
   overall: { total: number; correct: number; winRatePct: number | null }
   bySymbol: { symbol: string; total: number; correct: number; winRatePct: number }[]
+  rows?: TrackRecordSignal[]
   guardOverrides?: { traced: number; overridden: number; byGuard: Record<string, number> } | null
 }
 
@@ -251,7 +253,9 @@ function TrackRecordCard() {
     return () => { cancelled = true }
   }, [days])
 
-  const winRate = data?.overall.winRatePct ?? null
+  // v1.45.0: ตัวเลขหลักนับเฉพาะสัญญาณซื้อ/ขาย; “ถือ” ใช้เกณฑ์คนละแบบ จึงแยกบรรทัด
+  const signals = splitTrackRecord(data?.rows ?? [])
+  const winRate = signals.trades.pct
   const winColor = winRate === null ? 'text-gray-400' : winRate >= 60 ? 'text-green-400' : winRate >= 40 ? 'text-yellow-400' : 'text-red-400'
 
   return (
@@ -276,18 +280,28 @@ function TrackRecordCard() {
         <>
           <div className="flex items-center gap-2 mb-3">
             {winRate !== null && <CircularProgress value={winRate} colorClassName={winColor} />}
-            <span className={`text-2xl font-bold ${winColor}`}>{winRate}%</span>
-            <span className="text-gray-500 text-xs">ความแม่นยำของสัญญาณ ({data.overall.correct}/{data.overall.total} ครั้งถูก ใน {days} วัน)</span>
+            {winRate !== null && <span className={`text-2xl font-bold ${winColor}`}>{winRate}%</span>}
+            <span className="text-gray-500 text-xs">
+              {winRate === null ? 'ยังไม่มีสัญญาณซื้อ/ขายที่ครบเวลาวัดผล' : `ความแม่นยำของสัญญาณซื้อ/ขาย (ถูก ${signals.trades.correct} จาก ${signals.trades.total} ครั้ง)`}
+            </span>
           </div>
+          <div className="mb-3 space-y-1 text-xs text-gray-400" data-testid="track-record-by-action">
+            {signals.trades.total > 0 && signals.trades.total < MIN_SIGNALS_FOR_CONCLUSION && <p className="text-amber-300">⚠️ มีสัญญาณซื้อ/ขายแค่ {signals.trades.total} ครั้ง ยังน้อยเกินกว่าจะสรุปได้</p>}
+            <p>ซื้อ: ถูก {signals.buy.correct} จาก {signals.buy.total} ครั้ง · ขาย: ถูก {signals.sell.correct} จาก {signals.sell.total} ครั้ง · ถือ: ถูก {signals.hold.correct} จาก {signals.hold.total} ครั้ง{signals.hold.pct !== null && ` (${signals.hold.pct}%)`}</p>
+            <p className="text-gray-500">เกณฑ์ (เทียบราคาหลังวิเคราะห์ราว {days} วัน): ซื้อถูก = ราคาสูงขึ้น · ขายถูก = ราคาต่ำลง · ถือถูก = ราคาขยับไม่เกิน ±5% ถือจึงถูกง่ายกว่า และไม่รวมในตัวเลขใหญ่ · ไม่ใช่ผลกำไรจริง</p>
+          </div>
+          <p className="mb-2 text-xs text-gray-500">แยกตามหุ้น (รวมซื้อ ขาย และถือ)</p>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {data.bySymbol.map(s => {
               const c = s.winRatePct >= 60 ? 'text-green-400' : s.winRatePct >= 40 ? 'text-yellow-400' : 'text-red-400'
+              const symbolRows = (data.rows ?? []).filter(row => row.symbol === s.symbol)
+              const holds = scoreSignals(symbolRows.filter(row => row.action === 'HOLD'))
               return (
                 <div key={s.symbol} className="flex items-center justify-between gap-2 rounded-lg bg-gray-950/50 border border-gray-800 px-3 py-2">
                   <div>
                     <p className="text-gray-300 text-xs font-semibold">{s.symbol}</p>
                     <p className={`text-sm font-bold ${c}`}>{s.winRatePct}%</p>
-                    <p className="text-gray-600 text-[10px]">{s.correct}/{s.total} ครั้ง</p>
+                    <p className="text-gray-500 text-[10px]">ซื้อ/ขาย {s.correct - holds.correct}/{s.total - holds.total} · ถือ {holds.correct}/{holds.total}</p>
                   </div>
                   <CircularProgress value={s.winRatePct} colorClassName={c} sizeClassName="h-8 w-8" />
                 </div>
@@ -1062,7 +1076,7 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <SummaryCard label="มูลค่าพอร์ต" value={fmtAmt(totalValue)} />
         <SummaryCard label="ต้นทุนรวม" value={fmtAmt(totalCost)} />
-        <SummaryCard label="กำไร/ขาดทุน" value={fmtPnl(totalPnl)} sub={fmtPct(totalPnlPct)} color={totalPnl >= 0 ? 'text-green-400' : 'text-red-400'} />
+        <SummaryCard label="กำไร/ขาดทุนหุ้นที่ถืออยู่" value={fmtPnl(totalPnl)} sub={`${fmtPct(totalPnlPct)} เทียบต้นทุน · ยังไม่ขาย`} color={totalPnl >= 0 ? 'text-green-400' : 'text-red-400'} />
         <div className="min-h-[92px] rounded-xl border border-gray-800 bg-gray-900 p-4">
           <p className="mb-1 text-xs uppercase tracking-wide text-gray-500">สถานะหุ้น · {holdings.length} ตัว</p>
           <div className="mb-2 flex items-center gap-2">
@@ -1215,7 +1229,7 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
                 <>
                   <p className={`text-lg font-bold ${pos ? 'text-green-400' : 'text-red-400'}`}><NumberTicker value={realPnl} format={n => `${n >= 0 ? '+' : ''}${fmtAmt(n)}`} /></p>
                   <p className={`text-sm font-medium ${pos ? 'text-green-400' : 'text-red-400'}`}>{pos ? '+' : ''}{realPct.toFixed(2)}%</p>
-                  <p className="mt-1 text-xs text-gray-500">คำนวณจากหุ้น + DIME</p>
+                  <p className="mt-1 text-xs text-gray-500" data-testid="capital-return-basis">หุ้น + เงินสด Dime เทียบเงินลงทุนสะสม · เป็นคนละตัวกับ “P/L รวม” ใน<a href="/performance" className="underline hover:text-gray-300">หน้าผลงาน</a> ซึ่งนับเฉพาะรายการที่บันทึกในแอป</p>
                 </>
               )}
             </div>

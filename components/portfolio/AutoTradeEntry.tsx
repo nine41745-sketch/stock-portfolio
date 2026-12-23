@@ -1,6 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import ConfirmPanel from '@/components/ui/ConfirmPanel'
+import { fetchMarketPrice, tradeCashText, tradePriceWarning } from '@/lib/trade-price-check'
 
 type TradeType = 'BUY' | 'SELL'
 
@@ -41,9 +43,29 @@ export default function AutoTradeEntry() {
   const [error, setError] = useState<string | null>(null)
   const [migrationRequired, setMigrationRequired] = useState(false)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
+  // v1.45.0: ราคาห่างจากตลาดมาก = ถามยืนยันก่อนบันทึก (ไม่บล็อก); ระหว่างถาม ช่องกรอกถูกล็อกให้ตรงกับข้อความที่ถาม
+  const [priceWarning, setPriceWarning] = useState<string | null>(null)
+  const priceInputRef = useRef<HTMLInputElement>(null)
+  const cashText = tradeCashText(form.transaction_type, Number(form.shares), Number(form.price), Number(form.fee || 0))
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
+    if (saving || priceWarning !== null) return
+    setSaving(true)
+    setError(null)
+    setSuccessMessage(null)
+    const marketPrice = await fetchMarketPrice(form.symbol)
+    const warning = tradePriceWarning({ side: form.transaction_type, symbol: form.symbol.trim(), shares: Number(form.shares), price: Number(form.price), fee: Number(form.fee || 0), marketPrice })
+    if (warning) {
+      setPriceWarning(warning)
+      setSaving(false)
+      return
+    }
+    await save(marketPrice !== null)
+  }
+
+  async function save(priceChecked: boolean) {
+    setPriceWarning(null)
     setSaving(true)
     setError(null)
     setMigrationRequired(false)
@@ -74,7 +96,7 @@ export default function AutoTradeEntry() {
         : `หุ้นคงเหลือ ${Number(data.holding_shares ?? 0).toLocaleString('en-US', { maximumFractionDigits: 8 })} หุ้น`
       const dime = Number(data.dime_balance ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
       // v1.41.55: แจ้งผลในหน้าแทน window.alert แล้วให้ผู้ใช้กดรีเฟรชเอง (บันทึกสำเร็จแล้ว ฟอร์มยังล็อกอยู่ ไม่ให้ส่งซ้ำ)
-      setSuccessMessage(`${side} ${form.symbol.toUpperCase()} สำเร็จ · ${remaining} · เงินใน Dime: $${dime}`)
+      setSuccessMessage(`${side} ${form.symbol.toUpperCase()} สำเร็จ · ${remaining} · เงินใน Dime: $${dime}${priceChecked ? '' : ' · เช็กราคาตลาดไม่ได้ ช่วยตรวจราคาที่กรอกอีกครั้ง'}`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'บันทึกซื้อ/ขายไม่สำเร็จ')
       setSaving(false)
@@ -101,7 +123,8 @@ export default function AutoTradeEntry() {
         <div className="rounded-lg border border-gray-800 bg-gray-950/40 p-3">ถ้าขั้นตอนไหนไม่ผ่าน จะ Rollback ทั้งรายการ ไม่ทิ้งข้อมูลครึ่งเดียว</div>
       </div>
 
-      <form onSubmit={submit} className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+      <form onSubmit={submit} className="mt-4 space-y-3">
+        <fieldset disabled={saving || priceWarning !== null} className="grid min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-4">
         <label className="text-sm text-gray-300">
           ประเภท
           <select
@@ -142,6 +165,7 @@ export default function AutoTradeEntry() {
         <label className="text-sm text-gray-300">
           ราคาต่อหุ้น (USD)
           <input
+            ref={priceInputRef}
             required
             type="number"
             min="0.000001"
@@ -196,7 +220,28 @@ export default function AutoTradeEntry() {
           />
         </label>
 
-        <div className="md:col-span-2 xl:col-span-4">
+        </fieldset>
+
+        <div>
+          {cashText && successMessage === null && (
+            <p className="mb-2 text-sm text-gray-300" data-testid="auto-trade-total">
+              ยอดรวม: <span className="font-semibold text-white">{cashText}</span> <span className="text-xs text-gray-400">(จำนวน × ราคา {form.transaction_type === 'BUY' ? '+' : '−'} ค่าธรรมเนียม)</span>
+            </p>
+          )}
+          {priceWarning && (
+            <div className="mb-2">
+              <ConfirmPanel
+                tone="danger"
+                ariaLabel="ยืนยันราคาที่ห่างจากตลาด"
+                message={priceWarning}
+                confirmLabel="ราคาถูกต้อง บันทึกเลย"
+                cancelLabel="กลับไปแก้"
+                testId="auto-trade-price-warning"
+                onConfirm={() => void save(true)}
+                onCancel={() => { setPriceWarning(null); window.requestAnimationFrame(() => priceInputRef.current?.focus()) }}
+              />
+            </div>
+          )}
           {migrationRequired && (
             <p className="mb-2 text-sm text-yellow-400">Auto Sync ยังไม่เปิดใช้งานในฐานข้อมูล — ต้องติดตั้ง migration v1.27.1 ก่อน</p>
           )}
@@ -210,7 +255,7 @@ export default function AutoTradeEntry() {
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || priceWarning !== null}
               className="rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {saving ? 'กำลังบันทึก...' : 'บันทึกซื้อ/ขายจริง'}

@@ -5,6 +5,7 @@ import CircularProgress from '@/components/magicui/CircularProgress'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { buildActionPlan, PLAN_GROUP_LABEL, PLAN_GROUP_ORDER, scaleInGuardHeadline, watchLevelFreshness, type ActionPlanRow, type PlanGroup } from '@/lib/action-plan'
 import { MAX_POSITION_WEIGHT_PCT } from '@/lib/analysis-execution-guard'
+import { getImportantSupportState } from '@/lib/important-support'
 import type { DetailedAnalysisResult } from '@/types'
 import { useMoneyFormatter } from '@/lib/currency-store'
 
@@ -103,7 +104,48 @@ function holdHeadline(row: ActionPlanRow): string {
     ?? (row.holdDespiteBuyRule ? 'ถือต่อ · ราคาเข้าเกณฑ์ซื้อ แต่ AI ยังไม่ให้ซื้อ' : 'ถือต่อ · วันนี้ไม่ต้องทำอะไร')
 }
 
-function RowCard({ row, nowMs, weightPct }: { row: ActionPlanRow; nowMs: number; weightPct: number | null }) {
+// v1.45.0: ป้ายเดียวกับหน้าพอร์ต (ราคาล่าสุดต่ำกว่าแนวรับสำคัญ) — เป็นข้อมูลประกอบ ไม่เปลี่ยนคำแนะนำ
+interface SupportBreak { price: number; support: number; distancePct: number }
+
+function SupportBreakBadge({ item }: { item: SupportBreak }) {
+  return (
+    <span className="rounded-full border border-red-500/30 bg-red-500/10 px-2 py-0.5 text-[11px] text-red-300" data-testid="daily-action-support-break">
+      ⚠ หลุดแนวรับสำคัญ {item.distancePct.toFixed(1)}%
+    </span>
+  )
+}
+
+function SupportBreakNote({ item }: { item: SupportBreak }) {
+  return (
+    <p className="mt-2 text-xs text-gray-300" data-testid="daily-action-support-break-note">
+      ราคาล่าสุด {fmtUsd(item.price)} ต่ำกว่าแนวรับสำคัญ {fmtUsd(item.support)} · เป็นข้อมูลประกอบ ไม่ได้เปลี่ยนคำแนะนำของระบบ
+    </p>
+  )
+}
+
+const SYMBOLS_PER_REQUEST = 25
+
+async function loadSupportBreaks(symbols: string[]): Promise<Record<string, SupportBreak>> {
+  const next: Record<string, SupportBreak> = {}
+  for (let i = 0; i < symbols.length; i += SYMBOLS_PER_REQUEST) {
+    const query = encodeURIComponent(symbols.slice(i, i + SYMBOLS_PER_REQUEST).join(','))
+    const [quotes, supports] = await Promise.all([`/api/prices?symbols=${query}`, `/api/important-support?symbols=${query}`].map(async url => {
+      const response = await fetch(url, { cache: 'no-store' })
+      if (!response.ok) throw new Error(`${url.split('?')[0]} ${response.status}`)
+      return response.json()
+    })) as [{ prices?: Record<string, number> }, { items?: Record<string, { importantSupport: number | null }> }]
+    for (const [symbol, item] of Object.entries(supports.items ?? {})) {
+      const price = quotes.prices?.[symbol]
+      const state = getImportantSupportState(price, item.importantSupport)
+      if (state.status === 'BROKEN' && state.distancePct !== null && price !== undefined && item.importantSupport !== null) {
+        next[symbol] = { price, support: item.importantSupport, distancePct: state.distancePct }
+      }
+    }
+  }
+  return next
+}
+
+function RowCard({ row, nowMs, weightPct, supportBreak }: { row: ActionPlanRow; nowMs: number; weightPct: number | null; supportBreak: SupportBreak | null }) {
   // v1.41.79: ยอดเงินแสดงตามสกุลที่เลือก (ราคาตอนวิเคราะห์ต่อหุ้นคง USD)
   const amount = useMoneyFormatter(fmtUsd)
   const hasNumbers = row.shares !== null
@@ -141,10 +183,12 @@ function RowCard({ row, nowMs, weightPct }: { row: ActionPlanRow; nowMs: number;
             ⚠️ พอร์ตเปลี่ยนหลังวิเคราะห์
           </span>
         )}
+        {supportBreak && <SupportBreakBadge item={supportBreak} />}
       </div>
       <p className="mt-0.5 text-[11px] text-gray-500" data-testid="daily-action-time">
         {row.analysedAt ? <>{fmtDateTime(row.analysedAt)} · {MODE_LABEL[row.mode ?? 'MANUAL'] ?? 'วิเคราะห์เอง'}</> : 'ยังไม่เคยวิเคราะห์'}
       </p>
+      {supportBreak && <SupportBreakNote item={supportBreak} />}
 
       {isSell && (
         <div className="mt-2" data-testid="daily-action-numbers">
@@ -283,7 +327,7 @@ function ReasonBody({ row }: { row: ActionPlanRow }) {
 }
 
 // v1.44.5: ถือต่อ = แถวเดียวต่อตัว กดเพื่อดูเหตุผล — เหตุผลที่ถือ ป้ายพอร์ตเปลี่ยน และเวลาวิเคราะห์ต้องเห็นได้โดยไม่ต้องกด
-function HoldRow({ row }: { row: ActionPlanRow }) {
+function HoldRow({ row, supportBreak }: { row: ActionPlanRow; supportBreak: SupportBreak | null }) {
   const hasReason = row.reason !== '' || hasGuardTrace(row) || row.holdDespiteBuyRule !== null
   return (
     <details className="group border-b border-gray-800 last:border-b-0" data-testid={`daily-action-row-${row.symbol}`}>
@@ -297,8 +341,10 @@ function HoldRow({ row }: { row: ActionPlanRow }) {
             ⚠️ พอร์ตเปลี่ยนหลังวิเคราะห์
           </span>
         )}
+        {supportBreak && <SupportBreakBadge item={supportBreak} />}
       </summary>
       <div className="px-4 pb-3 text-xs">
+        {supportBreak && <SupportBreakNote item={supportBreak} />}
         {row.analysedAt && <p className="text-[11px] text-gray-500">{MODE_LABEL[row.mode ?? 'MANUAL'] ?? 'วิเคราะห์เอง'}</p>}
         {hasReason ? <ReasonBody row={row} /> : <p className="mt-2 text-gray-500">ผลวิเคราะห์นี้ไม่มีเหตุผลเพิ่มเติม</p>}
       </div>
@@ -396,6 +442,18 @@ export default function DailyActionsWorkspace() {
       .catch(() => { /* สัดส่วนเป็นข้อมูลเสริม โหลดไม่ได้ก็ไม่แสดง */ })
     return () => { cancelled = true }
   }, [hasBuyCards, reloadKey])
+
+  // ราคาล่าสุดเทียบแนวรับสำคัญของหุ้นที่ถือ (อ่านอย่างเดียว) — โหลดไม่ได้ก็ไม่ขึ้นป้าย ไม่เดา
+  const heldKey = (data?.heldSymbols ?? []).join(',')
+  const [supportBreaks, setSupportBreaks] = useState<Record<string, SupportBreak>>({})
+  useEffect(() => {
+    if (!heldKey) return
+    let cancelled = false
+    loadSupportBreaks(heldKey.split(','))
+      .then(next => { if (!cancelled) setSupportBreaks(next) })
+      .catch(() => { if (!cancelled) setSupportBreaks({}) })
+    return () => { cancelled = true }
+  }, [heldKey, reloadKey])
 
   // วิเคราะห์ใหม่ทีละตัวผ่าน /api/analyze เดิม — เรียกจากปุ่ม "ยืนยัน" ในกล่องยืนยันเท่านั้น (guard/แคช/การบันทึกผลชุดเดียวกับเดิม) หยุดเมื่อโควตา AI เต็ม
   async function reanalyzeAll() {
@@ -530,11 +588,11 @@ export default function DailyActionsWorkspace() {
                 <h2 className="text-sm font-semibold text-gray-300">{GROUP_ICON[group]} {PLAN_GROUP_LABEL[group]} ({rows.length})</h2>
                 {group === 'HOLD' ? (
                   <div className="rounded-xl border border-gray-800 bg-gray-900/40" data-testid="daily-actions-hold-list">
-                    {rows.map(row => <HoldRow key={row.symbol} row={row} />)}
+                    {rows.map(row => <HoldRow key={row.symbol} row={row} supportBreak={supportBreaks[row.symbol.toUpperCase()] ?? null} />)}
                   </div>
                 ) : (
                   <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                    {rows.map(row => <RowCard key={row.symbol} row={row} nowMs={nowMs} weightPct={weights[row.symbol.toUpperCase()] ?? null} />)}
+                    {rows.map(row => <RowCard key={row.symbol} row={row} nowMs={nowMs} weightPct={weights[row.symbol.toUpperCase()] ?? null} supportBreak={supportBreaks[row.symbol.toUpperCase()] ?? null} />)}
                   </div>
                 )}
               </section>
