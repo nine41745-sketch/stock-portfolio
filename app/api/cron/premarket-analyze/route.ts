@@ -147,11 +147,12 @@ export async function GET(request: NextRequest) {
         baselineTime.set(symbol, ts)
       }
 
-      const [quotes, earnings, premarket] = await Promise.all([
+      const [quotes, premarket] = await Promise.all([
         getMultipleQuotesWithMetrics(symbols),
-        getUpcomingEarningsForSymbols(symbols),
         getPreMarketSnapshots(symbols),
       ])
+      // v1.44.11: after the prices, not together with them, so both do not count against the same second of the Finnhub limit
+      const earnings = await getUpcomingEarningsForSymbols(symbols)
       const news: Record<string, NewsItem[]> = {}
       const newsChunkSize = 6
       for (let i = 0; i < symbols.length; i += newsChunkSize) {

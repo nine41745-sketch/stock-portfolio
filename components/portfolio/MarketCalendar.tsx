@@ -2,12 +2,13 @@
 
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
-import type { MarketCalendarEvent, CalendarEventType } from '@/lib/market-calendar'
+import { getMacroCoverageWarnings, type MarketCalendarEvent, type CalendarEventType } from '@/lib/market-calendar'
 
 interface CalendarResponse {
   generatedAt: string
   trackedSymbols: string[]
   events: MarketCalendarEvent[]
+  earningsWithoutDate: string[]
   warnings: string[]
   calendarMetadata: {
     macroScheduleVerifiedAt: string
@@ -44,7 +45,7 @@ function thaiDate(date: string): string {
 // v1.41.40 (thai labels): Thai text for the calendar is made here, at display time. The data in lib/market-calendar.ts stays English
 // (its tests pin it); text that is not recognised is shown exactly as it came, so nothing is ever hidden.
 const TYPE_LABEL_TH: Record<CalendarEventType, string> = {
-  FOMC: 'ประชุมนโยบายดอกเบี้ยเฟด',
+  FOMC: 'ประชุมเฟด',
   CPI: 'ดัชนีราคาผู้บริโภค (เงินเฟ้อสหรัฐ)',
   EARNINGS: 'ประกาศงบ',
 }
@@ -59,6 +60,7 @@ const NOTE_TH: Record<string, string> = {
   'Tentative until confirmed by the preceding meeting.': 'วันประชุมยังไม่ยืนยัน จะยืนยันในการประชุมครั้งก่อนหน้า',
   'SEP meeting; tentative until confirmed.': 'รอบที่เฟดประกาศประมาณการเศรษฐกิจ (SEP) วันประชุมยังไม่ยืนยัน',
   'Tentative until confirmed.': 'วันประชุมยังไม่ยืนยัน',
+  'Policy strategy discussion; no rate decision is scheduled.': 'หารือกลยุทธ์นโยบายการเงิน ไม่มีกำหนดประกาศดอกเบี้ย วันประชุมยังไม่ยืนยัน',
   'Company earnings calendar; verify close to the event because schedules can change.': 'วันประกาศงบจากปฏิทินบริษัท ควรตรวจอีกครั้งใกล้วันจริง เพราะตารางอาจเปลี่ยน',
   'Macro dates are a static snapshot of official published schedules; re-check official sources before acting.': 'วันที่ FOMC และ CPI เป็นภาพที่บันทึกไว้จากตารางทางการ ควรตรวจแหล่งทางการอีกครั้งก่อนตัดสินใจ',
 }
@@ -76,6 +78,7 @@ function noteTh(note: string | null): string | null {
 
 function eventTitleTh(event: { type: string; title: string }): string {
   if (event.type === 'EARNINGS') return 'ประกาศงบ'
+  if (event.title === 'FOMC Strategy Meeting') return 'ประชุม FOMC เรื่องกลยุทธ์ (ไม่ประกาศดอกเบี้ย)'
   if (event.type === 'FOMC') return 'ประชุม FOMC (นโยบายดอกเบี้ยของเฟด)'
   const cpi = /^US CPI — ([A-Za-z]+) (\d{4})$/.exec(event.title)
   const monthIndex = cpi ? MONTHS_EN.indexOf(cpi[1]) : -1
@@ -157,10 +160,10 @@ export default function MarketCalendar() {
   const visibleEvents = useMemo(() => {
     if (!data) return []
     return data.events.filter(event => {
-      const days = daysBetween(today, event.date)
-      return days >= 0 && days <= windowDays
+      return daysBetween(today, event.endDate ?? event.date) >= 0 && daysBetween(today, event.date) <= windowDays
     })
   }, [data, today, windowDays])
+  const warnings = [...(data?.warnings ?? []), ...getMacroCoverageWarnings(today, windowDays)]
 
   if (loading) {
     return <div className="rounded-xl border border-gray-800 bg-gray-900/40 p-6 text-sm text-gray-400">กำลังโหลดปฏิทิน Earnings / CPI / FOMC...</div>
@@ -202,13 +205,19 @@ export default function MarketCalendar() {
         ))}
       </section>
 
-      {data.warnings.length > 0 && (
+      {warnings.length > 0 && (
         <section className="rounded-xl border border-yellow-500/30 bg-yellow-500/10 p-4">
           <p className="text-sm font-semibold text-yellow-200">⚠️ คุณภาพข้อมูล</p>
           <ul className="mt-2 space-y-1 text-xs text-yellow-100/80">
-            {data.warnings.map(warning => <li key={warning}>• {warning}</li>)}
+            {warnings.map(warning => <li key={warning}>• {warning}</li>)}
           </ul>
         </section>
+      )}
+
+      {data.earningsWithoutDate.length > 0 && (
+        <p className="text-xs text-gray-400" data-testid="calendar-earnings-without-date">
+          ไม่พบวันประกาศงบใน 60 วันข้างหน้า (กองทุน ETF ไม่มีงบ): <span className="font-semibold text-gray-300">{data.earningsWithoutDate.join(', ')}</span>
+        </p>
       )}
 
       <section className="space-y-3">
@@ -219,7 +228,7 @@ export default function MarketCalendar() {
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="flex items-start gap-3">
                   <div className="min-w-20 rounded-lg border border-gray-800 bg-gray-950 px-3 py-2 text-center">
-                    <p className="text-xs text-gray-500">{days === 0 ? 'วันนี้' : `อีก ${days} วัน`}</p>
+                    <p className="text-xs text-gray-500">{days < 0 ? 'กำลังประชุม' : days === 0 ? 'วันนี้' : `อีก ${days} วัน`}</p>
                     <p className="mt-1 text-sm font-bold text-white">{thaiDate(event.date)}</p>
                   </div>
                   <div>

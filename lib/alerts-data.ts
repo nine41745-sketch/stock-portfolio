@@ -1,5 +1,6 @@
 import { createServiceClient } from '@/lib/supabase/server'
-import { getMultipleQuotes, getUpcomingEarningsForSymbols, type UpcomingEarnings } from '@/lib/finnhub'
+import { getMultipleQuotes, getUpcomingEarningsStatusForSymbols, type UpcomingEarnings } from '@/lib/finnhub'
+import type { EarningsStatus } from '@/lib/earnings-status'
 import { getTechnicalIndicators } from '@/lib/indicators'
 import { buildAlerts, summarizeAlerts, type AlertInput, type AlertItem } from '@/lib/alerts'
 import { getMultipleAllTimeHigh, type AllTimeHighSnapshot } from '@/lib/all-time-high'
@@ -35,6 +36,8 @@ export interface AlertsCalendarPayload {
   alerts: AlertItem[]
   summary: ReturnType<typeof summarizeAlerts>
   events: MarketCalendarEvent[]
+  /** Tracked symbols whose next earnings date is not published yet (a failed lookup is a warning instead). */
+  earningsWithoutDate: string[]
   warnings: string[]
   methodology: {
     scope: string
@@ -129,8 +132,8 @@ export async function loadAlertsCalendarData(
     technical: await getTechnicalIndicators(symbol),
   })))
   const earningsPromise = trackedSymbols.length
-    ? getUpcomingEarningsForSymbols(trackedSymbols)
-    : Promise.resolve({} as Record<string, UpcomingEarnings | null>)
+    ? getUpcomingEarningsStatusForSymbols(trackedSymbols)
+    : Promise.resolve({} as Record<string, EarningsStatus>)
   const athPromise = trackedSymbols.length
     ? getMultipleAllTimeHigh(trackedSymbols)
     : Promise.resolve({} as Record<string, AllTimeHighSnapshot>)
@@ -148,7 +151,7 @@ export async function loadAlertsCalendarData(
   for (const entry of marketData) {
     const levels = planLevels.get(entry.symbol) ?? emptyLevels()
     const price = quotes[entry.symbol] ?? entry.technical.lastClose ?? null
-    const earnings: UpcomingEarnings | null = earningsBySymbol[entry.symbol] ?? null
+    const earnings: UpcomingEarnings | null = earningsBySymbol[entry.symbol]?.earnings ?? null
 
     alertInputs.push({
       symbol: entry.symbol,
@@ -170,6 +173,11 @@ export async function loadAlertsCalendarData(
     if (price === null) warnings.push(`${entry.symbol}: ไม่มีราคาปัจจุบัน จึงข้าม Price-level alerts`)
   }
 
+  const earningsUnknown = trackedSymbols.filter(symbol => earningsBySymbol[symbol]?.status === 'unknown')
+  if (earningsUnknown.length) {
+    warnings.push(`โหลดวันประกาศงบไม่สำเร็จ: ${earningsUnknown.join(', ')} — คำเตือนงบของหุ้นเหล่านี้อาจไม่ขึ้น`)
+  }
+
   const alerts = buildAlerts(alertInputs)
   const today = new Date().toISOString().slice(0, 10)
   const events = sortCalendarEvents([
@@ -183,6 +191,7 @@ export async function loadAlertsCalendarData(
     alerts,
     summary: summarizeAlerts(alerts),
     events,
+    earningsWithoutDate: trackedSymbols.filter(symbol => earningsBySymbol[symbol]?.status === 'none'),
     warnings,
     methodology: {
       scope: portfolioId
@@ -193,7 +202,7 @@ export async function loadAlertsCalendarData(
       importantSupport: 'Important Support is a repeated swing-low zone: at least 2 touches clustered within 1.5% over up to 120 completed sessions. Near = within 3%; below the level = broken.',
       breakout: 'Breakout means current price is above scanner resistance; Volume Ratio >= 1.20x is highlighted but not required.',
       ath: 'ATH uses Yahoo Finance maximum available monthly High history; the live alert fires only when current price is at/within 0.10% of that level.',
-      earnings: 'Upcoming earnings are sourced from one batched Finnhub calendar request and alerts fire inside 7 days; calendar includes up to 60 days.',
+      earnings: 'Upcoming earnings are looked up per symbol from the Finnhub calendar (cached for 6 hours) and alerts fire inside 7 days; calendar includes up to 60 days.',
       persistence: 'Live derived Notification Center only; v1.25.0 does not persist read/unread or custom alert thresholds.',
       macroCalendar: 'CPI/FOMC dates use a static snapshot of official published BLS/Federal Reserve schedules.',
       sideEffects: 'Read-only; does not mutate Holdings, Transactions, Trade Plans, Cash, AI, Scanner, Cron, or Track Record.',
