@@ -10,6 +10,8 @@ const KEY  = process.env.FINNHUB_API_KEY!
 // Keep bursts bounded: every multi-symbol helper here works in small groups.
 const CHUNK_SIZE = 6
 const CHUNK_DELAY_MS = 250
+// Finnhub refuses requests above its per-second limit; one second later there is room again.
+const RETRY_DELAY_MS = 1100
 const delay = (ms: number) => new Promise(r => setTimeout(r, ms))
 
 function normalizeSymbols(symbols: string[]): string[] {
@@ -214,20 +216,31 @@ export async function getUpcomingEarningsStatus(symbol: string, context?: Discov
 
 // v1.44.11: many symbols are asked one by one, in small groups. The former single request for the whole market
 // came back incomplete: symbols that report earlier in the 60-day window were missing without any error.
-// Each answer is cached for 6 hours, and a failed lookup stays 'unknown' instead of reading as "no earnings".
+// Each answer is cached for 6 hours. A failed lookup is tried once more, then stays 'unknown' instead of reading as
+// "no earnings", and the log names it.
 export async function getUpcomingEarningsStatusForSymbols(symbols: string[]): Promise<Record<string, EarningsStatus>> {
   const uniqueSymbols = normalizeSymbols(symbols)
   const result: Record<string, EarningsStatus> = {}
 
-  for (let i = 0; i < uniqueSymbols.length; i += CHUNK_SIZE) {
-    const chunk = uniqueSymbols.slice(i, i + CHUNK_SIZE)
-    const statuses = await Promise.all(chunk.map(symbol => getUpcomingEarningsStatus(symbol)))
-    chunk.forEach((symbol, index) => { result[symbol] = statuses[index] })
-    if (i + CHUNK_SIZE < uniqueSymbols.length) await delay(CHUNK_DELAY_MS)
+  const failedSymbols = () => uniqueSymbols.filter(symbol => result[symbol].status === 'unknown')
+  const ask = async (list: string[]) => {
+    for (let i = 0; i < list.length; i += CHUNK_SIZE) {
+      const chunk = list.slice(i, i + CHUNK_SIZE)
+      const statuses = await Promise.all(chunk.map(symbol => getUpcomingEarningsStatus(symbol)))
+      chunk.forEach((symbol, index) => { result[symbol] = statuses[index] })
+      if (i + CHUNK_SIZE < list.length) await delay(CHUNK_DELAY_MS)
+    }
   }
 
-  const failed = Object.values(result).filter(item => item.status === 'unknown').length
-  if (failed) console.warn(`[finnhub] earnings date unavailable for ${failed}/${uniqueSymbols.length} symbols`)
+  await ask(uniqueSymbols)
+  const retry = failedSymbols()
+  if (retry.length) {
+    await delay(RETRY_DELAY_MS)
+    await ask(retry)
+  }
+
+  const failed = failedSymbols()
+  if (failed.length) console.warn(`[finnhub] earnings date unavailable for ${failed.length}/${uniqueSymbols.length} symbols: ${failed.join(', ')}`)
   return result
 }
 

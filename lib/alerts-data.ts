@@ -5,7 +5,6 @@ import { getTechnicalIndicators } from '@/lib/indicators'
 import { buildAlerts, summarizeAlerts, type AlertInput, type AlertItem } from '@/lib/alerts'
 import { getMultipleAllTimeHigh, type AllTimeHighSnapshot } from '@/lib/all-time-high'
 import {
-  getMacroCoverageWarnings,
   getMacroEvents,
   makeEarningsEvent,
   sortCalendarEvents,
@@ -181,7 +180,6 @@ export async function loadAlertsCalendarData(
 
   const alerts = buildAlerts(alertInputs)
   const today = new Date().toISOString().slice(0, 10)
-  warnings.push(...getMacroCoverageWarnings(today))
   const events = sortCalendarEvents([
     ...getMacroEvents(today, 120),
     ...earningsEvents,

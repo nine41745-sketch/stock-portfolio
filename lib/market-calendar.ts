@@ -194,6 +194,18 @@ const MACRO_EVENTS: MarketCalendarEvent[] = [
     source: 'Federal Reserve',
     note: 'SEP meeting; tentative until confirmed.',
   },
+  {
+    id: 'fomc-2028-01-25',
+    type: 'FOMC',
+    date: '2028-01-25',
+    endDate: '2028-01-26',
+    title: 'FOMC Meeting',
+    symbol: null,
+    timing: 'Decision Jan 26 · 14:00 ET',
+    importance: 'HIGH',
+    source: 'Federal Reserve',
+    note: 'Tentative until confirmed.',
+  },
   // BLS CPI schedule for 2027: https://www.bls.gov/schedule/news_release/cpi.htm
   {
     id: 'cpi-2027-01-13',
@@ -353,8 +365,8 @@ export function daysBetween(fromDate: string, toDate: string): number {
 export function getMacroEvents(fromDate: string, windowDays = 120): MarketCalendarEvent[] {
   return MACRO_EVENTS
     .filter(event => {
-      const days = daysBetween(fromDate, event.date)
-      return days >= 0 && days <= windowDays
+      // a two-day meeting stays listed until its last day, when the decision is announced
+      return daysBetween(fromDate, event.endDate ?? event.date) >= 0 && daysBetween(fromDate, event.date) <= windowDays
     })
     .map(event => ({ ...event }))
 }
@@ -397,19 +409,17 @@ export function sortCalendarEvents(events: MarketCalendarEvent[]): MarketCalenda
 export const MARKET_CALENDAR_METADATA = {
   macroScheduleVerifiedAt: '2026-12-24',
   cpiCoverageThrough: '2027-12-10',
-  fomcCoverageThrough: '2027-11-17',
+  fomcCoverageThrough: '2028-01-26',
   note: 'Macro dates are a static snapshot of official published schedules; re-check official sources before acting.',
 } as const
 
-// v1.44.11: the saved CPI/FOMC dates end some day; say so ahead of time instead of silently showing no event.
-export const MACRO_COVERAGE_WARNING_DAYS = 45
-
-export function getMacroCoverageWarnings(today: string): string[] {
+// v1.44.11: the saved CPI/FOMC dates end some day. When the chosen view goes past them, say so instead of silently showing no event.
+export function getMacroCoverageWarnings(today: string, windowDays: number): string[] {
   const schedules = [
     ['CPI', MARKET_CALENDAR_METADATA.cpiCoverageThrough],
     ['FOMC', MARKET_CALENDAR_METADATA.fomcCoverageThrough],
   ] as const
   return schedules
-    .filter(([, through]) => daysBetween(today, through) < MACRO_COVERAGE_WARNING_DAYS)
-    .map(([name, through]) => `ตาราง ${name} ที่บันทึกไว้มีถึง ${through} — ต้องเพิ่มตารางใหม่ วันหลังจากนั้นจะไม่ขึ้นในปฏิทิน`)
+    .filter(([, through]) => daysBetween(today, through) < windowDays)
+    .map(([name, through]) => `ตาราง ${name} ที่บันทึกไว้มีถึง ${through} รายการหลังจากนั้นยังไม่ขึ้นในช่วงที่เลือก`)
 }

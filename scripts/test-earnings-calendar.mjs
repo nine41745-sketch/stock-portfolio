@@ -24,9 +24,11 @@ function load(file, overrides = {}, cache = new Map()) {
   return loaded.exports
 }
 
+process.env.FINNHUB_API_KEY = 'fake' // prices are only asked with a key; fetch is replaced below
 const inDays = days => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10)
 const originalFetch = globalThis.fetch
 const originalError = console.error
+const originalWarn = console.warn
 
 try {
   const finnhub = load('lib/finnhub.ts')
@@ -52,7 +54,9 @@ try {
     if (symbol === 'DOWN') throw new Error('network down')
     return Response.json({ earningsCalendar: schedule[symbol] ? [{ symbol, date: schedule[symbol], hour: 'amc' }] : [] })
   }
+  const logged = []
   console.error = () => {}
+  console.warn = (...args) => { logged.push(args.join(' ')) }
 
   const symbols = ['aaa', 'BBB', 'LATE', 'NONE', 'LIMIT', 'DOWN', 'AAA', ' ', 'X1', 'X2', 'X3']
   const statuses = await finnhub.getUpcomingEarningsStatusForSymbols(symbols)
@@ -62,7 +66,8 @@ try {
   assert.equal(statuses.NONE.status, 'none', 'no date yet is not an error')
   assert.equal(statuses.LIMIT.status, 'unknown', 'a rate limit must not read as "no earnings"')
   assert.equal(statuses.DOWN.status, 'unknown', 'one failed symbol must not fail the others')
-  assert.deepEqual([...asked].sort(), ['AAA', 'BBB', 'DOWN', 'LATE', 'LIMIT', 'NONE', 'X1', 'X2', 'X3'], 'each symbol is asked once, never the whole market')
+  assert.deepEqual([...asked].sort(), ['AAA', 'BBB', 'DOWN', 'DOWN', 'LATE', 'LIMIT', 'LIMIT', 'NONE', 'X1', 'X2', 'X3'], 'each symbol is asked once, only a failed one a second time, never the whole market')
+  assert.ok(logged.some(line => line.includes('LIMIT') && line.includes('DOWN') && !line.includes('NONE')), 'the log names the symbols that still failed')
   assert.ok(peak <= 6, `requests stay in small groups (peak ${peak})`)
 
   const dates = await finnhub.getUpcomingEarningsForSymbols(['AAA', 'NONE', 'LIMIT'])
@@ -70,6 +75,30 @@ try {
   asked.length = 0
   assert.deepEqual(await finnhub.getUpcomingEarningsForSymbols([]), {})
   assert.equal(asked.length, 0, 'nothing is asked without symbols')
+
+  // a provider that answers at most 30 requests in any second: prices first, then the earnings dates (the pre-market order)
+  const scheduleFetch = globalThis.fetch
+  const many = Array.from({ length: 25 }, (_, index) => `S${index}`)
+  const starts = []
+  const earningsStarts = []
+  let refused = 0
+  globalThis.fetch = async input => {
+    const url = new URL(String(input))
+    const now = Date.now()
+    const isEarnings = url.pathname.endsWith('/calendar/earnings')
+    if (isEarnings) earningsStarts.push(now)
+    if (starts.filter(at => now - at < 1000).length >= 30) { refused++; return new Response('{}', { status: 429 }) }
+    starts.push(now)
+    if (!isEarnings) return Response.json(url.pathname.endsWith('/quote') ? { c: 100, dp: 1 } : { metric: {} })
+    return Response.json({ earningsCalendar: [{ symbol: url.searchParams.get('symbol'), date: inDays(1), hour: 'bmo' }] })
+  }
+  await finnhub.getMultipleQuotesWithMetrics(many)
+  assert.ok(refused > 0, 'the simulated limit is really reached')
+  const limited = await finnhub.getUpcomingEarningsForSymbols(many)
+  assert.deepEqual(many.filter(symbol => limited[symbol]?.daysUntil !== 1), [], 'a short rate limit must not lose an earnings date')
+  const groups = earningsStarts.slice(0, many.length).filter((at, index, list) => index > 0 && at - list[index - 1] >= 200).length
+  assert.ok(groups >= Math.ceil(many.length / 6) - 1, 'groups are spaced out')
+  globalThis.fetch = scheduleFetch
 
   // --- 2. what alerts and the calendar receive ---
   const held = ['AAA', 'BBB', 'NONE', 'LIMIT']
@@ -96,6 +125,7 @@ try {
 } finally {
   globalThis.fetch = originalFetch
   console.error = originalError
+  console.warn = originalWarn
 }
 
 // --- 3. official 2027 dates (BLS CPI schedule and the Fed's revised calendar, both read on 2026-12-24) ---
@@ -122,14 +152,27 @@ for (const event of year2027.filter(item => item.type === 'FOMC' && item.timing)
 // the calendar speaks up before a saved schedule runs out
 const { cpiCoverageThrough, fomcCoverageThrough } = calendar.MARKET_CALENDAR_METADATA
 assert.equal(cpiCoverageThrough, year2027.filter(event => event.type === 'CPI').at(-1).date)
-assert.equal(fomcCoverageThrough, year2027.filter(event => event.type === 'FOMC').at(-1).endDate)
-assert.deepEqual(calendar.getMacroCoverageWarnings('2026-12-24'), [], 'no warning while the schedule is long enough')
-assert.deepEqual(calendar.getMacroCoverageWarnings('2027-10-10').map(text => /CPI|FOMC/.exec(text)[0]), ['FOMC'])
-assert.deepEqual(calendar.getMacroCoverageWarnings('2027-12-11').map(text => /CPI|FOMC/.exec(text)[0]), ['CPI', 'FOMC'])
+assert.equal(fomcCoverageThrough, '2028-01-26')
+const warned = (today, windowDays) => calendar.getMacroCoverageWarnings(today, windowDays).map(text => /CPI|FOMC/.exec(text)[0])
+assert.deepEqual(warned('2026-12-24', 120), [], 'no warning while the schedule covers the whole view')
+assert.deepEqual(warned('2027-08-12', 120), [], 'the last covered day is still inside the schedule')
+assert.deepEqual(warned('2027-08-13', 120), ['CPI'], 'a view that goes past the schedule says so')
+assert.deepEqual(warned('2027-08-13', 60), [], 'a shorter view that is fully covered stays quiet')
+assert.deepEqual(warned('2028-01-27', 30), ['CPI', 'FOMC'])
+
+// a two-day meeting stays listed until its last day, when the decision is announced
+const fomcOn = day => calendar.getMacroEvents(day, 30).some(event => event.id === 'fomc-2027-01-26')
+assert.deepEqual(['2027-01-25', '2027-01-26', '2027-01-27', '2027-01-28'].map(fomcOn), [true, true, true, false])
+assert.ok(calendar.getMacroEvents('2027-12-01', 120).some(event => event.id === 'fomc-2028-01-25' && event.endDate === '2028-01-26'))
 
 // --- 4. the screen ---
 const ui = fs.readFileSync('components/portfolio/MarketCalendar.tsx', 'utf8')
-assert.ok(ui.includes('data.earningsWithoutDate.join') && ui.includes('ยังไม่มีวันประกาศงบ'), 'the calendar names symbols without a date')
+assert.ok(ui.includes('data.earningsWithoutDate.join') && ui.includes('ไม่พบวันประกาศงบ'), 'the calendar names symbols without a date')
 assert.ok(ui.includes("event.title === 'FOMC Strategy Meeting'"), 'the strategy meeting is not shown as a rate decision')
+
+assert.ok(ui.includes('getMacroCoverageWarnings(today, windowDays)'), 'the schedule warning follows the selected view')
+assert.ok(ui.includes('daysBetween(today, event.endDate ?? event.date) >= 0'), 'the screen keeps a meeting until its last day')
+const cron = fs.readFileSync('app/api/cron/premarket-analyze/route.ts', 'utf8')
+assert.ok(cron.indexOf('getMultipleQuotesWithMetrics(symbols)') < cron.indexOf('await getUpcomingEarningsForSymbols(symbols)'), 'the pre-market run asks for earnings only after the prices')
 
 console.log('✓ Earnings calendar tests passed')
