@@ -288,7 +288,7 @@ function TrackRecordCard() {
           <div className="mb-3 space-y-1 text-xs text-gray-400" data-testid="track-record-by-action">
             {signals.trades.total > 0 && signals.trades.total < MIN_SIGNALS_FOR_CONCLUSION && <p className="text-amber-300">⚠️ มีสัญญาณซื้อ/ขายแค่ {signals.trades.total} ครั้ง ยังน้อยเกินกว่าจะสรุปได้</p>}
             <p>ซื้อ: ถูก {signals.buy.correct} จาก {signals.buy.total} ครั้ง · ขาย: ถูก {signals.sell.correct} จาก {signals.sell.total} ครั้ง · ถือ: ถูก {signals.hold.correct} จาก {signals.hold.total} ครั้ง{signals.hold.pct !== null && ` (${signals.hold.pct}%)`}</p>
-            <p className="text-gray-500">เกณฑ์ (เทียบราคาหลังวิเคราะห์ราว {days} วัน): ซื้อถูก = ราคาสูงขึ้น · ขายถูก = ราคาต่ำลง · ถือถูก = ราคาขยับไม่เกิน ±5% ถือจึงถูกง่ายกว่า และไม่รวมในตัวเลขใหญ่ · ไม่ใช่ผลกำไรจริง</p>
+            <p className="text-gray-500">เกณฑ์ (เทียบราคาหลังวิเคราะห์ราว {days} วัน): ซื้อถูก = ราคาสูงขึ้น · ขายถูก = ราคาต่ำลง · ถือถูก = ราคาขยับไม่เกิน ±5% (คนละเกณฑ์ จึงไม่รวมในตัวเลขใหญ่) · ไม่ใช่ผลกำไรจริง</p>
           </div>
           <p className="mb-2 text-xs text-gray-500">แยกตามหุ้น (รวมซื้อ ขาย และถือ)</p>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">

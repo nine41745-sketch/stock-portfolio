@@ -4,7 +4,7 @@ import { isProductionCronRequestAllowed } from '@/lib/supabase/runtime-safety.mj
 import { isPortfolioFoundationMissing } from '@/lib/portfolio-context'
 import { analyzePortfolioBatch, PortfolioBatchHoldingInput } from '@/lib/portfolio-batch'
 import { loadTopupBudget } from '@/lib/topup-budget'
-import { getMultipleQuotesWithMetrics, getUpcomingEarningsForSymbols } from '@/lib/finnhub'
+import { getMultipleQuotesWithMetrics, getUpcomingEarningsForSymbols, finnhubSignal } from '@/lib/finnhub'
 import { getPreMarketSnapshots } from '@/lib/premarket'
 import { evaluatePremarketTriggers } from '@/lib/premarket-trigger'
 import { barFreshnessItem, getUsMarketClock, isPremarketCronWindow, PREMARKET_CRON_WINDOW, summarizeStaleBars } from '@/lib/market-status'
@@ -38,8 +38,9 @@ async function fetchNewRelevantNews(symbol: string, sinceMs: number): Promise<Ne
   const now = new Date()
   const from = new Date(Math.max(sinceMs - 86400000, now.getTime() - 4 * 86400000)).toISOString().split('T')[0]
   const to = now.toISOString().split('T')[0]
+  const key = process.env.FINNHUB_API_KEY
   try {
-    const res = await fetch(`https://finnhub.io/api/v1/company-news?symbol=${symbol}&from=${from}&to=${to}&token=${process.env.FINNHUB_API_KEY}`, { cache: 'no-store' })
+    const res = await fetch(`https://finnhub.io/api/v1/company-news?symbol=${symbol}&from=${from}&to=${to}&token=${key}`, { cache: 'no-store', signal: finnhubSignal() })
     const raw = await res.json()
     if (!Array.isArray(raw)) return []
     return raw

@@ -12,7 +12,17 @@ const CHUNK_SIZE = 6
 const CHUNK_DELAY_MS = 250
 // Finnhub refuses requests above its per-second limit; one second later there is room again.
 const RETRY_DELAY_MS = 1100
+// v1.45.1: a request that never answers must not hold a page or an automatic run until the function limit (60 s).
+const REQUEST_TIMEOUT_MS = 5000
+// No new group of earnings lookups starts after this, so slow answers plus the retry cannot use up the run either.
+const EARNINGS_BUDGET_MS = 15_000
 const delay = (ms: number) => new Promise(r => setTimeout(r, ms))
+
+/** Time limit for one Finnhub request, combined with the caller's own signal when there is one. */
+export function finnhubSignal(signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+  return signal ? AbortSignal.any([signal, timeout]) : timeout
+}
 
 function normalizeSymbols(symbols: string[]): string[] {
   return Array.from(new Set(symbols.map(symbol => symbol.trim().toUpperCase()).filter(Boolean)))
@@ -33,7 +43,7 @@ export async function getQuote(symbol: string, signal?: AbortSignal, options?: {
   try {
     const res = await fetch(`${BASE}/quote?symbol=${encodeURIComponent(symbol)}&token=${KEY}`, {
       ...(options?.fresh ? { cache: 'no-store' as const } : { next: { revalidate: 60 } }),
-      ...(signal ? { signal } : {}),
+      signal: finnhubSignal(signal),
     })
     if (!res.ok) return null
     const d = await res.json()
@@ -92,7 +102,7 @@ export async function getQuoteObservations(symbols: string[], options?: { signal
 
 async function getBasicMetrics(symbol: string): Promise<{ pe: number | null; peKind: PeKind | null; week52High: number | null; week52Low: number | null }> {
   try {
-    const res = await fetch(`${BASE}/stock/metric?symbol=${symbol}&metric=all&token=${KEY}`, { next: { revalidate: 1800 } })
+    const res = await fetch(`${BASE}/stock/metric?symbol=${symbol}&metric=all&token=${KEY}`, { next: { revalidate: 1800 }, signal: finnhubSignal() })
     if (!res.ok) return { pe: null, peKind: null, week52High: null, week52Low: null }
     const d = await res.json()
     const m = d?.metric ?? {}
@@ -200,7 +210,7 @@ export async function getUpcomingEarningsStatus(symbol: string, context?: Discov
     to.setDate(to.getDate() + 60)
 
     const url = `${BASE}/calendar/earnings?from=${fmtDate(today)}&to=${fmtDate(to)}&symbol=${symbol}&token=${KEY}`
-    const res = context ? null : await fetch(url, { next: { revalidate: 21600 } })
+    const res = context ? null : await fetch(url, { next: { revalidate: 21600 }, signal: finnhubSignal() })
     if (res && !res.ok) return { status: 'unknown', earnings: null }
 
     const data = context
@@ -217,14 +227,17 @@ export async function getUpcomingEarningsStatus(symbol: string, context?: Discov
 // v1.44.11: many symbols are asked one by one, in small groups. The former single request for the whole market
 // came back incomplete: symbols that report earlier in the 60-day window were missing without any error.
 // Each answer is cached for 6 hours. A failed lookup is tried once more, then stays 'unknown' instead of reading as
-// "no earnings", and the log names it.
+// "no earnings", and the log names it. Symbols not reached within EARNINGS_BUDGET_MS are 'unknown' as well.
 export async function getUpcomingEarningsStatusForSymbols(symbols: string[]): Promise<Record<string, EarningsStatus>> {
   const uniqueSymbols = normalizeSymbols(symbols)
-  const result: Record<string, EarningsStatus> = {}
+  const result: Record<string, EarningsStatus> = Object.fromEntries(
+    uniqueSymbols.map(symbol => [symbol, { status: 'unknown', earnings: null } as EarningsStatus]),
+  )
+  const deadline = Date.now() + EARNINGS_BUDGET_MS
 
   const failedSymbols = () => uniqueSymbols.filter(symbol => result[symbol].status === 'unknown')
   const ask = async (list: string[]) => {
-    for (let i = 0; i < list.length; i += CHUNK_SIZE) {
+    for (let i = 0; i < list.length && Date.now() < deadline; i += CHUNK_SIZE) {
       const chunk = list.slice(i, i + CHUNK_SIZE)
       const statuses = await Promise.all(chunk.map(symbol => getUpcomingEarningsStatus(symbol)))
       chunk.forEach((symbol, index) => { result[symbol] = statuses[index] })
@@ -234,7 +247,7 @@ export async function getUpcomingEarningsStatusForSymbols(symbols: string[]): Pr
 
   await ask(uniqueSymbols)
   const retry = failedSymbols()
-  if (retry.length) {
+  if (retry.length && Date.now() < deadline) {
     await delay(RETRY_DELAY_MS)
     await ask(retry)
   }

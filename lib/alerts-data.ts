@@ -131,8 +131,9 @@ export async function loadAlertsCalendarData(
     symbol,
     technical: await getTechnicalIndicators(symbol),
   })))
+  // v1.45.1: after the prices, like the pre-market run, so both do not count against the same second of the Finnhub limit
   const earningsPromise = trackedSymbols.length
-    ? getUpcomingEarningsStatusForSymbols(trackedSymbols)
+    ? quotesPromise.then(() => getUpcomingEarningsStatusForSymbols(trackedSymbols))
     : Promise.resolve({} as Record<string, EarningsStatus>)
   const athPromise = trackedSymbols.length
     ? getMultipleAllTimeHigh(trackedSymbols)

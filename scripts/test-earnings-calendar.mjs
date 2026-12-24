@@ -38,6 +38,7 @@ try {
   let active = 0
   let peak = 0
   const asked = []
+  const askedAt = {}
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(String(input))
     assert.equal(url.pathname, '/api/v1/calendar/earnings', 'only the earnings calendar is asked')
@@ -47,6 +48,7 @@ try {
     active--
     const symbol = url.searchParams.get('symbol')
     asked.push(symbol)
+    ;(askedAt[symbol] ??= []).push(performance.now())
     assert.equal(init.next?.revalidate, 21600, 'earnings answers stay cached for 6 hours')
     // a whole-market answer is cut short by the provider: only the latest dates come back
     if (!symbol) return Response.json({ earningsCalendar: [{ symbol: 'LATE', date: schedule.LATE, hour: 'amc' }] })
@@ -67,6 +69,7 @@ try {
   assert.equal(statuses.LIMIT.status, 'unknown', 'a rate limit must not read as "no earnings"')
   assert.equal(statuses.DOWN.status, 'unknown', 'one failed symbol must not fail the others')
   assert.deepEqual([...asked].sort(), ['AAA', 'BBB', 'DOWN', 'DOWN', 'LATE', 'LIMIT', 'LIMIT', 'NONE', 'X1', 'X2', 'X3'], 'each symbol is asked once, only a failed one a second time, never the whole market')
+  for (const symbol of ['LIMIT', 'DOWN']) assert.ok(askedAt[symbol][1] - askedAt[symbol][0] >= 1000, `${symbol}: the second try waits until the provider's one-second window has passed`)
   assert.ok(logged.some(line => line.includes('LIMIT') && line.includes('DOWN') && !line.includes('NONE')), 'the log names the symbols that still failed')
   assert.ok(peak <= 6, `requests stay in small groups (peak ${peak})`)
 
@@ -102,13 +105,25 @@ try {
 
   // --- 2. what alerts and the calendar receive ---
   const held = ['AAA', 'BBB', 'NONE', 'LIMIT']
+  let pricesDone = false
   const { loadAlertsCalendarData } = load('lib/alerts-data.ts', {
     '@/lib/supabase/server': {
       createServiceClient: async () => ({
         rpc: async name => ({ data: name === 'get_decrypted_holdings' ? held.map(symbol => ({ symbol })) : [], error: null }),
       }),
     },
-    '@/lib/finnhub': { ...finnhub, getMultipleQuotes: async list => Object.fromEntries(list.map(symbol => [symbol, 100])) },
+    '@/lib/finnhub': {
+      ...finnhub,
+      getMultipleQuotes: async list => {
+        await new Promise(resolve => setTimeout(resolve, 30))
+        pricesDone = true
+        return Object.fromEntries(list.map(symbol => [symbol, 100]))
+      },
+      getUpcomingEarningsStatusForSymbols: async list => {
+        assert.ok(pricesDone, 'alerts ask for earnings only after the prices, like the pre-market run')
+        return finnhub.getUpcomingEarningsStatusForSymbols(list)
+      },
+    },
     '@/lib/indicators': {
       getTechnicalIndicators: async () => ({ lastClose: 100, scannerSupport: null, importantSupport: null, scannerResistance: null, scannerVolumeRatio: null }),
     },
@@ -163,7 +178,8 @@ assert.deepEqual(warned('2028-01-27', 30), ['CPI', 'FOMC'])
 // a two-day meeting stays listed until its last day, when the decision is announced
 const fomcOn = day => calendar.getMacroEvents(day, 30).some(event => event.id === 'fomc-2027-01-26')
 assert.deepEqual(['2027-01-25', '2027-01-26', '2027-01-27', '2027-01-28'].map(fomcOn), [true, true, true, false])
-assert.ok(calendar.getMacroEvents('2027-12-01', 120).some(event => event.id === 'fomc-2028-01-25' && event.endDate === '2028-01-26'))
+assert.ok(calendar.getMacroEvents('2027-12-01', 120).some(event => event.id === 'fomc-2028-01-25' && event.date === '2028-01-25' && event.endDate === '2028-01-26'))
+assert.deepEqual(calendar.getMacroEvents('2028-01-20', 5).filter(event => event.type === 'FOMC').map(event => event.date), ['2028-01-25'], 'the 2028 meeting is listed from its first day')
 
 // --- 4. the screen ---
 const ui = fs.readFileSync('components/portfolio/MarketCalendar.tsx', 'utf8')

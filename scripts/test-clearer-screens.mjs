@@ -62,6 +62,7 @@ assert.deepEqual(splitTrackRecord([row('HOLD', true)]).trades, { total: 0, corre
 const dashboard = read('components/portfolio/PortfolioDashboard.tsx')
 assert.ok(dashboard.includes('const winRate = signals.trades.pct') && !dashboard.includes('data?.overall.winRatePct'), 'the big number counts buy/sell only')
 assert.ok(dashboard.includes('ถือถูก = ราคาขยับไม่เกิน ±5%') && read('supabase/migration_multi_portfolio_v1.27.0.sql').includes('<= 0.05 THEN TRUE'), 'the criteria on the card match the database function')
+assert.ok(!dashboard.includes('ถูกง่ายกว่า'), 'v1.45.1: the card does not claim that HOLD is easier; the real results showed the opposite')
 
 // ---------- the profit figures say what they are compared with ----------
 assert.ok(dashboard.includes('label="กำไร/ขาดทุนหุ้นที่ถืออยู่"') && dashboard.includes('data-testid="capital-return-basis"'))

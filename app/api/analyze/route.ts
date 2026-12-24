@@ -4,7 +4,7 @@ import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { noPortfolioResponse, resolveActivePortfolio } from '@/lib/portfolio-context'
 import { analyzeHoldingDetailedWithTopup, translateAndClassifyNews, summarizeOtherHoldings } from '@/lib/groq'
 import { getTechnicalIndicators, TechnicalIndicators } from '@/lib/indicators'
-import { getMultipleQuotesWithMetrics, getMultipleQuotes, getUpcomingEarnings, UpcomingEarnings } from '@/lib/finnhub'
+import { getMultipleQuotesWithMetrics, getMultipleQuotes, getUpcomingEarnings, finnhubSignal, UpcomingEarnings } from '@/lib/finnhub'
 import { cacheGet, cacheSet } from '@/lib/cache'
 import { ANALYZE_CACHE_TTL_SEC } from '@/lib/constants'
 import { isNewsRelevantToTarget } from '@/lib/news-relevance'
@@ -34,7 +34,7 @@ async function fetchRawNewsForSymbol(symbol: string): Promise<RawNewsItem[]> {
   try {
     const res = await fetch(
       `https://finnhub.io/api/v1/company-news?symbol=${symbol}&from=${fromStr}&to=${toStr}&token=${process.env.FINNHUB_API_KEY}`,
-      { cache: 'no-store' }
+      { cache: 'no-store', signal: finnhubSignal() }
     )
     const news = await res.json()
     if (!Array.isArray(news)) return []
