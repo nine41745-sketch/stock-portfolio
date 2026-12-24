@@ -80,6 +80,7 @@ function buildAnalysisFingerprint(input: {
   buyingPower: number
   topupRemaining: number
   totalPortfolioValue: number | null
+  knownPortfolioValue: number
   current_price: number | null
   pe: number | null
   week52High: number | null
@@ -110,7 +111,7 @@ function buildAnalysisFingerprint(input: {
     input.cost_basis,
     input.buyingPower.toFixed(2),
     input.topupRemaining.toFixed(2),
-    input.totalPortfolioValue === null ? 'null' : input.totalPortfolioValue.toFixed(2),
+    input.totalPortfolioValue === null ? `null:${input.knownPortfolioValue.toFixed(2)}` : input.totalPortfolioValue.toFixed(2),
     input.current_price,
     input.pe,
     input.week52High,
@@ -262,15 +263,13 @@ export async function POST(request: NextRequest) {
     const earnings: EarningsStatus = earningsBySymbol[symbol] ?? { status: 'unknown', earnings: null }
     const missingOtherPrices = otherSymbols.filter((s: string) => otherPrices[s] === undefined)
     const portfolioValueComplete = cp !== null && missingOtherPrices.length === 0
-    let totalPortfolioValue: number | null = null
-
-    if (portfolioValueComplete) {
-      totalPortfolioValue = (cp as number) * own.shares
-      for (const h of (allHoldings ?? []) as Array<{ symbol: string; shares: number }>) {
-        if (h.symbol === symbol) continue
-        totalPortfolioValue += otherPrices[h.symbol] * h.shares
-      }
+    // v1.45.3: เฉพาะหุ้นที่รู้ราคา — ใช้ตรวจเพดานสัดส่วนเมื่อราคาบางตัวหาย
+    let knownPortfolioValue = marketValue ?? 0
+    for (const h of (allHoldings ?? []) as Array<{ symbol: string; shares: number }>) {
+      if (h.symbol === symbol) continue
+      knownPortfolioValue += (otherPrices[h.symbol] ?? 0) * h.shares
     }
+    const totalPortfolioValue: number | null = portfolioValueComplete ? knownPortfolioValue : null
 
     const investablePortfolioValue = totalPortfolioValue === null
       ? null
@@ -306,6 +305,7 @@ export async function POST(request: NextRequest) {
       buyingPower,
       topupRemaining: topup.remaining,
       totalPortfolioValue,
+      knownPortfolioValue,
       current_price: cp,
       pe: holding.pe ?? null,
       week52High: holding.week52High ?? null,
@@ -337,6 +337,7 @@ export async function POST(request: NextRequest) {
 
     const rawResult = await analyzeHoldingDetailedWithTopup(
       topup.remaining,
+      knownPortfolioValue,
       holding,
       technical,
       buyingPower,

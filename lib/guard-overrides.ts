@@ -6,7 +6,7 @@ export interface GuardOverrideSummary {
   byGuard: Record<string, number>
 }
 
-const KNOWN_GUARDS = new Set(['SELL_ALL_EVIDENCE', 'BUY_CASH', 'BUY_CAPACITY', 'EXECUTION_GUARD', 'SCALE_IN_GUARD', 'EARNINGS_SOON'])
+const KNOWN_GUARDS = new Set(['SELL_ALL_EVIDENCE', 'BUY_CASH', 'BUY_CAPACITY', 'BUY_CAPACITY_UNKNOWN', 'EXECUTION_GUARD', 'SCALE_IN_GUARD', 'EARNINGS_SOON'])
 
 export function summarizeGuardOverrides(results: unknown[]): GuardOverrideSummary {
   const summary: GuardOverrideSummary = { traced: 0, overridden: 0, byGuard: {} }

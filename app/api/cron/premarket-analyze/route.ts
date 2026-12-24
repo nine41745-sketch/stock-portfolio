@@ -183,9 +183,9 @@ export async function GET(request: NextRequest) {
           priceMap.set(symbol, premarket[symbol]?.regularMarketPrice ?? null); sourceMap.set(symbol, 'Yahoo Finance')
         }
       }
-      const totalPortfolioValue = symbols.every(s => priceMap.get(s) != null)
-        ? rawHoldings.reduce((sum: number, h: any) => sum + (priceMap.get(String(h.symbol).toUpperCase()) as number) * Number(h.shares), 0)
-        : null
+      // v1.45.3: เฉพาะหุ้นที่รู้ราคา — ใช้ตรวจเพดานสัดส่วนเมื่อราคาบางตัวหาย
+      const knownPortfolioValue: number = rawHoldings.reduce((sum: number, h: any) => sum + (priceMap.get(String(h.symbol).toUpperCase()) ?? 0) * Number(h.shares), 0)
+      const totalPortfolioValue = symbols.every(s => priceMap.get(s) != null) ? knownPortfolioValue : null
       const investablePortfolioValue = totalPortfolioValue === null ? null : totalPortfolioValue + Math.max(0, buyingPower)
 
       const inputs: PortfolioBatchHoldingInput[] = []
@@ -248,7 +248,7 @@ export async function GET(request: NextRequest) {
         continue
       }
       const tradeMap = await loadLatestSyncedTrades(supabase, { userId, portfolioId, symbols: inputs.map(i => i.holding.symbol), encryptionKey: process.env.SUPABASE_ENCRYPTION_KEY! })
-      const batch = await analyzePortfolioBatch(inputs, buyingPower, totalPortfolioValue, topup.remaining)
+      const batch = await analyzePortfolioBatch(inputs, buyingPower, totalPortfolioValue, topup.remaining, knownPortfolioValue)
       if (batch.error) {
         if (batch.error === 'RATE_LIMIT') rateLimited += inputs.length; else failed += inputs.length
         errors.push(batch.message ?? String(batch.error))

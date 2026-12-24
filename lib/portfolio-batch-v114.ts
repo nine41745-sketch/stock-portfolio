@@ -17,15 +17,18 @@ export async function analyzePortfolioBatch(
   cashBalance: number,
   totalPortfolioValue: number | null,
   topupBudget = 0,
+  // v1.45.3: มูลค่าของหุ้นที่รู้ราคา ใช้ตรวจเพดานเมื่อ totalPortfolioValue เป็น null (AI ยังเห็น N/A เหมือนเดิม)
+  knownPortfolioValue: number | null = null,
 ) {
   const outcome = await analyzePortfolioBatchBase(inputs, cashBalance, totalPortfolioValue)
   if (outcome.error || Object.keys(outcome.results).length === 0) return outcome
 
   let remainingCash = Math.max(0, cashBalance)
   let remainingTopup = Number.isFinite(topupBudget) ? Math.max(0, topupBudget) : 0
-  const investablePortfolioValue = totalPortfolioValue === null
+  const portfolioValue = totalPortfolioValue ?? knownPortfolioValue
+  const investablePortfolioValue = portfolioValue === null
     ? null
-    : Math.max(0, totalPortfolioValue) + Math.max(0, cashBalance)
+    : Math.max(0, portfolioValue) + Math.max(0, cashBalance)
   const sizedResults = { ...outcome.results }
   // v1.45.2: ก่อนแบ่งเงิน — BUY ที่ติดช่วงงดซื้อก่อนงบต้องไม่กินเงินของตัวอื่น
   for (const input of inputs) {

@@ -60,7 +60,7 @@ assert.match(batch, /appendDecisionStep\(withAiProposedAction\(built, rawAction\
 const groq = read('lib/groq.ts')
 assert.match(groq, /appendDecisionStep\(withAiProposedAction\(built, action\), \{\s*guard: 'SELL_ALL_EVIDENCE',\s*from: action,\s*to: finalAction,/, 'manual analysis records the raw AI action and the SELL_ALL downgrade')
 const sizing = read('lib/position-sizing.ts')
-assert.match(sizing, /downgradeGuard = capacityBlocked \? 'BUY_CAPACITY' : 'BUY_CASH'/, 'sizing names which BUY guard fired')
+assert.match(sizing, /downgradeGuard = capacityUnknown \? 'BUY_CAPACITY_UNKNOWN' : capacityBlocked \? 'BUY_CAPACITY' : 'BUY_CASH'/, 'sizing names which BUY guard fired')
 assert.match(sizing, /appendDecisionStep\(sized, \{ guard: downgradeGuard, from: action, to: finalAction, note: downgradeNote \}\)/, 'sizing records its BUY downgrade')
 const executionGuard = read('lib/analysis-execution-guard.ts')
 assert.match(executionGuard, /guard: side === 'BUY' \? 'SCALE_IN_GUARD' : 'EXECUTION_GUARD'/, 'guardHold records which guard fired')
@@ -70,7 +70,7 @@ assert.ok(!/^import (?!type )/m.test(executionGuard), 'the guard module keeps ty
 const dashboard = read('components/portfolio/PortfolioDashboard.tsx')
 assert.ok(dashboard.includes('data-testid="analysis-decision-trace"'), 'the trace line is rendered')
 assert.ok(dashboard.includes('decisionSteps.length > 0 && analysis.decisionTrace'), 'the trace line only shows when a guard changed the action')
-for (const guard of ['SELL_ALL_EVIDENCE', 'BUY_CASH', 'BUY_CAPACITY', 'EXECUTION_GUARD', 'SCALE_IN_GUARD']) {
+for (const guard of ['SELL_ALL_EVIDENCE', 'BUY_CASH', 'BUY_CAPACITY', 'BUY_CAPACITY_UNKNOWN', 'EXECUTION_GUARD', 'SCALE_IN_GUARD']) {
   assert.match(dashboard, new RegExp(`${guard}: '`), `the dashboard labels ${guard}`)
 }
 assert.ok(dashboard.includes('data-testid="analysis-run-meta"'), 'each card shows its run and time')

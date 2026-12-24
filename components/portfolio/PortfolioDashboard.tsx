@@ -18,6 +18,8 @@ import { HeaderActions } from '@/components/navigation/HeaderParts'
 import { staleBarNotice } from '@/lib/market-status'
 import { getAthState } from '@/lib/ath'
 import { isAwaitCashHold, PLAN_GROUP_LABEL } from '@/lib/action-plan'
+import { EARNINGS_BLOCK_DAYS } from '@/lib/buy-rule-checklist'
+import { daysUntilDate } from '@/lib/earnings-status'
 import { peKindHint, peKindLabel } from '@/lib/pe-kind'
 import { getImportantSupportState } from '@/lib/important-support'
 import { MIN_SIGNALS_FOR_CONCLUSION, scoreSignals, splitTrackRecord, type TrackRecordSignal } from '@/lib/track-record-summary'
@@ -47,8 +49,19 @@ const SIGNAL_LABEL: Record<string, string> = {
 }
 // v1.41.81: ป้ายล่าสุดของหุ้น — HOLD ที่เกิดจากด่านเงินสด (BUY_CASH) ขึ้นเป็น "รอเงินเพื่อช้อน" ให้ตรงกับหน้าคำแนะนำวันนี้ (คำสั่งสุทธิยังเป็น HOLD)
 const AWAIT_CASH_LABEL = `💵 ${PLAN_GROUP_LABEL.AWAIT_CASH}`
+// v1.45.3: ผลวิเคราะห์อาจค้างข้ามวันจนเข้าช่วงงดซื้อก่อนงบ จึงนับวันใหม่ทุกครั้งที่แสดง (เดิมใช้จำนวนวันที่บันทึกไว้ตอนวิเคราะห์)
+const EARNINGS_PAUSE_LABEL = '🟡 งดซื้อก่อนงบ'
+function earningsWithinBlock(analysis: DetailedAnalysisResult, now = new Date()): number | null {
+  if (!analysis.earnings) return null
+  const days = daysUntilDate(analysis.earnings.date, now)
+  return days >= 0 && days <= EARNINGS_BLOCK_DAYS ? days : null
+}
+function isBuyPausedForEarnings(analysis: DetailedAnalysisResult, now = new Date()): boolean {
+  return (analysis.recommendation?.action === 'BUY' || isAwaitCashHold(analysis)) && earningsWithinBlock(analysis, now) !== null
+}
 function latestActionLabel(analysis: DetailedAnalysisResult): string {
   if (analysis.error) return '⚠️ วิเคราะห์ไม่สำเร็จ'
+  if (isBuyPausedForEarnings(analysis)) return EARNINGS_PAUSE_LABEL
   if (isAwaitCashHold(analysis)) return AWAIT_CASH_LABEL
   return SIGNAL_LABEL[analysis.recommendation?.action] ?? 'ผลล่าสุด'
 }
@@ -57,6 +70,7 @@ const DECISION_GUARD_LABEL: Record<string, string> = {
   SELL_ALL_EVIDENCE: 'ไม่มีหลักฐานว่าพื้นฐานบริษัทเสียจริง (กฎ SELL_ALL)',
   BUY_CASH: 'เงินที่พร้อมใช้ไม่พอไม้ขั้นต่ำ',
   BUY_CAPACITY: 'ชนเพดานสัดส่วนหุ้นในพอร์ต',
+  BUY_CAPACITY_UNKNOWN: 'ราคาหุ้นบางตัวโหลดไม่ได้ จึงตรวจเพดานสัดส่วนไม่ได้',
   EXECUTION_GUARD: 'เพิ่งขายไปใน 24 ชั่วโมง (Execution Guard)',
   SCALE_IN_GUARD: 'ด่านกันซื้อซ้ำ (Scale-in Guard)',
   EARNINGS_SOON: 'ใกล้ประกาศงบภายใน 7 วัน',
@@ -790,7 +804,8 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
       t.volumeRatio != null ? { label: 'Volume', value: `${t.volumeRatio}x${t.volumeRatio > 1.5 ? ' 🔥' : ''}` } : null,
     ].filter((x): x is { label: string; value: string } => x !== null)
 
-    const earningsSoon = analysis.earnings != null && analysis.earnings.daysUntil <= 7
+    const earningsInDays = earningsWithinBlock(analysis)
+    const buyPaused = isBuyPausedForEarnings(analysis)
     const MODEL_LABELS: Record<string, string> = {
       'openai/gpt-oss-120b': 'GPT-OSS 120B',
       'openai/gpt-oss-20b': 'GPT-OSS 20B',
@@ -812,10 +827,10 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
       <div className="rounded-xl border border-gray-800 bg-gray-950/80 p-4 text-gray-200">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <span className={`inline-flex items-center whitespace-nowrap rounded-md border px-2.5 py-1 text-xs font-semibold ${SIGNAL_STYLE[action]}`}>
-              {isAwaitCashHold(analysis) ? AWAIT_CASH_LABEL : SIGNAL_LABEL[action]}
+            <span className={`inline-flex items-center whitespace-nowrap rounded-md border px-2.5 py-1 text-xs font-semibold ${SIGNAL_STYLE[buyPaused ? 'HOLD' : action]}`} data-testid="analysis-action">
+              {buyPaused ? EARNINGS_PAUSE_LABEL : isAwaitCashHold(analysis) ? AWAIT_CASH_LABEL : SIGNAL_LABEL[action]}
             </span>
-            {action === 'BUY' && analysis.sizing?.action === 'BUY' && typeof analysis.sizing.topUpUsd === 'number' && analysis.sizing.topUpUsd > 0 && (
+            {action === 'BUY' && !buyPaused && analysis.sizing?.action === 'BUY' && typeof analysis.sizing.topUpUsd === 'number' && analysis.sizing.topUpUsd > 0 && (
               <span className="inline-flex items-center whitespace-nowrap rounded-md border border-teal-500/30 bg-teal-500/10 px-2 py-0.5 text-[11px] font-semibold text-teal-200" data-testid="analysis-topup-badge">
                 💵 ต้องเติม ${analysis.sizing.topUpUsd.toFixed(2)}
               </span>
@@ -854,9 +869,9 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
           </div>
         )}
 
-        {earningsSoon && (
+        {earningsInDays !== null && (
           <div className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 p-3">
-            <p className="text-xs font-semibold text-red-300">🚨 ประกาศงบในอีก {analysis.earnings!.daysUntil} วัน ({analysis.earnings!.date}) · ราคาอาจผันผวนสูง</p>
+            <p className="text-xs font-semibold text-red-300">🚨 ประกาศงบ{earningsInDays === 0 ? 'วันนี้' : `ในอีก ${earningsInDays} วัน`} ({analysis.earnings!.date}) · ราคาอาจผันผวนสูง{buyPaused && ' · งดซื้อก่อน รอคำแนะนำรอบใหม่'}</p>
           </div>
         )}
 
@@ -894,10 +909,10 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
           </div>
         )}
 
-        {(analysis.recommendation.buyConditions || analysis.recommendation.sellConditions) && (
+        {((analysis.recommendation.buyConditions && !buyPaused) || analysis.recommendation.sellConditions) && (
           <div className="mt-3 rounded-lg border border-gray-800 bg-gray-900/60 p-3">
             <p className="mb-2 text-xs font-semibold text-gray-300">📌 แผนการเทรด</p>
-            {analysis.recommendation.buyConditions && <p className="text-xs leading-relaxed text-gray-300"><span className="font-medium text-green-400">ซื้อเพิ่ม: </span>{analysis.recommendation.buyConditions}</p>}
+            {analysis.recommendation.buyConditions && !buyPaused && <p className="text-xs leading-relaxed text-gray-300"><span className="font-medium text-green-400">ซื้อเพิ่ม: </span>{analysis.recommendation.buyConditions}</p>}
             {analysis.recommendation.sellConditions && <p className="mt-1 text-xs leading-relaxed text-gray-300"><span className="font-medium text-red-400">ขาย / Cut Loss: </span>{analysis.recommendation.sellConditions}</p>}
           </div>
         )}
@@ -920,7 +935,7 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
           </div>
         )}
 
-        {settingsLoaded && dimeBalanceUSD > 0 && action === 'BUY' && (
+        {settingsLoaded && dimeBalanceUSD > 0 && action === 'BUY' && !buyPaused && (
           <p className="mt-3 text-xs text-gray-600">💰 เงินสด Dime {fmtAmt(dimeBalanceUSD)} · สัดส่วนเงินสด {cashRatioPct}%</p>
         )}
 

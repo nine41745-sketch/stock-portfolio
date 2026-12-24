@@ -92,16 +92,10 @@ function chooseSellPartialPct(
 function fitBuyPctToCash(
   desiredPct: number,
   shares: number,
-  price: number | null,
+  price: number,
   availableCash: number,
 ): { pct: number; sharesToBuy: number; cashUsed: number } {
   if (shares <= 0) return { pct: 0, sharesToBuy: 0, cashUsed: 0 }
-
-  // ถ้าราคาไม่พร้อม เรายังคำนวณ %/จำนวนหุ้นจากฐานหุ้นเดิมได้ แต่ไม่อ้างว่าตรวจวงเงินแล้ว
-  if (price == null || price <= 0) {
-    const sharesToBuy = shares * desiredPct / 100
-    return { pct: desiredPct, sharesToBuy, cashUsed: 0 }
-  }
 
   const candidates = PARTIAL_LEVELS.filter(level => level <= desiredPct).slice().reverse()
   for (const pct of candidates) {
@@ -153,6 +147,7 @@ export function applyPositionSizing(
   totalPortfolioValue: number | null,
   earnings: EarningsInfo | null = null,
   availableBuyCash = cashBalance,
+  // v1.45.3: ถ้า totalPortfolioValue เป็น null (ราคาบางตัวหาย) ค่านี้คือมูลค่าเท่าที่รู้ราคา + เงินสด ซึ่งไม่เกินของจริง
   investablePortfolioValue: number | null = totalPortfolioValue,
   // v1.43.0: งบเติมเงินเดือนนี้ที่ยังเหลือ (0 = นับเฉพาะเงินใน Dime เหมือนเดิม)
   availableTopupBudget = 0,
@@ -165,7 +160,7 @@ export function applyPositionSizing(
   let finalAction: Action = action
   let buyCashUsed = 0
   let topUpUsed = 0
-  let downgradeGuard: 'BUY_CASH' | 'BUY_CAPACITY' | null = null
+  let downgradeGuard: 'BUY_CASH' | 'BUY_CAPACITY' | 'BUY_CAPACITY_UNKNOWN' | null = null
   let downgradeNote = ''
   // v1.41.51: ตัวเลขแผนที่คำนวณอยู่แล้ว เก็บเป็นฟิลด์ให้หน้าคำแนะนำวันนี้ใช้ (ไม่เปลี่ยน action)
   let sizing: ActionSizing | undefined
@@ -179,38 +174,42 @@ export function applyPositionSizing(
       )
     } else {
       const desiredPct = chooseBuyPct(holding, technical, sizingPortfolioValue)
+      const price = holding.current_price != null && holding.current_price > 0 ? holding.current_price : null
+      // v1.45.3: คิดเพดานไม่ได้ = ไม่มีที่ว่าง (เดิมถือว่าไม่จำกัด). มูลค่าพอร์ตที่ขาดบางตัวน้อยกว่าของจริง
+      // สัดส่วนที่คิดได้จึงไม่ต่ำกว่าของจริง: ผ่านเพดานแบบนี้ = ผ่านจริง
       const positionCapacityCash =
+        price !== null &&
         sizingPortfolioValue !== null &&
         sizingPortfolioValue > 0 &&
         holding.market_value !== null
           ? Math.max(0, (MAX_POSITION_WEIGHT_PCT / 100) * sizingPortfolioValue - holding.market_value)
-          : Number.POSITIVE_INFINITY
+          : 0
       const dimeCash = Math.max(0, availableBuyCash)
       const topupCash = Number.isFinite(availableTopupBudget) ? Math.max(0, availableTopupBudget) : 0
       const effectiveBuyCash = Math.min(dimeCash + topupCash, positionCapacityCash)
-      const fitted = fitBuyPctToCash(
-        desiredPct,
-        shares,
-        holding.current_price,
-        effectiveBuyCash,
-      )
+      const fitted = price === null
+        ? { pct: 0, sharesToBuy: 0, cashUsed: 0 }
+        : fitBuyPctToCash(desiredPct, shares, price, effectiveBuyCash)
 
-      if (fitted.pct === 0 && holding.current_price != null && holding.current_price > 0) {
+      if (fitted.pct === 0) {
         // เงินไม่พอแม้แต่ step ต่ำสุด 5%: ไม่แสดง BUY ที่ปฏิบัติจริงไม่ได้
         finalAction = 'HOLD'
         recommendation.action = 'HOLD'
         recommendation.buyConditions = ''
         recommendation.sellConditions = ''
-        const minimumBuyCash = holding.current_price * shares * 0.05
-        const capacityBlocked = Number.isFinite(positionCapacityCash)
-          && positionCapacityCash + 0.000001 < minimumBuyCash
-        const cashNote = capacityBlocked
+        const capacityBlocked = price === null || positionCapacityCash + 0.000001 < price * shares * 0.05
+        const capacityUnknown = capacityBlocked && (price === null || totalPortfolioValue === null)
+        const cashNote = capacityUnknown
+          ? price === null
+            ? `ระบบปรับ BUY เป็น HOLD: โหลดราคาหุ้นตัวนี้ไม่ได้ จึงตรวจเงินและเพดานสัดส่วน ${MAX_POSITION_WEIGHT_PCT}% ไม่ได้`
+            : `ระบบปรับ BUY เป็น HOLD: ราคาหุ้นบางตัวในพอร์ตโหลดไม่ได้ คิดจากราคาที่มีแล้วหุ้นนี้อาจเกินเพดานสัดส่วน ${MAX_POSITION_WEIGHT_PCT}%`
+          : capacityBlocked
           ? `ระบบปรับ BUY เป็น HOLD: capacity ก่อนชนเพดาน concentration ${MAX_POSITION_WEIGHT_PCT}% ไม่พอสำหรับไม้ขั้นต่ำ 5% ของจำนวนหุ้นที่ถือ`
           : topupCash > 0
             // ยอดแรกในข้อความ = เงินพร้อมช้อนรวม (lib/action-plan.ts อ่านยอดแรกเป็นเงินที่พร้อมใช้)
             ? `ระบบปรับ BUY เป็น HOLD: เงินพร้อมช้อน $${(dimeCash + topupCash).toFixed(2)} (เงินใน Dime $${dimeCash.toFixed(2)} + งบเติมเดือนนี้ที่เหลือ $${topupCash.toFixed(2)}) ไม่พอช้อนขั้นต่ำ 5% ของจำนวนหุ้นที่ถือ`
             : `ระบบปรับ BUY เป็น HOLD: เงินสดใน Dime ที่พร้อมใช้ $${dimeCash.toFixed(2)} ไม่พอช้อนขั้นต่ำ 5% ของจำนวนหุ้นที่ถือ`
-        downgradeGuard = capacityBlocked ? 'BUY_CAPACITY' : 'BUY_CASH'
+        downgradeGuard = capacityUnknown ? 'BUY_CAPACITY_UNKNOWN' : capacityBlocked ? 'BUY_CAPACITY' : 'BUY_CASH'
         downgradeNote = cashNote
         analysis = {
           ...analysis,
@@ -227,11 +226,9 @@ export function applyPositionSizing(
         topUpUsed = fitted.cashUsed > dimeCash + 0.000001 ? roundUsd(fitted.cashUsed - dimeCash) : 0
         sizing = buildSizing('BUY', 'ช้อนเพิ่ม', fitted.pct, fitted.sharesToBuy, holding.current_price)
         if (topUpUsed > 0) sizing = { ...sizing, topUpUsd: topUpUsed }
-        const cashSuffix = holding.current_price == null || holding.current_price <= 0
-          ? ' (ยังตรวจวงเงินซื้อไม่ได้เพราะราคาปัจจุบันไม่พร้อม)'
-          : topUpUsed > 0
-            ? ` · ต้องเติมเงินเข้า Dime ~$${topUpUsed.toFixed(2)} ก่อนซื้อ (จากงบเติมเดือนนี้)`
-            : ''
+        const cashSuffix = topUpUsed > 0
+          ? ` · ต้องเติมเงินเข้า Dime ~$${topUpUsed.toFixed(2)} ก่อนซื้อ (จากงบเติมเดือนนี้)`
+          : ''
         recommendation.buyConditions = prependPlan(
           `ช้อนเพิ่ม ${fitted.pct}% (~${formatShares(fitted.sharesToBuy)} หุ้น)${cashSuffix}`,
           recommendation.buyConditions,
@@ -239,7 +236,8 @@ export function applyPositionSizing(
       }
     }
   } else if (action === 'SELL_PARTIAL') {
-    const pct = chooseSellPartialPct(holding, technical, sizingPortfolioValue)
+    // ขนาดการขายใช้เฉพาะมูลค่าพอร์ตที่ครบทุกตัว (เหมือนเดิม) เพราะสัดส่วนที่สูงเกินจริงจะทำให้ขายมากขึ้น
+    const pct = chooseSellPartialPct(holding, technical, totalPortfolioValue === null ? null : sizingPortfolioValue)
     const sharesToSell = shares * pct / 100
     const label = (holding.pnl_pct ?? 0) > 0 ? 'ขายทำกำไร' : 'ลดพอร์ต'
     sizing = buildSizing('SELL_PARTIAL', label, pct, sharesToSell, holding.current_price)

@@ -188,9 +188,11 @@ export async function GET(request: NextRequest) {
         }
       })
 
+      // v1.45.3: เฉพาะหุ้นที่รู้ราคา — ใช้ตรวจเพดานสัดส่วนเมื่อราคาบางตัวหาย
+      const knownPortfolioValue = holdings.reduce((sum, h) => sum + (h.market_value ?? 0), 0)
       const totalPortfolioValue: number | null = holdings.some(h => h.market_value == null)
         ? null
-        : holdings.reduce((sum, h) => sum + (h.market_value ?? 0), 0)
+        : knownPortfolioValue
 
       const investablePortfolioValue = totalPortfolioValue === null
         ? null
@@ -246,7 +248,7 @@ export async function GET(request: NextRequest) {
       }
 
       const technicalBySymbol = new Map(batchInputs.map(input => [input.holding.symbol, input.technical]))
-      const batch = await analyzePortfolioBatch(batchInputs, buyingPower, totalPortfolioValue, topup.remaining)
+      const batch = await analyzePortfolioBatch(batchInputs, buyingPower, totalPortfolioValue, topup.remaining, knownPortfolioValue)
       if (batch.error) {
         if (batch.error === 'RATE_LIMIT') rateLimited += holdingsToAnalyze.length
         else failed += holdingsToAnalyze.length

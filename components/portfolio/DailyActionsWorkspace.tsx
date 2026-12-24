@@ -52,6 +52,7 @@ const GUARD_LABEL: Record<string, string> = {
   SELL_ALL_EVIDENCE: 'ไม่มีหลักฐานว่าพื้นฐานบริษัทเสียจริง (กฎ SELL_ALL)',
   BUY_CASH: 'เงินที่พร้อมใช้ไม่พอไม้ขั้นต่ำ',
   BUY_CAPACITY: 'ชนเพดานสัดส่วนหุ้นในพอร์ต',
+  BUY_CAPACITY_UNKNOWN: 'ราคาหุ้นบางตัวโหลดไม่ได้ จึงตรวจเพดานสัดส่วนไม่ได้',
   EXECUTION_GUARD: 'เพิ่งบันทึกขายในแอปไม่ถึง 24 ชั่วโมง (Execution Guard)',
   SCALE_IN_GUARD: 'ด่านกันซื้อซ้ำ (Scale-in Guard)',
   EARNINGS_SOON: 'ใกล้ประกาศงบภายใน 7 วัน',
@@ -63,6 +64,7 @@ const GUARD_LABEL: Record<string, string> = {
 const HOLD_GUARD_HEADLINE: Record<string, string> = {
   EXECUTION_GUARD: 'ถือต่อ · เพิ่งบันทึกขายในแอปไม่ถึง 24 ชม.',
   BUY_CAPACITY: 'ถือต่อ · สัดส่วนหุ้นนี้เต็มเพดานแล้ว',
+  BUY_CAPACITY_UNKNOWN: 'ถือต่อ · ราคาหุ้นบางตัวโหลดไม่ได้ ยังตรวจเพดานไม่ได้',
   SELL_ALL_EVIDENCE: 'ถือต่อ · ยังไม่มีหลักฐานพอให้ขายทั้งหมด',
   EARNINGS_SOON: 'ถือต่อ · ใกล้ประกาศงบ',
 }
@@ -164,7 +166,13 @@ function RowCard({ row, nowMs, weightPct, supportBreak }: { row: ActionPlanRow; 
   const hasDetails = isSell || buyCard || hasTrace || row.holdDespiteBuyRule !== null || row.reason !== '' || (!hasNumbers && isSell && row.planText !== '')
   // v1.43.2: บรรทัดเดียวบอกว่า "ต้องทำอะไร" — เหตุผล/ตัวเลขประกอบย้ายไปไว้ใน "ดูเหตุผล" (พับไว้)
   // v1.44.5: ถือต่อไม่ใช้การ์ดนี้แล้ว (ดู HoldRow)
-  const headline = buyCard
+  // v1.45.2: นับวันใหม่ทุกครั้งที่เปิดหน้า เพราะการ์ดอาจค้างข้ามวันจนเข้าช่วงงดซื้อก่อนงบ
+  const earningsInDays = buyCard && row.earningsDate !== null ? daysUntilDate(row.earningsDate, new Date(nowMs)) : null
+  // v1.45.3: อยู่ในช่วงงดซื้อ = หัวการ์ดบอกให้งด และไม่แสดงระดับราคาที่ชวนซื้อ
+  const earningsBlocked = earningsInDays !== null && earningsInDays >= 0 && earningsInDays <= EARNINGS_BLOCK_DAYS
+  const headline = earningsBlocked && row.earningsDate !== null
+    ? `งดซื้อก่อน · ใกล้ประกาศงบ ${fmtEarningsDate(row.earningsDate)}`
+    : buyCard
     ? 'ช้อนเพิ่มได้ · ขนาดแล้วแต่คุณ ดูระดับราคาด้านล่าง'
     : row.group === 'NO_RESULT' ? 'ยังไม่มีผลวิเคราะห์ กด “วิเคราะห์ใหม่”' : null
   // v1.43.8: ระดับสังเกต — เฉพาะช้อนเพิ่ม/รอเงิน ซ่อนเมื่อผลวิเคราะห์เก่าเกิน 24 ชม. และขึ้นป้ายเหลืองเมื่อเกิน 6 ชม.
@@ -173,11 +181,9 @@ function RowCard({ row, nowMs, weightPct, supportBreak }: { row: ActionPlanRow; 
   const levels = buyCard ? row.buyLevels : null
   const chaseLimit = buyCard ? row.chaseLimit : null
   const riskPct = buyCard ? row.riskPct : null
-  // v1.45.2: นับวันใหม่ทุกครั้งที่เปิดหน้า เพราะการ์ดอาจค้างข้ามวันจนเข้าช่วงงดซื้อก่อนงบ
-  const earningsInDays = buyCard && row.earningsDate !== null ? daysUntilDate(row.earningsDate, new Date(nowMs)) : null
   const hasLevelInfo = levels !== null || chaseLimit !== null || riskPct !== null
   const watchFreshness = hasLevelInfo ? watchLevelFreshness(row.analysedAt, nowMs) : 'EXPIRED'
-  const showWatchBlock = hasLevelInfo && watchFreshness !== 'EXPIRED'
+  const showWatchBlock = hasLevelInfo && !earningsBlocked && watchFreshness !== 'EXPIRED'
   const sharesText = row.shares !== null ? `${fmtShares(row.shares)} หุ้น` : ''
   const priceText = row.price !== null ? ` · ราคา ${fmtUsd(row.price)}` : ''
   const trendLabel = buyCard && row.trend !== null ? TREND_LABEL[row.trend] ?? null : null
@@ -185,8 +191,8 @@ function RowCard({ row, nowMs, weightPct, supportBreak }: { row: ActionPlanRow; 
     <div className="rounded-xl border border-gray-800 bg-gray-900/40 p-4" data-testid={`daily-action-row-${row.symbol}`}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-lg font-bold text-white">{row.symbol}</span>
-        <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${GROUP_STYLE[displayGroup(row)]}`}>
-          {GROUP_ICON[displayGroup(row)]} {buyCard ? PLAN_GROUP_LABEL.BUY : row.label}
+        <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${GROUP_STYLE[earningsBlocked ? 'HOLD' : displayGroup(row)]}`}>
+          {earningsBlocked ? `${GROUP_ICON.HOLD} งดซื้อก่อน` : <>{GROUP_ICON[displayGroup(row)]} {buyCard ? PLAN_GROUP_LABEL.BUY : row.label}</>}
         </span>
         {row.stale && (
           <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-300" data-testid="daily-action-stale">
@@ -222,14 +228,14 @@ function RowCard({ row, nowMs, weightPct, supportBreak }: { row: ActionPlanRow; 
         </div>
       )}
       {headline && (
-        <p className={`mt-2 text-sm font-semibold ${row.group === 'AWAIT_CASH' ? 'text-teal-200' : 'text-gray-200'}`} data-testid="daily-action-headline">{headline}</p>
+        <p className={`mt-2 text-sm font-semibold ${earningsBlocked ? 'text-amber-300' : row.group === 'AWAIT_CASH' ? 'text-teal-200' : 'text-gray-200'}`} data-testid="daily-action-headline">{headline}</p>
       )}
       {buyCard && row.earningsUnknown && (
         <p className="mt-1 text-xs font-semibold text-amber-300" data-testid="daily-action-earnings-unknown">📅 ยังไม่รู้วันประกาศงบ ตรวจก่อนซื้อ</p>
       )}
       {row.earningsDate !== null && earningsInDays !== null && earningsInDays >= 0 && (
-        <p className={`mt-1 text-xs ${earningsInDays <= EARNINGS_BLOCK_DAYS ? 'font-semibold text-amber-300' : 'text-gray-300'}`} data-testid="daily-action-earnings-date">
-          📅 ประกาศงบ {fmtEarningsDate(row.earningsDate)} ({earningsInDays === 0 ? 'วันนี้' : `อีก ${earningsInDays} วัน`}){earningsInDays <= EARNINGS_BLOCK_DAYS && <> · อยู่ในช่วงงดซื้อก่อนงบ รอคำแนะนำรอบใหม่</>}
+        <p className={`mt-1 text-xs ${earningsBlocked ? 'text-amber-300' : 'text-gray-300'}`} data-testid="daily-action-earnings-date">
+          📅 ประกาศงบ {fmtEarningsDate(row.earningsDate)} ({earningsInDays === 0 ? 'วันนี้' : `อีก ${earningsInDays} วัน`})
         </p>
       )}
       {showWatchBlock && (
@@ -272,7 +278,7 @@ function RowCard({ row, nowMs, weightPct, supportBreak }: { row: ActionPlanRow; 
           📊 สัดส่วน {weightPct.toFixed(1)}% จากเพดาน {MAX_POSITION_WEIGHT_PCT}% ต่อหุ้น
         </p>
       )}
-      {buyCard && (
+      {buyCard && !earningsBlocked && (
         <p className="mt-1.5 text-[11px] text-gray-300" data-testid="daily-action-levels-note">
           ก่อนซื้อให้ดูคำแนะนำรอบใหม่อีกครั้ง · ซื้อใน Dime แล้ว{' '}
           <Link href="/transactions" className="underline hover:text-amber-200" data-testid="daily-action-record">บันทึกในแอป</Link>{' '}

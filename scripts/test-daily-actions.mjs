@@ -148,7 +148,7 @@ assert.equal(isAwaitCashHold({ ...cashFlip('$14.21'), error: 'FAILED' }), false,
 assert.equal(isAwaitCashHold({ ...analysisFor('HOLD'), decisionTrace: { aiProposedAction: 'BUY', steps: [{ guard: 'BUY_CAPACITY', from: 'BUY', to: 'HOLD', note: '' }] } }), false, 'the concentration cap is not a cash problem')
 assert.equal(isAwaitCashHold(undefined), false)
 assert.equal(buildActionRow('AWT', cashFlip('$14.21'), null, false, 10).group === 'AWAIT_CASH', isAwaitCashHold(cashFlip('$14.21')), 'the page group and the shared rule agree')
-assert.ok(read('lib/position-sizing.ts').includes('holding.current_price * shares * 0.05'), 'the 5% minimum lot used on the page matches the sizing guard')
+assert.ok(read('lib/position-sizing.ts').includes('< price * shares * 0.05'), 'the 5% minimum lot used on the page matches the sizing guard')
 const fallbackPlan = buildActionPlan({ analyses: { AAA: analysisFor('HOLD') } })
 assert.deepEqual(fallbackPlan.rows.map(row => row.symbol), ['AAA'], 'without a held list the analysed symbols are used')
 assert.deepEqual(buildActionPlan({ analyses: {}, heldSymbols: [] }).rows, [])
@@ -161,7 +161,7 @@ assert.equal(sellGuarded.sizing, undefined, 'the execution guard clears the sell
 const noShares = applyPositionSizing(analysisFor('BUY'), holding({ shares: 0, market_value: 0 }), technical, 100000, 100000).result
 assert.equal(noShares.sizing, undefined, 'a BUY on a zero-share holding has no percentage-based numbers')
 const buyNoPrice = applyPositionSizing(analysisFor('BUY'), holding({ current_price: null, market_value: null }), technical, 100000, 100000).result
-assert.deepEqual([buyNoPrice.sizing?.shares, buyNoPrice.sizing?.price, buyNoPrice.sizing?.usd], [1.5, null, null], 'a BUY without a price keeps the share count but no USD')
+assert.deepEqual([buyNoPrice.recommendation.action, buyNoPrice.sizing, buyNoPrice.decisionTrace.steps.map(step => step.guard)], ['HOLD', undefined, ['BUY_CAPACITY_UNKNOWN']], 'v1.45.3: a BUY without a price becomes HOLD, because neither the cash nor the position limit can be checked')
 
 const labelMismatch = buildActionRow('TEST', withText('BUY', 'ขายทั้งหมด 100% (~9 หุ้น)', { usedPrice: 10 }), null, false)
 assert.deepEqual([labelMismatch.group, labelMismatch.shares, labelMismatch.usd, labelMismatch.numbersSource], ['BUY', null, null, 'none'], 'plan text whose label belongs to another action is ignored, not added to the totals')
@@ -224,7 +224,7 @@ assert.ok(detailsAt > -1 && ['data-testid="daily-action-trace"', 'data-testid="d
 // v1.43.3: one big number with its unit (buy = USD, sell = shares), top-up first, HOLD says which guard held it
 assert.ok(!workspace.includes('>ซื้อ {row.usd') && workspace.includes("{row.group === 'SELL_ALL' ? 'ขายทั้งหมด' : 'ขาย'} {sharesText}"), 'v1.44.0: buy cards show no amount, sell cards show the share count')
 assert.ok(!workspace.includes('โอนเข้า Dime') && !workspace.includes('daily-actions-topup'), 'v1.44.0: no top-up line or budget strip')
-for (const guard of ['EXECUTION_GUARD', 'BUY_CAPACITY', 'SELL_ALL_EVIDENCE']) assert.ok(new RegExp(`${guard}: 'ถือต่อ · `).test(workspace), `v1.43.3: HOLD headline for ${guard}`)
+for (const guard of ['EXECUTION_GUARD', 'BUY_CAPACITY', 'BUY_CAPACITY_UNKNOWN', 'SELL_ALL_EVIDENCE']) assert.ok(new RegExp(`${guard}: 'ถือต่อ · `).test(workspace), `v1.43.3: HOLD headline for ${guard}`)
 // v1.43.4: the repeat-trade guard only sees trades recorded in the app, counted from when they were recorded
 assert.ok(workspace.includes('data-testid="daily-action-record"') && workspace.includes('href="/transactions"') && workspace.indexOf('data-testid="daily-action-record"') < detailsAt, 'v1.43.4: order cards remind to record the trade in the app, outside the collapsed details')
 assert.ok(workspace.includes("EXECUTION_GUARD: 'ถือต่อ · เพิ่งบันทึกขายในแอป"), 'v1.43.4: guard wording says the 24 hours count from the in-app record')

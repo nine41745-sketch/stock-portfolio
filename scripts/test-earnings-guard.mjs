@@ -133,7 +133,7 @@ const dashboard = read('components/portfolio/PortfolioDashboard.tsx')
 for (const screen of [workspace, dashboard]) assert.ok(screen.includes("EARNINGS_SOON: 'ใกล้ประกาศงบภายใน 7 วัน'"))
 assert.ok(workspace.includes("EARNINGS_SOON: 'ถือต่อ · ใกล้ประกาศงบ'") && workspace.includes('{buyCard && row.earningsUnknown && (') && workspace.includes('ยังไม่รู้วันประกาศงบ ตรวจก่อนซื้อ'))
 assert.ok(dashboard.includes("{analysis.earningsStatus === 'unknown' && ("))
-assert.ok(workspace.includes('daysUntilDate(row.earningsDate, new Date(nowMs))') && workspace.includes('earningsInDays <= EARNINGS_BLOCK_DAYS && <> · อยู่ในช่วงงดซื้อก่อนงบ'), 'an older BUY card counts the days again and warns inside the window')
+assert.ok(workspace.includes('daysUntilDate(row.earningsDate, new Date(nowMs))'), 'an older BUY card counts the days again (what it then shows is checked in test-position-cap.mjs)')
 
 // --- 6. what the AI is told, and what the routes pass on ---
 const batchSource = read('lib/portfolio-batch.ts')
