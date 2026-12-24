@@ -358,7 +358,7 @@ export default function PerformanceDashboard() {
 
       {summary.warnings.length > 0 && (
         <div className="rounded-xl border border-yellow-900/60 bg-yellow-950/20 p-4">
-          <p className="text-sm font-semibold text-yellow-300">⚠ Data quality</p>
+          <p className="text-sm font-semibold text-yellow-300">⚠ คุณภาพข้อมูล</p>
           <ul className="mt-2 space-y-1 text-xs text-yellow-100/80">
             {summary.warnings.map(warning => <li key={warning}>• {warning}</li>)}
             {data.history.missing_symbols.map(symbol => <li key={`missing-${symbol}`}>• {symbol}: โหลดราคาย้อนหลังไม่สำเร็จ กราฟอาจไม่ครบ</li>)}
@@ -371,7 +371,7 @@ export default function PerformanceDashboard() {
         <StatCard label="P/L รวม" value={money(summary.total_pnl)} valueClass={pnlClass(summary.total_pnl)} sub={`รับรู้แล้ว + ยังไม่รับรู้ + ปันผล · ${ledgerSince}`} />
         <StatCard label="กำไร/ขาดทุนที่รับรู้" value={money(summary.realized_pnl)} valueClass={pnlClass(summary.realized_pnl)} sub={`FIFO · ${summary.closed_trades} รายการขาย`} />
         <StatCard label="กำไร/ขาดทุนที่ยังไม่รับรู้" value={money(summary.unrealized_pnl)} valueClass={pnlClass(summary.unrealized_pnl)} sub="หุ้นที่ยังถืออยู่" />
-        <StatCard label="Win Rate" value={summary.win_rate_pct === null ? '—' : `${summary.win_rate_pct.toFixed(1)}%`} ring={summary.win_rate_pct === null ? undefined : <CircularProgress value={summary.win_rate_pct} colorClassName={summary.win_rate_pct >= 50 ? 'text-green-400' : 'text-yellow-400'} />} sub={`${summary.wins} ดีลกำไร ÷ ${summary.closed_trades} ดีลปิดทั้งหมด (รวมดีลเสมอ) · นับจาก SELL ที่ FIFO ยอมรับ`} />
+        <StatCard label="อัตราชนะ (Win Rate)" value={summary.win_rate_pct === null ? '—' : `${summary.win_rate_pct.toFixed(1)}%`} ring={summary.win_rate_pct === null ? undefined : <CircularProgress value={summary.win_rate_pct} colorClassName={summary.win_rate_pct >= 50 ? 'text-green-400' : 'text-yellow-400'} />} sub={`${summary.wins} ดีลกำไร ÷ ${summary.closed_trades} ดีลปิดทั้งหมด (รวมดีลเสมอ) · นับจาก SELL ที่ FIFO ยอมรับ`} />
         <StatCard label="กระแสเงินสุทธิ" value={money(summary.net_cash_flow)} sub={`ฝาก ${money(summary.deposits)} · ถอน ${money(summary.withdrawals)}`} />
         <StatCard className="col-span-2" label="มูลค่ารวมตามระบบ" value={money(data.balances.configured_total_value)} sub={`หุ้น + เงินสด Dime ${money(data.balances.dime_balance)}`} />
       </section>
@@ -383,25 +383,25 @@ export default function PerformanceDashboard() {
       <section aria-labelledby="advanced-trade-stats-title" className="space-y-3 rounded-xl border border-gray-800 bg-gray-900/40 p-4 sm:p-5">
         <div>
           <h2 id="advanced-trade-stats-title" className="font-semibold text-gray-200">สถิติการเทรดขั้นสูง</h2>
-          <p className="mt-1 text-xs text-gray-400">หนึ่งดีลคือ SELL ที่ FIFO ยอมรับหนึ่งรายการ แม้จะจับคู่กับหลาย Lot · แสดงเฉพาะ Realized P/L</p>
+          <p className="mt-1 text-xs text-gray-400">หนึ่งดีลคือรายการขายหนึ่งครั้ง (จับคู่แบบ FIFO) แม้จะมาจากการซื้อหลายครั้ง · แสดงเฉพาะกำไร/ขาดทุนที่รับรู้แล้ว</p>
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
           <StatCard label="ดีลปิดแล้ว" value={String(data.trade_statistics.closedTrades)} sub={`${data.trade_statistics.winningTrades} ชนะ · ${data.trade_statistics.losingTrades} แพ้ · ${data.trade_statistics.breakevenTrades} เสมอ`} />
-          <StatCard label="Average Win" value={money(data.trade_statistics.averageWin)} />
-          <StatCard label="Average Loss" value={money(data.trade_statistics.averageLoss)} />
-          <StatCard label="Profit Factor" value={data.trade_statistics.profitFactor === null ? 'N/A' : number(data.trade_statistics.profitFactor, 2)} sub="กำไรขั้นต้น ÷ ขาดทุนขั้นต้น" />
-          <StatCard className="col-span-2 lg:col-span-1" label="Expectancy" value={money(data.trade_statistics.expectancy)} sub="Realized P/L เฉลี่ยต่อดีลปิด" />
+          <StatCard label="กำไรเฉลี่ยต่อครั้งที่ชนะ" value={money(data.trade_statistics.averageWin)} />
+          <StatCard label="ขาดทุนเฉลี่ยต่อครั้งที่แพ้" value={money(data.trade_statistics.averageLoss)} />
+          <StatCard label="กำไรต่อขาดทุน (Profit Factor)" value={data.trade_statistics.profitFactor === null ? 'N/A' : number(data.trade_statistics.profitFactor, 2)} sub="กำไรขั้นต้น ÷ ขาดทุนขั้นต้น" />
+          <StatCard className="col-span-2 lg:col-span-1" label="ผลเฉลี่ยต่อดีล (Expectancy)" value={money(data.trade_statistics.expectancy)} sub="กำไร/ขาดทุนที่รับรู้ เฉลี่ยต่อดีลที่ปิด" />
         </div>
         {data.trade_statistics_by_symbol.length > 0 && (
           <div className="overflow-x-auto rounded-lg border border-gray-800">
             <table className="min-w-[760px] w-full text-left text-xs">
-              <caption className="px-3 py-2 text-left font-semibold text-gray-300">สถิติ Realized แยกตาม Symbol ในพอร์ตที่เลือก</caption>
+              <caption className="px-3 py-2 text-left font-semibold text-gray-300">สถิติที่รับรู้แล้ว แยกตามหุ้นในพอร์ตที่เลือก</caption>
               <thead className="bg-gray-950/60 text-gray-400">
                 <tr>
-                  <th className="px-3 py-2">Symbol</th><th className="px-3 py-2 text-right">ดีล</th>
-                  <th className="px-3 py-2 text-right">ชนะ/แพ้/เสมอ</th><th className="px-3 py-2 text-right">Average Win</th>
-                  <th className="px-3 py-2 text-right">Average Loss</th><th className="px-3 py-2 text-right">Profit Factor</th>
-                  <th className="px-3 py-2 text-right">Expectancy</th><th className="px-3 py-2 text-right">Fees</th>
+                  <th className="px-3 py-2">หุ้น</th><th className="px-3 py-2 text-right">ดีล</th>
+                  <th className="px-3 py-2 text-right">ชนะ/แพ้/เสมอ</th><th className="px-3 py-2 text-right">กำไรเฉลี่ย</th>
+                  <th className="px-3 py-2 text-right">ขาดทุนเฉลี่ย</th><th className="px-3 py-2 text-right">กำไรต่อขาดทุน</th>
+                  <th className="px-3 py-2 text-right">ผลเฉลี่ยต่อดีล</th><th className="px-3 py-2 text-right">ค่าธรรมเนียม</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-800">
@@ -508,7 +508,7 @@ export default function PerformanceDashboard() {
       <section className="overflow-hidden rounded-xl border border-gray-800 bg-gray-900/40">
         <div className="border-b border-gray-800 px-4 py-3">
           <p className="font-semibold text-gray-200">ผลการลงทุนรายหุ้น</p>
-          <p className="mt-0.5 text-xs text-gray-600">Realized ใช้ FIFO · Unrealized ใช้ Cost Basis ปัจจุบันใน Holdings</p>
+          <p className="mt-0.5 text-xs text-gray-600">รับรู้แล้ว คิดแบบ FIFO · ยังไม่รับรู้ คิดจากต้นทุนปัจจุบันของหุ้นที่ถือ</p>
         </div>
         {data.by_symbol.length === 0 ? (
           <p className="p-5 text-sm text-gray-600">ยังไม่มีข้อมูลหุ้น</p>
@@ -523,8 +523,8 @@ export default function PerformanceDashboard() {
                   <th className="px-3 py-3 text-right">รับรู้แล้ว</th>
                   <th className="px-3 py-3 text-right">ยังไม่รับรู้</th>
                   <th className="px-3 py-3 text-right">ปันผล</th>
-                  <th className="px-3 py-3 text-right">Total P/L</th>
-                  <th className="px-4 py-3 text-center">Ledger</th>
+                  <th className="px-3 py-3 text-right">P/L รวม</th>
+                  <th className="px-4 py-3 text-center">เทียบธุรกรรม</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-800/80">

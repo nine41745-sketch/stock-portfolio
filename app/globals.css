@@ -256,8 +256,8 @@ body { font-variant-numeric: tabular-nums; }
 [data-theme="dark"] :where(.text-gray-500) { color: #9ca3af; }
 [data-theme="dark"] :where(.text-gray-600) { color: #8b93a1; }
 
-/* The two smallest text sizes move up by about one step (10 to 11 px, 11 to 12 px). */
-.text-\[10px\] { font-size: 11px; }
+/* The two smallest text sizes are shown at 12 px (v1.45.4; the 10 px one was 11 px before). */
+.text-\[10px\] { font-size: 12px; }
 .text-\[11px\] { font-size: 12px; }
 
 /* Loading placeholder (components/portfolio/Skeleton.tsx). */

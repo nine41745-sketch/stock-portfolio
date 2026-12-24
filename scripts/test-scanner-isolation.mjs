@@ -79,7 +79,7 @@ assert.ok(!scannerWorkspaceSource.includes("document.cookie"), 'Client must not 
 assert.ok(context.includes("throw new PhaseAError('Portfolio เปลี่ยนแล้ว กรุณาโหลดหน้าใหม่', 409)"), 'Server foreign-cookie gate must stay fail-closed')
 
 const ui = fs.readFileSync('components/portfolio/OpportunityHub.tsx', 'utf8')
-assert.ok(ui.includes('Holdings + Watchlist ในพอร์ตที่เลือก'), 'mine label must identify both selected-portfolio sources')
+assert.ok(ui.includes('หุ้นที่ถือ + หุ้นที่เล็งไว้ ในพอร์ตที่เลือก'), 'mine label must identify both selected-portfolio sources')
 assert.ok(ui.includes('Watchlist ระดับบัญชีเดิมไม่ถูกรวม'), 'UI must disclose that legacy account Watchlist is excluded')
 assert.ok(ui.includes('AI / Mega Tech'), 'other scanner universes must remain available')
 

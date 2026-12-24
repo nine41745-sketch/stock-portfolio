@@ -679,7 +679,7 @@ try {
   })
   if(theme==='light'){
    const unsupportedBackgrounds=await page.evaluate(()=>{
-    const scope=Array.from(document.querySelectorAll('section')).find(element=>element.textContent.includes('Opportunity Scanner'))
+    const scope=Array.from(document.querySelectorAll('section')).find(element=>element.textContent.includes('คัดหุ้นตามเกณฑ์'))
     const unsupported=new Set(['bg-gray-950/30','bg-gray-950/40','bg-gray-900/30','bg-gray-800/50'])
     return scope?Array.from(scope.querySelectorAll('*')).flatMap(element=>Array.from(element.classList).filter(name=>unsupported.has(name))):['opportunity-scanner-not-found']
    })

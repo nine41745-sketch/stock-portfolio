@@ -19,13 +19,13 @@ interface AlertsResponse {
 
 const FILTERS: Array<{ value: 'ALL' | AlertKind; label: string }> = [
   { value: 'ALL', label: 'ทั้งหมด' },
-  { value: 'STOP', label: 'Stop' },
-  { value: 'TARGET', label: 'Target' },
-  { value: 'NEAR_SUPPORT', label: 'Support' },
+  { value: 'STOP', label: 'จุดตัดขาดทุน' },
+  { value: 'TARGET', label: 'เป้าหมาย' },
+  { value: 'NEAR_SUPPORT', label: 'แนวรับ' },
   { value: 'IMPORTANT_SUPPORT', label: 'แนวรับสำคัญ' },
   { value: 'BREAKOUT', label: 'Breakout' },
   { value: 'ATH', label: 'ATH' },
-  { value: 'EARNINGS', label: 'Earnings' },
+  { value: 'EARNINGS', label: 'ประกาศงบ' },
 ]
 
 function severityStyle(severity: AlertSeverity): string {
@@ -91,13 +91,13 @@ export default function AlertsCenter() {
   }, [data, filter])
 
   if (loading) {
-    return <div className="rounded-xl border border-gray-800 bg-gray-900/40 p-6 text-sm text-gray-400">กำลังตรวจ Alerts จากพอร์ตและ Trade Plan...</div>
+    return <div className="rounded-xl border border-gray-800 bg-gray-900/40 p-6 text-sm text-gray-400">กำลังตรวจแจ้งเตือนจากพอร์ตและแผนเทรด...</div>
   }
 
   if (error || !data) {
     return (
       <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-5">
-        <p className="font-semibold text-red-300">โหลด Notification Center ไม่สำเร็จ</p>
+        <p className="font-semibold text-red-300">โหลดหน้าแจ้งเตือนไม่สำเร็จ</p>
         <p className="mt-1 text-sm text-gray-300">{error ?? 'ไม่พบข้อมูล'}</p>
         <button type="button" onClick={reload} className="mt-4 rounded-lg bg-gray-800 px-4 py-2 text-sm font-semibold text-white hover:bg-gray-700">ลองใหม่</button>
       </div>
@@ -109,7 +109,7 @@ export default function AlertsCenter() {
       <section className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-white">🔔 แจ้งเตือน</h1>
-          <p className="mt-1 text-sm text-gray-400">ติดตาม Stop, Target, แนวรับ, Breakout, ATH และ Earnings แบบสด</p>
+          <p className="mt-1 text-sm text-gray-400">ติดตามจุดตัดขาดทุน เป้าหมาย แนวรับ Breakout, ATH และวันประกาศงบแบบสด</p>
         </div>
         <div className="flex gap-2">
           <Link href="/calendar" className="rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-xs font-semibold text-gray-300 hover:bg-gray-800">📅 ปฏิทิน</Link>
@@ -197,8 +197,8 @@ export default function AlertsCenter() {
       <section className="rounded-xl border border-gray-800 bg-gray-900/30 p-4 text-xs text-gray-500">
         <p className="font-semibold text-gray-300">วิธีอ่าน</p>
         <p className="mt-2">ติดตาม {data.trackedSymbols.length} Ticker จาก Holdings และ Trade Plan ที่กำลังใช้งาน · Near level = ภายใน 2% · Breakout ใช้แนวต้านจาก completed bars · ATH = อยู่ที่/ภายใน 0.10% ของ All-Time High</p>
-        <p className="mt-1">รุ่นนี้เป็น Live Alerts — ยังไม่เก็บ read/unread และยังไม่มี Custom Threshold แบบ persistent</p>
-        <p className="mt-1">Read-only: ไม่สร้าง BUY/SELL และไม่แก้ Holdings, Transactions หรือ Trade Plan อัตโนมัติ</p>
+        <p className="mt-1">แจ้งเตือนคำนวณสดทุกครั้งที่เปิดหน้า (Live Alerts) — ยังไม่จำว่าอ่านแล้วหรือยัง และยังตั้งเกณฑ์เองไม่ได้</p>
+        <p className="mt-1">ดูอย่างเดียว: ไม่สร้าง BUY/SELL ให้เอง และไม่แก้หุ้นที่ถือ ธุรกรรม หรือแผนเทรดให้เอง</p>
       </section>
     </main>
   )

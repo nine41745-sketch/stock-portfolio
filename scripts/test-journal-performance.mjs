@@ -141,8 +141,8 @@ assert.ok(journalUi.includes('ข้อมูล Ledger ที่ได้รั
 assert.doesNotMatch(journalUi, /dangerouslySetInnerHTML/)
 
 const performanceUi = fs.readFileSync('components/portfolio/PerformanceDashboard.tsx', 'utf8')
-assert.ok(performanceUi.includes('Profit Factor'))
-assert.ok(performanceUi.includes('Expectancy'))
+assert.ok(performanceUi.includes('label="กำไรต่อขาดทุน (Profit Factor)"'))
+assert.ok(performanceUi.includes('label="ผลเฉลี่ยต่อดีล (Expectancy)"'))
 // v1.41.72: the unavailable FX box, the dividend / recorded-fee / YTD cards are removed from the page; FX stays "unavailable" in the API contract
 assert.ok(!performanceUi.includes('FX Attribution') && !performanceUi.includes('ยังไม่พร้อมคำนวณ'), 'the yellow FX Attribution box is gone from the performance page')
 assert.ok(!performanceUi.includes('label="ปันผล"') && !performanceUi.includes('label="ค่าธรรมเนียมที่บันทึก"') && !performanceUi.includes('label="P/L YTD"'), 'the empty dividend, recorded fee and YTD cards are gone')
@@ -157,9 +157,9 @@ assert.match(changelog, /date: 'Development History — Feature commit 2026-10-1
 assert.ok(changelog.includes("from './changelog-v1370'"))
 assert.match(changelog, /FX Profit Attribution/, 'v1.38.0 development history must be preserved')
 const tsconfig = JSON.parse(fs.readFileSync('tsconfig.json', 'utf8'))
-assert.deepEqual(tsconfig.compilerOptions.paths['@/config/changelog'], ['./config/changelog-v1453'])
+assert.deepEqual(tsconfig.compilerOptions.paths['@/config/changelog'], ['./config/changelog-v1454'])
 const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
-assert.equal(pkg.version, '1.45.3')
+assert.equal(pkg.version, '1.45.4')
 assert.match(pkg.scripts['test:critical'], /test-journal-performance\.mjs/)
 
 console.log('✓ Trading Journal / Statistics / FX regression tests passed')
