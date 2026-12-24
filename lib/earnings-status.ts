@@ -9,11 +9,21 @@ export type EarningsStatus =
   | { status: 'none'; earnings: null }
   | { status: 'unknown'; earnings: null }
 
-function daysUntilDate(date: string, today: Date): number {
+export function daysUntilDate(date: string, today: Date): number {
   const [year, month, day] = date.split('-').map(Number)
   const todayUtc = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
   const eventUtc = Date.UTC(year, month - 1, day)
   return Math.round((eventUtc - todayUtc) / 86400000)
+}
+
+// v1.45.2: earnings date kept in an earlier analysis. Usable only while it is still ahead (the lookup window is 60 days).
+export function storedUpcomingEarnings(value: unknown, today: Date): EarningsEvent | null {
+  if (!value || typeof value !== 'object') return null
+  const { date, hour } = value as { date?: unknown; hour?: unknown }
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) return null
+  const daysUntil = daysUntilDate(date, today)
+  if (daysUntil < 0 || daysUntil > 60) return null
+  return { date, daysUntil, hour: typeof hour === 'string' && hour ? hour : null }
 }
 
 export function resolveUpcomingEarningsStatus(payload: unknown, today: Date): EarningsStatus {

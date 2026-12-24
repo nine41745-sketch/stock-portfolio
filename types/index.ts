@@ -107,6 +107,8 @@ export interface DetailedAnalysisResult {
   error?: 'RATE_LIMIT' | 'FAILED'
   // วันประกาศงบที่ใกล้ที่สุด (ถ้ามีข้อมูล) — ใช้เตือนความเสี่ยงก่อนสัญญาณเทคนิคัลจะไม่มีความหมาย
   earnings?: EarningsInfo | null
+  // v1.45.2: 'none' = ตรวจแล้วไม่พบใน 60 วัน, 'unknown' = โหลดไม่สำเร็จ (ห้ามอ่านเป็นไม่มีงบ) — optional เพราะผลเก่าไม่มี
+  earningsStatus?: 'found' | 'none' | 'unknown'
   // โมเดล Groq ที่ตอบสำเร็จจริง — โชว์บน UI เพื่อความโปร่งใส (คุณภาพต่างกันระหว่างโมเดลหลัก/สำรอง)
   usedModel?: string
   // v1.12.0 (Deterministic SELL_ALL Safeguard, hardened): structured evidence ที่ AI ต้องส่งมาคู่กับ
@@ -173,6 +175,7 @@ export type DecisionGuardId =
   | 'BUY_CAPACITY'
   | 'EXECUTION_GUARD'
   | 'SCALE_IN_GUARD'
+  | 'EARNINGS_SOON'
 
 export interface DecisionTraceStep {
   guard: DecisionGuardId

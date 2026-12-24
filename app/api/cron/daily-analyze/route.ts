@@ -5,7 +5,8 @@ import { isPortfolioFoundationMissing } from '@/lib/portfolio-context'
 import { analyzePortfolioBatch, PortfolioBatchHoldingInput } from '@/lib/portfolio-batch'
 import { loadTopupBudget } from '@/lib/topup-budget'
 import { getTechnicalIndicators } from '@/lib/indicators'
-import { getMultipleQuotesWithMetrics, getUpcomingEarnings, finnhubSignal } from '@/lib/finnhub'
+import { getMultipleQuotesWithMetrics, finnhubSignal, FINNHUB_RUN_BUDGET_MS } from '@/lib/finnhub'
+import { getHoldingEarnings } from '@/lib/holding-earnings'
 import { isNewsRelevantToTarget } from '@/lib/news-relevance'
 import { HoldingWithPrice, NewsItem } from '@/types'
 import { applyRecentTradeExecutionGuard } from '@/lib/analysis-execution-guard'
@@ -75,6 +76,7 @@ export async function GET(request: NextRequest) {
   const supabase = await createServiceClient()
   const analysisDate = getThaiDateString()
   const runStartedAt = new Date().toISOString()
+  const finnhubDeadline = Date.now() + FINNHUB_RUN_BUDGET_MS
 
   // Code-first rollout compatibility: before v1.27.0 migration, portfolio_id does not exist.
   let portfolioMode = true
@@ -150,7 +152,7 @@ export async function GET(request: NextRequest) {
       if (portfolioId) settingsQuery = settingsQuery.eq('portfolio_id', portfolioId)
       const [settingsResponse, quotes, topup] = await Promise.all([
         settingsQuery.maybeSingle(),
-        getMultipleQuotesWithMetrics(symbols),
+        getMultipleQuotesWithMetrics(symbols, { deadline: finnhubDeadline, askMissingAgain: true }),
         loadTopupBudget(supabase, { userId, portfolioId }),
       ])
       if (settingsResponse.error) throw new Error(`load user settings: ${settingsResponse.error.message}`)
@@ -194,8 +196,16 @@ export async function GET(request: NextRequest) {
         ? null
         : totalPortfolioValue + Math.max(0, buyingPower)
 
-      const holdingsToAnalyze = holdings.filter(h => !alreadyAnalyzedSymbols.has(h.symbol))
-      skipped = holdings.length - holdingsToAnalyze.length
+      const pendingHoldings = holdings.filter(h => !alreadyAnalyzedSymbols.has(h.symbol))
+      skipped = holdings.length - pendingHoldings.length
+      // v1.45.2: ถามราคาไม่ทันเวลาของรอบ = ไม่วิเคราะห์และไม่บันทึกผล (คำแนะนำที่ไม่มีราคาไม่ผ่านการตรวจเงินสด/เพดาน) นับเป็นไม่สำเร็จ
+      const notReached = pendingHoldings.filter(h => !quotes[h.symbol.trim().toUpperCase()])
+      if (notReached.length) {
+        failed += notReached.length
+        errors.push(`time limit: no price requested for ${notReached.map(h => h.symbol).join(', ')}`)
+        console.error(`[cron] time limit reached before prices for: ${notReached.map(h => h.symbol).join(', ')}`)
+      }
+      const holdingsToAnalyze = pendingHoldings.filter(h => !notReached.includes(h))
       if (!holdingsToAnalyze.length) {
         summary.push({ userId, portfolioId, processed, skipped, failed, rateLimited, errors })
         continue
@@ -209,17 +219,21 @@ export async function GET(request: NextRequest) {
         encryptionKey: process.env.SUPABASE_ENCRYPTION_KEY!,
       })
 
-      const newsBySymbol = await fetchNewsForSymbols(analyzedSymbols)
+      const newsBySymbol = Date.now() < finnhubDeadline ? await fetchNewsForSymbols(analyzedSymbols) : {}
+      // v1.45.2: ถามเป็นกลุ่มและลองซ้ำ 1 ครั้ง (เดิมถามทุกตัวพร้อมกันครั้งเดียว โหลดไม่ได้ถูกอ่านเป็นไม่มีงบ)
+      const earningsPromise = getHoldingEarnings(supabase, { userId, portfolioId, symbols: analyzedSymbols, deadline: finnhubDeadline })
       const batchInputs: PortfolioBatchHoldingInput[] = await Promise.all(
         holdingsToAnalyze.map(async holding => {
-          const [technical, earnings] = await Promise.all([
+          const [technical, earningsBySymbol] = await Promise.all([
             getTechnicalIndicators(holding.symbol),
-            getUpcomingEarnings(holding.symbol),
+            earningsPromise,
           ])
+          const earnings = earningsBySymbol[holding.symbol.trim().toUpperCase()]
           return {
             holding,
             technical,
-            earnings,
+            earnings: earnings?.earnings ?? null,
+            earningsStatus: earnings?.status ?? 'unknown',
             news: newsBySymbol[holding.symbol] ?? [],
           }
         })

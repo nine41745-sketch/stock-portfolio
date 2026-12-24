@@ -172,7 +172,9 @@ export async function analyzeHoldingDetailed(
   // ชั่วคราวแล้ว retry-after สั้นพอ จะรอ+retry 120B ก่อน fallback false = cron (background, ต้องวิเคราะห์
   // หลายหุ้นต่อเนื่องภายใน runtime budget จำกัด) — ไม่รอเลย fallback ไป 20B ทันทีเมื่อโดน 429 default เป็น
   // true เพื่อ backward compatible กับจุดเรียกเดิม (/api/analyze) ที่ไม่ต้องแก้อะไรเพิ่ม
-  interactive = true
+  interactive = true,
+  // v1.45.2: 'unknown' = โหลดวันประกาศงบไม่สำเร็จ ต้องไม่ถูกบอก AI ว่าไม่มีงบ
+  earningsStatus?: DetailedAnalysisResult['earningsStatus'],
 ): Promise<DetailedAnalysisResult> {
   const { symbol, shares, cost_basis, current_price, pnl_pct, market_value, pe, week52High, week52Low } = holding
 
@@ -230,7 +232,9 @@ export async function analyzeHoldingDetailed(
 
   const earningsLine = earnings
     ? `⚠️ ประกาศงบในอีก ${earnings.daysUntil} วัน (${earnings.date}${earnings.hour ? `, ${earnings.hour}` : ''}) — ราคาอาจผันผวนแรง เทคนิคัลอาจไม่แม่นยำช่วงนี้`
-    : 'ไม่มีข้อมูลวันประกาศงบในอีก 60 วันข้างหน้า'
+    : earningsStatus === 'unknown'
+      ? 'โหลดวันประกาศงบไม่สำเร็จ ไม่ทราบว่าใกล้ประกาศงบหรือไม่ — ห้ามเขียนว่าไม่มีงบหรืองบยังไม่ใกล้'
+      : 'ไม่มีข้อมูลวันประกาศงบในอีก 60 วันข้างหน้า'
 
   // v1.12.0 (Portfolio-Aware Decision Framework): สรุปหุ้นอื่นในพอร์ตเป็นข้อความให้ AI อ่าน — ตัดที่ 8
   // ตัวแรก (เรียงสัดส่วนมากไปน้อยจาก summarizeOtherHoldings) กันพรอมต์ยาวเกินไปในพอร์ตที่มีหุ้นเยอะมาก
@@ -431,6 +435,7 @@ ${dataAvailability}
     usedNews: promptNews.map(n => ({ headline: n.headline, headlineTh: n.headlineTh, impact: n.impact ?? 'LOW' })),
     error,
     earnings,
+    earningsStatus,
   })
 
   const fallback = makeFallback('ไม่สามารถวิเคราะห์ได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง', 'FAILED')
@@ -570,6 +575,7 @@ ${dataAvailability}
       usedPrice: current_price ?? null,
       usedNews: promptNews.map(n => ({ headline: n.headline, headlineTh: n.headlineTh, impact: n.impact ?? 'LOW' })),
       earnings,
+      earningsStatus,
       usedModel: usedModel ?? undefined,
       thesisBroken,
       sellAllEvidenceTypes,

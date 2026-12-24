@@ -189,6 +189,7 @@ assert.ok(ui.includes("event.title === 'FOMC Strategy Meeting'"), 'the strategy 
 assert.ok(ui.includes('getMacroCoverageWarnings(today, windowDays)'), 'the schedule warning follows the selected view')
 assert.ok(ui.includes('daysBetween(today, event.endDate ?? event.date) >= 0'), 'the screen keeps a meeting until its last day')
 const cron = fs.readFileSync('app/api/cron/premarket-analyze/route.ts', 'utf8')
-assert.ok(cron.indexOf('getMultipleQuotesWithMetrics(symbols)') < cron.indexOf('await getUpcomingEarningsForSymbols(symbols)'), 'the pre-market run asks for earnings only after the prices')
+const quotesAt = cron.indexOf('getMultipleQuotesWithMetrics(symbols')
+assert.ok(quotesAt > 0 && quotesAt < cron.indexOf('await getHoldingEarnings(supabase'), 'the pre-market run asks for earnings only after the prices')
 
 console.log('✓ Earnings calendar tests passed')

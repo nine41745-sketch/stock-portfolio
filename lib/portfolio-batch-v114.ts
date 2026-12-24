@@ -3,6 +3,7 @@ import {
   PortfolioBatchHoldingInput,
 } from './portfolio-batch'
 import { applyPositionSizing } from './position-sizing'
+import { applyEarningsBuyGuard } from './earnings-guard'
 import { evaluateBuyRuleChecklist } from './buy-rule-checklist'
 import { buyAllocationOrder } from './topup-budget'
 
@@ -26,6 +27,11 @@ export async function analyzePortfolioBatch(
     ? null
     : Math.max(0, totalPortfolioValue) + Math.max(0, cashBalance)
   const sizedResults = { ...outcome.results }
+  // v1.45.2: ก่อนแบ่งเงิน — BUY ที่ติดช่วงงดซื้อก่อนงบต้องไม่กินเงินของตัวอื่น
+  for (const input of inputs) {
+    const analysis = sizedResults[input.holding.symbol]
+    if (analysis) sizedResults[input.holding.symbol] = applyEarningsBuyGuard(analysis, input.earnings)
+  }
   const ordered = buyAllocationOrder(
     inputs,
     symbol => sizedResults[symbol]?.recommendation?.action === 'BUY' && !sizedResults[symbol]?.error,

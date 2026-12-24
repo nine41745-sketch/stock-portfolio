@@ -52,6 +52,8 @@ try {
   const stopped = finnhub.getQuote('AAA', caller.signal)
   caller.abort()
   assert.equal(await stopped, null, 'the caller can still cancel')
+  AbortSignal.timeout = () => real.timeout.call(AbortSignal, 20)
+  assert.equal(await finnhub.getQuote('AAA', new AbortController().signal), null, 'v1.45.2: a request with a caller signal still has its own limit')
 
   // many symbols while nothing answers: bounded in total, and nothing is reported as "no earnings"
   AbortSignal.timeout = () => real.timeout.call(AbortSignal, 20)
@@ -65,10 +67,39 @@ try {
   assert.deepEqual(Object.keys(statuses), many, 'every symbol has a status')
   assert.ok(many.every(symbol => statuses[symbol].status === 'unknown'), 'symbols that were not reached are unknown')
 
+  // v1.45.2: one automatic run has one limit for prices, earnings dates and news together
+  const runStart = Date.now()
+  const deadline = runStart + finnhub.FINNHUB_RUN_BUDGET_MS
+  const prices = await finnhub.getMultipleQuotesWithMetrics([...many, ...many.map(symbol => `X${symbol}`)], { deadline, askMissingAgain: true })
+  await finnhub.getUpcomingEarningsStatusForSymbols(many, { deadline })
+  const run = Date.now() - runStart
+  assert.ok(run <= 36_000, `prices and earnings of a run stay within its limit (${Math.round(run / 1000)} s)`)
+  const reached = Object.keys(prices).length
+  assert.ok(reached > 0 && reached < 50 && Object.values(prices).every(row => row.price === null), 'a symbol that was not asked in time has no row; one that was asked and failed has price null')
+  asked = 0
+  assert.equal((await finnhub.getUpcomingEarningsStatusForSymbols(['AAA'], { deadline: Date.now() - 1 })).AAA.status, 'unknown')
+  assert.equal(asked, 0, 'nothing is asked after the limit')
+
   // a few symbols still get their second try
   asked = 0
   await finnhub.getUpcomingEarningsStatusForSymbols(['AAA', 'BBB'])
   assert.equal(asked, 4, 'a small portfolio is asked twice')
+
+  // v1.45.2: the after-close run asks once more for a missing price; pages do not
+  const quoteAsks = {}
+  globalThis.fetch = async input => {
+    const url = new URL(String(input))
+    if (!url.pathname.endsWith('/quote')) return { ok: true, status: 200, json: async () => ({ metric: {} }) }
+    const symbol = url.searchParams.get('symbol')
+    quoteAsks[symbol] = (quoteAsks[symbol] ?? 0) + 1
+    const fails = symbol === 'LATE' && quoteAsks[symbol] === 1 || symbol === 'GONE'
+    return fails ? { ok: false, status: 429, json: async () => ({}) } : { ok: true, status: 200, json: async () => ({ c: 10, d: 0, dp: 0, h: 10, l: 10, o: 10, pc: 10, t: 1 }) }
+  }
+  const retried = await finnhub.getMultipleQuotesWithMetrics(['FINE', 'LATE', 'GONE'], { askMissingAgain: true })
+  assert.deepEqual([retried.FINE.price, retried.LATE.price, retried.GONE.price], [10, 10, null], 'the second try fills the missing price')
+  assert.deepEqual(quoteAsks, { FINE: 1, LATE: 2, GONE: 2 }, 'only missing prices are asked again, once')
+  await finnhub.getMultipleQuotesWithMetrics(['GONE'])
+  assert.equal(quoteAsks.GONE, 3, 'without the option nothing is asked twice')
 } finally {
   clearInterval(keepAlive)
   globalThis.fetch = real.fetch
