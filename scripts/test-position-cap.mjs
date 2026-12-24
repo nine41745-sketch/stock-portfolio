@@ -1,5 +1,6 @@
 // v1.45.3: a BUY needs proof that the stock is below the 30% limit; prices that cannot be loaded are no proof.
-// Also what an older buy card shows once it is within 7 days of earnings (the real component, rendered to HTML).
+// Also what an older buy card shows once it is within 7 days of earnings (the real component, rendered to HTML), and the
+// matching label on the portfolio page.
 // No network and no database. The three routes with missing prices are in test-earnings-routes.mjs.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -74,13 +75,31 @@ for (const [date, when, shown] of [['2027-01-20', 'วันนี้', '20 ม.
   for (const result of [undefined, waiting]) {
     const html = card(date, result)
     assert.ok(html.includes(`งดซื้อก่อน · ใกล้ประกาศงบ ${shown}`) && html.includes(`📅 ประกาศงบ ${shown} (${when})`), date)
-    assert.ok(!html.includes('ช้อนเพิ่มได้') && !html.includes('daily-action-watch-level') && !html.includes('ซื้อได้ถ้าราคาสด'), 'nothing on the card invites a buy')
+    assert.ok(!html.includes('ช้อนเพิ่มได้') && !html.includes('daily-action-watch-level') && !html.includes('ซื้อได้ถ้าราคาสด'), 'no price levels')
+    assert.ok(html.includes('🟡 งดซื้อก่อน') && !html.includes('🟢') && !html.includes('ช้อนเพิ่ม<') && !html.includes('ซื้อใน Dime แล้ว'), 'no buy badge and no "after you bought" line')
   }
 }
 for (const date of ['2027-01-28', '2027-01-19', null]) {
   const html = card(date)
-  assert.ok(html.includes('ช้อนเพิ่มได้') && html.includes('ซื้อได้ถ้าราคาสด') && !html.includes('งดซื้อก่อน'), `outside the window: ${date}`)
+  assert.ok(html.includes('ช้อนเพิ่มได้') && html.includes('ซื้อได้ถ้าราคาสด') && html.includes('🟢') && html.includes('ซื้อใน Dime แล้ว') && !html.includes('งดซื้อก่อน'), `outside the window: ${date}`)
   assert.equal(html.includes('daily-action-earnings-date'), date === '2027-01-28')
 }
+
+// --- 3. the portfolio page counts the days again too ---
+const page = load('components/portfolio/PortfolioDashboard.tsx', '\nexport { latestActionLabel, isBuyPausedForEarnings, earningsWithinBlock }\n')
+const now = new Date('2027-01-20T03:00:00Z')
+const saved = (result, date) => ({ ...result, earnings: date && { date, daysUntil: 9, hour: null } })
+const bought = size({ total: 100000, known: 100000 }).result
+for (const [date, days] of [['2027-01-20', 0], ['2027-01-27', 7], ['2027-01-28', null], ['2027-01-19', null], [null, null]]) {
+  assert.equal(page.earningsWithinBlock(saved(bought, date), now), days, `${date}`)
+  for (const result of [bought, waiting]) assert.equal(page.isBuyPausedForEarnings(saved(result, date), now), days !== null)
+  for (const action of ['HOLD', 'SELL_PARTIAL', 'SELL_ALL']) assert.equal(page.isBuyPausedForEarnings(saved(analysis(action), date), now), false, `${action} keeps its own label`)
+}
+const todayText = new Date().toISOString().slice(0, 10)
+assert.deepEqual([bought, waiting, analysis('HOLD')].map(result => page.latestActionLabel(saved(result, todayText))), ['🟡 งดซื้อก่อนงบ', '🟡 งดซื้อก่อนงบ', '🟡 ถือต่อ'])
+assert.deepEqual([bought, waiting].map(result => page.latestActionLabel(saved(result, null))), ['🟢 ซื้อเพิ่ม', '💵 รอเงินเพื่อช้อน'])
+const pageSource = fs.readFileSync('components/portfolio/PortfolioDashboard.tsx', 'utf8')
+for (const part of ['{buyPaused ? EARNINGS_PAUSE_LABEL : ', 'analysis.recommendation.buyConditions && !buyPaused && <p', "action === 'BUY' && !buyPaused && analysis.sizing", "action === 'BUY' && !buyPaused && ("]) assert.ok(pageSource.includes(part), `the opened panel follows the same rule: ${part}`)
+assert.ok(!pageSource.includes('earnings!.daysUntil') && !pageSource.includes('earnings.daysUntil'), 'the stored number of days is never shown')
 
 console.log('✓ Position limit tests passed')

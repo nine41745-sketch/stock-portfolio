@@ -30,12 +30,12 @@ let clockAhead = 0
 const day = offset => new Date(realNow() + offset * 86400000).toISOString().slice(0, 10)
 const technical = {
   ema50: 95, ema100: 90, ema200: 85, rsi14: 40, weeklyRsi14: 45, macd: { macd: 1, signal: 0.5, histogram: 0.5 }, bollinger: { upper: 120, middle: 100, lower: 80 },
-  trend: 'UPTREND', lastClose: 100, support: 98, resistance: 130, volumeRatio: 1, atr14: 3, scannerSupport: 98, scannerResistance: 130, scannerVolumeRatio: 1,
+  trend: 'UPTREND', lastClose: 100, support: 98, resistance: 130, volumeRatio: 1, atr14: 3, scannerSupport: 98, scannerResistance: 130, scannerVolumeRatio: 2,
 }
 const baseline = symbol => ({ symbol, technical, recommendation: { action: 'HOLD', buyConditions: '', sellConditions: '' }, summary: 'baseline', analysedAt: new Date(realNow() - 86400000).toISOString(), earnings: null })
 
 // one scenario = its own made-up world: portfolios, earnings dates, stored analyses
-function world({ portfolios, earnings = {}, stored = [], onAi = () => {}, onMetric = () => {}, yahoo = 100, cash = 100000, shares = {}, unpriced = [] }) {
+function world({ portfolios, earnings = {}, stored = [], onAi = () => {}, onMetric = () => {}, yahoo = 100, cash = 100000, shares = {}, unpriced = [], trades = {} }) {
   clockAhead = 0
   const w = { saved: {}, runs: [], prompts: [], asked: [], unpriced }
   const tables = {
@@ -105,7 +105,7 @@ function world({ portfolios, earnings = {}, stored = [], onAi = () => {}, onMetr
     '@/lib/portfolio-context': { isPortfolioFoundationMissing: () => false, resolveActivePortfolio: async () => ({ mode: 'portfolio', portfolioId: 'p1' }), noPortfolioResponse: () => { throw new Error('no portfolio') } },
     '@/lib/indicators': { getTechnicalIndicators: async () => technical },
     '@/lib/premarket': { getPreMarketSnapshots: async symbols => Object.fromEntries(symbols.map(symbol => [symbol, { preMarketPrice: w.unpriced.includes(symbol) ? null : yahoo, changePct: -4, regularMarketPrice: w.unpriced.includes(symbol) ? null : yahoo }])) },
-    '@/lib/synced-trade-context': { loadLatestSyncedTrades: async () => new Map() },
+    '@/lib/synced-trade-context': { loadLatestSyncedTrades: async () => new Map(Object.entries(trades)) },
     '@/lib/market-status': { ...market, isPostCloseRunWindow: () => true, isPremarketCronWindow: () => true },
     './stock-meta': { getStockMeta: async () => ({ sector: null, business: null }) },
   }
@@ -213,6 +213,38 @@ try {
     await run(most, file)
     assert.deepEqual(verdicts(most), { BIG: unknown, MID: unknown, TINY: unknown, GONE: unknown }, `${file}: too few prices to be sure about any stock`)
   }
+  const manual = async (settings, symbol) => {
+    const made = world(settings)
+    return verdict(await (await load('app/api/analyze/route.ts', made.overrides).POST(request({ symbol }))).json())
+  }
+  // the verdict for MID on every route
+  const midEverywhere = async (settings, expectedVerdict, label) => {
+    for (const file of [DAILY, PREMARKET]) {
+      const made = world(settings)
+      await run(made, file)
+      assert.deepEqual(verdicts(made).MID, expectedVerdict, `${file}: ${label}`)
+    }
+    assert.deepEqual(await manual(settings, 'MID'), expectedVerdict, `manual: ${label}`)
+  }
+  // cash counts once: 30% of (2000 + 1000) is below MID's 1000, 30% of (2000 + 2000) would not be
+  const cashDecides = { ...cap, portfolios: { p1: ['BIG', 'MID', 'GONE'] }, shares: {}, cash: 1000 }
+  await midEverywhere({ ...cashDecides, unpriced: ['GONE'] }, unknown, 'cash is counted once, one price missing')
+  await midEverywhere({ ...cashDecides, portfolios: { p1: ['BIG', 'MID'] } }, ['HOLD', 'BUY_CAPACITY'], 'cash is counted once, every price known')
+  // MID's own value counts too: 30% of 3600 leaves room above 1000, 30% of 2600 does not
+  await midEverywhere({ ...cap, portfolios: { p1: ['BIG', 'MID', 'GONE'] }, shares: { BIG: 21 }, unpriced: ['GONE'] }, buy, 'the own value is part of the portfolio')
+  // a recent buy: the repeat-buy guard still refuses an incomplete portfolio value
+  const trades = { MID: { transaction_type: 'BUY', shares: 1, price: 90, trade_date: day(0), created_at: new Date(realNow() - 5 * 3600000).toISOString() } }
+  await midEverywhere({ ...cap, trades }, buy, 'the price moved enough since the last buy')
+  await midEverywhere({ ...cap, trades, unpriced: ['GONE'] }, ['HOLD', 'SCALE_IN_GUARD'], 'a repeat buy needs the complete value')
+  // the whole portfolio counts, not only the stocks analysed in this run; lower-case names count too
+  const bangkokToday = new Date(realNow() + 7 * 3600000).toISOString().slice(0, 10)
+  const done = world({ ...cap, unpriced: ['GONE'], stored: [{ symbol: 'BIG', analysis_date: bangkokToday, result: baseline('BIG') }] })
+  await run(done, DAILY)
+  assert.deepEqual(verdicts(done), { MID: buy, TINY: buy, GONE: unknown }, 'BIG was analysed earlier today and still counts')
+  const noBaseline = world({ ...cap, portfolios: { p1: ['big', 'MID', 'TINY', 'GONE'] }, shares: { big: 40 }, unpriced: ['GONE'], stored: cap.stored.filter(row => row.symbol !== 'BIG') })
+  await run(noBaseline, PREMARKET)
+  assert.deepEqual(verdicts(noBaseline), { MID: buy, TINY: buy, GONE: unknown }, 'big has no earlier analysis and still counts')
+
   const w = world({ ...cap, unpriced: ['GONE'] })
   const { POST } = load('app/api/analyze/route.ts', w.overrides)
   const ask = async symbol => verdict(await (await POST(request({ symbol }))).json())

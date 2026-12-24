@@ -191,8 +191,8 @@ function RowCard({ row, nowMs, weightPct, supportBreak }: { row: ActionPlanRow; 
     <div className="rounded-xl border border-gray-800 bg-gray-900/40 p-4" data-testid={`daily-action-row-${row.symbol}`}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-lg font-bold text-white">{row.symbol}</span>
-        <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${GROUP_STYLE[displayGroup(row)]}`}>
-          {GROUP_ICON[displayGroup(row)]} {buyCard ? PLAN_GROUP_LABEL.BUY : row.label}
+        <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${GROUP_STYLE[earningsBlocked ? 'HOLD' : displayGroup(row)]}`}>
+          {earningsBlocked ? `${GROUP_ICON.HOLD} งดซื้อก่อน` : <>{GROUP_ICON[displayGroup(row)]} {buyCard ? PLAN_GROUP_LABEL.BUY : row.label}</>}
         </span>
         {row.stale && (
           <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-300" data-testid="daily-action-stale">
@@ -278,7 +278,7 @@ function RowCard({ row, nowMs, weightPct, supportBreak }: { row: ActionPlanRow; 
           📊 สัดส่วน {weightPct.toFixed(1)}% จากเพดาน {MAX_POSITION_WEIGHT_PCT}% ต่อหุ้น
         </p>
       )}
-      {buyCard && (
+      {buyCard && !earningsBlocked && (
         <p className="mt-1.5 text-[11px] text-gray-300" data-testid="daily-action-levels-note">
           ก่อนซื้อให้ดูคำแนะนำรอบใหม่อีกครั้ง · ซื้อใน Dime แล้ว{' '}
           <Link href="/transactions" className="underline hover:text-amber-200" data-testid="daily-action-record">บันทึกในแอป</Link>{' '}
