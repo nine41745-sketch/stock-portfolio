@@ -9,7 +9,7 @@ export type EarningsStatus =
   | { status: 'none'; earnings: null }
   | { status: 'unknown'; earnings: null }
 
-function daysUntilDate(date: string, today: Date): number {
+export function daysUntilDate(date: string, today: Date): number {
   const [year, month, day] = date.split('-').map(Number)
   const todayUtc = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
   const eventUtc = Date.UTC(year, month - 1, day)

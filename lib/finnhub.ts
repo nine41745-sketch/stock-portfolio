@@ -173,13 +173,13 @@ async function fetchOneWithMetrics(sym: string): Promise<QuoteWithMetrics> {
 
 // ดึงราคา + metrics แบบ parallel เป็น chunk ๆ ละ CHUNK_SIZE ตัว
 // เร็วกว่า sequential loop เดิมมาก และช่วยลด request burst ไปยัง Finnhub
-// v1.45.2: options เฉพาะรอบอัตโนมัติ — deadline (epoch ms) หลังเวลานี้ไม่เริ่มกลุ่มใหม่, askMissingAgain ลองตัวที่ไม่ได้ราคาอีก 1 ครั้ง
+// v1.45.2: options เฉพาะรอบอัตโนมัติ — deadline (epoch ms) หลังเวลานี้ไม่เริ่มกลุ่มใหม่ (ตัวที่ถามไม่ทันจะไม่มีในผลลัพธ์ ต่างจากถามแล้วไม่ได้ราคาซึ่งเป็น price: null), askMissingAgain ลองตัวที่ไม่ได้ราคาอีก 1 ครั้ง
 export async function getMultipleQuotesWithMetrics(
   symbols: string[],
   { deadline = Infinity, askMissingAgain = false }: { deadline?: number; askMissingAgain?: boolean } = {},
 ): Promise<Record<string, QuoteWithMetrics>> {
   const uniqueSymbols = normalizeSymbols(symbols)
-  const result: Record<string, QuoteWithMetrics> = Object.fromEntries(uniqueSymbols.map(sym => [sym, { ...EMPTY_QUOTE }]))
+  const result: Record<string, QuoteWithMetrics> = {}
 
   const ask = async (list: string[]) => {
     for (let i = 0; i < list.length && Date.now() < deadline; i += CHUNK_SIZE) {
@@ -192,7 +192,7 @@ export async function getMultipleQuotesWithMetrics(
   }
 
   await ask(uniqueSymbols)
-  const missing = askMissingAgain ? uniqueSymbols.filter(sym => result[sym].price === null) : []
+  const missing = askMissingAgain ? uniqueSymbols.filter(sym => result[sym]?.price === null) : []
   if (missing.length && Date.now() < deadline) {
     await delay(RETRY_DELAY_MS)
     await ask(missing)

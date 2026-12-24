@@ -7,6 +7,7 @@ const STORED_LOOKBACK_DAYS = 30
 /**
  * v1.45.2: earnings dates for an analysis of held stocks (both automatic runs and the manual one).
  * When the lookup fails after its retry, the date kept in this portfolio's latest analysis is used while it is still ahead.
+ * Only the latest one counts: an older row may hold a date the company has since moved.
  * Without one the status stays 'unknown', which is never the same as "no earnings".
  */
 export async function getHoldingEarnings(
@@ -33,9 +34,11 @@ export async function getHoldingEarnings(
     if (error) throw new Error(error.message)
 
     const restored: string[] = []
+    const latestSeen = new Set<string>()
     for (const row of (data ?? []) as Array<{ symbol: unknown; earnings: unknown }>) {
       const symbol = String(row.symbol ?? '').trim().toUpperCase()
-      if (statuses[symbol]?.status !== 'unknown') continue
+      if (statuses[symbol]?.status !== 'unknown' || latestSeen.has(symbol)) continue
+      latestSeen.add(symbol)
       const earnings = storedUpcomingEarnings(row.earnings, now)
       if (!earnings) continue
       statuses[symbol] = { status: 'found', earnings }

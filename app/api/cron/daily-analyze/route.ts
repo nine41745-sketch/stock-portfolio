@@ -196,8 +196,16 @@ export async function GET(request: NextRequest) {
         ? null
         : totalPortfolioValue + Math.max(0, buyingPower)
 
-      const holdingsToAnalyze = holdings.filter(h => !alreadyAnalyzedSymbols.has(h.symbol))
-      skipped = holdings.length - holdingsToAnalyze.length
+      const pendingHoldings = holdings.filter(h => !alreadyAnalyzedSymbols.has(h.symbol))
+      skipped = holdings.length - pendingHoldings.length
+      // v1.45.2: ถามราคาไม่ทันเวลาของรอบ = ไม่วิเคราะห์และไม่บันทึกผล (คำแนะนำที่ไม่มีราคาไม่ผ่านการตรวจเงินสด/เพดาน) นับเป็นไม่สำเร็จ
+      const notReached = pendingHoldings.filter(h => !quotes[h.symbol.trim().toUpperCase()])
+      if (notReached.length) {
+        failed += notReached.length
+        errors.push(`time limit: no price requested for ${notReached.map(h => h.symbol).join(', ')}`)
+        console.error(`[cron] time limit reached before prices for: ${notReached.map(h => h.symbol).join(', ')}`)
+      }
+      const holdingsToAnalyze = pendingHoldings.filter(h => !notReached.includes(h))
       if (!holdingsToAnalyze.length) {
         summary.push({ userId, portfolioId, processed, skipped, failed, rateLimited, errors })
         continue

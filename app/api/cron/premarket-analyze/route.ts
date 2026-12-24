@@ -205,6 +205,12 @@ export async function GET(request: NextRequest) {
         if (!reasons.length) continue
         triggerReasons[symbol] = reasons
         const price = priceMap.get(symbol) ?? null
+        // v1.45.2: ถามราคาไม่ทันเวลาของรอบและ Yahoo ก็ไม่มีราคา = คงผลเดิมไว้ ไม่บันทึกคำแนะนำที่ไม่มีราคา
+        if (price === null && !quotes[symbol]) {
+          failed++
+          errors.push(`${symbol}: time limit reached before its price`)
+          continue
+        }
         const shares = Number(raw.shares)
         const cost = raw.cost_basis != null ? Number(raw.cost_basis) : null
         const mv = price != null ? price * shares : null
@@ -238,7 +244,7 @@ export async function GET(request: NextRequest) {
       }
 
       if (!inputs.length) {
-        users.push({ userId, portfolioId, holdings: rawHoldings.length, triggered: 0, processed: 0, failed: 0, rateLimited: 0, triggerReasons, errors })
+        users.push({ userId, portfolioId, holdings: rawHoldings.length, triggered: Object.keys(triggerReasons).length, processed, failed, rateLimited, triggerReasons, errors })
         continue
       }
       const tradeMap = await loadLatestSyncedTrades(supabase, { userId, portfolioId, symbols: inputs.map(i => i.holding.symbol), encryptionKey: process.env.SUPABASE_ENCRYPTION_KEY! })

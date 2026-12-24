@@ -5,6 +5,8 @@ import CircularProgress from '@/components/magicui/CircularProgress'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { buildActionPlan, PLAN_GROUP_LABEL, PLAN_GROUP_ORDER, scaleInGuardHeadline, watchLevelFreshness, type ActionPlanRow, type PlanGroup } from '@/lib/action-plan'
 import { MAX_POSITION_WEIGHT_PCT } from '@/lib/analysis-execution-guard'
+import { EARNINGS_BLOCK_DAYS } from '@/lib/buy-rule-checklist'
+import { daysUntilDate } from '@/lib/earnings-status'
 import { getImportantSupportState } from '@/lib/important-support'
 import type { DetailedAnalysisResult } from '@/types'
 import { useMoneyFormatter } from '@/lib/currency-store'
@@ -171,6 +173,8 @@ function RowCard({ row, nowMs, weightPct, supportBreak }: { row: ActionPlanRow; 
   const levels = buyCard ? row.buyLevels : null
   const chaseLimit = buyCard ? row.chaseLimit : null
   const riskPct = buyCard ? row.riskPct : null
+  // v1.45.2: นับวันใหม่ทุกครั้งที่เปิดหน้า เพราะการ์ดอาจค้างข้ามวันจนเข้าช่วงงดซื้อก่อนงบ
+  const earningsInDays = buyCard && row.earningsDate !== null ? daysUntilDate(row.earningsDate, new Date(nowMs)) : null
   const hasLevelInfo = levels !== null || chaseLimit !== null || riskPct !== null
   const watchFreshness = hasLevelInfo ? watchLevelFreshness(row.analysedAt, nowMs) : 'EXPIRED'
   const showWatchBlock = hasLevelInfo && watchFreshness !== 'EXPIRED'
@@ -222,6 +226,11 @@ function RowCard({ row, nowMs, weightPct, supportBreak }: { row: ActionPlanRow; 
       )}
       {buyCard && row.earningsUnknown && (
         <p className="mt-1 text-xs font-semibold text-amber-300" data-testid="daily-action-earnings-unknown">📅 ยังไม่รู้วันประกาศงบ ตรวจก่อนซื้อ</p>
+      )}
+      {row.earningsDate !== null && earningsInDays !== null && earningsInDays >= 0 && (
+        <p className={`mt-1 text-xs ${earningsInDays <= EARNINGS_BLOCK_DAYS ? 'font-semibold text-amber-300' : 'text-gray-300'}`} data-testid="daily-action-earnings-date">
+          📅 ประกาศงบ {fmtEarningsDate(row.earningsDate)} ({earningsInDays === 0 ? 'วันนี้' : `อีก ${earningsInDays} วัน`}){earningsInDays <= EARNINGS_BLOCK_DAYS && <> · อยู่ในช่วงงดซื้อก่อนงบ รอคำแนะนำรอบใหม่</>}
+        </p>
       )}
       {showWatchBlock && (
         <div className="mt-2 rounded-lg border border-sky-500/20 bg-sky-500/5 px-3 py-2 text-xs text-sky-100" data-testid="daily-action-watch-level">

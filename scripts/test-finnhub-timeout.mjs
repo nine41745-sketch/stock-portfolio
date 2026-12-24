@@ -74,8 +74,8 @@ try {
   await finnhub.getUpcomingEarningsStatusForSymbols(many, { deadline })
   const run = Date.now() - runStart
   assert.ok(run <= 36_000, `prices and earnings of a run stay within its limit (${Math.round(run / 1000)} s)`)
-  assert.equal(Object.keys(prices).length, 50, 'every symbol has a row')
-  assert.ok(Object.values(prices).every(row => row.price === null), 'symbols that were not reached have no price')
+  const reached = Object.keys(prices).length
+  assert.ok(reached > 0 && reached < 50 && Object.values(prices).every(row => row.price === null), 'a symbol that was not asked in time has no row; one that was asked and failed has price null')
   asked = 0
   assert.equal((await finnhub.getUpcomingEarningsStatusForSymbols(['AAA'], { deadline: Date.now() - 1 })).AAA.status, 'unknown')
   assert.equal(asked, 0, 'nothing is asked after the limit')
