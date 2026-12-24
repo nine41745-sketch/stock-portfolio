@@ -109,6 +109,20 @@
   - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
 - Rollback: revert PR และ Promote deployment ก่อนหน้า
 
+## Released — v1.45.0 (Production; ไม่มี SQL; งานหน้าจอ)
+
+- งาน: ฟอร์มบันทึกและแก้รายการซื้อ/ขายแสดงยอดเงินรวม และถามยืนยันเมื่อราคาห่างจากราคาตลาดเกิน 25% (ไม่บล็อก; โหลดราคาไม่ได้ภายใน 5 วินาทีจะบันทึกตามเดิม); หน้าพอร์ตและหน้าผลงานบอกว่ากำไรแต่ละตัวเทียบกับอะไร (สูตรเดิม); การ์ดความแม่นยำของ AI นับตัวเลขใหญ่เฉพาะซื้อ/ขาย แยก "ถือ" และบอกเกณฑ์; หน้าคำแนะนำวันนี้มีป้าย "หลุดแนวรับสำคัญ" กฎเดียวกับหน้าพอร์ต ไม่เปลี่ยนคำแนะนำ; เพิ่มเวลา Promote ของ v1.44.11 ใน `config/production-releases.ts`
+- Merged: PR #355 squash `38c99ecdc4cfe6c57bfdd5ce41e20c024e0338a8` head `c6e1da5a1ba2d17a65b7bc07b31a237ae282a24d`; CI 6/6 ผ่าน และ CI ของ main ที่ squash SHA ผ่าน; ในเครื่อง (Node 22.23.4) eslint 0 error, typecheck, `test:critical` 57/57 คำสั่ง, `next build` ผ่าน และ `npm audit --omit=dev` 0 vulnerabilities
+- รีวิว: ผู้เขียนตรวจทานเอง (งานหน้าจอ ไม่แตะ API, SQL, Auth/PIN หรือ cron); เทสต์ใหม่ `scripts/test-clearer-screens.mjs`; ปรับ regex หนึ่งจุดใน `scripts/test-daily-actions.mjs` ให้รับ prop ใหม่ของ `HoldRow` โดยเงื่อนไขเดิมยังอยู่
+- ก่อน Stage: diff จาก Production `6d33ab4a…` มีเฉพาะ component, `lib/` ใหม่ 2 ไฟล์, config เวอร์ชัน, เทสต์ และเอกสาร; ไม่แตะ `app/`, `vercel.json` หรือ `supabase/`; `deploymentEnabled.main` ยังเป็น false
+- Staged: `dpl_E6Vyhp8royhmviz9bdNTamFs1Jb2` สร้าง 2026-12-23T20:35:51Z (2026-12-24 03:35 +07:00) จาก worktree สะอาดที่ `38c99ecd…`; READY, `meta.sourceGitSha` = `38c99ecdc4cfe6c57bfdd5ce41e20c024e0338a8`; โดเมนจริงยังชี้ v1.44.11 จนถึงตอน Promote
+- Promoted: **2026-12-23T20:38:09Z (2026-12-24 03:38:09 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` เท่านั้น นอกชั่วโมง cron; เจ้าของอนุมัติ merge+Stage และ Promote แยกกัน
+- หลัง Promote: ทั้งสองโดเมนชี้ `dpl_E6Vyhp8royhmviz9bdNTamFs1Jb2`; `/login` 200, `/pin` และ `/daily-actions` แบบไม่ล็อกอินตอบ 307 ทั้งสองโดเมน
+- ตรวจหน้าจริงหลังล็อกอิน (อ่านอย่างเดียว): `/daily-actions` ป้ายแนวรับตรงกับผลที่คำนวณจากราคาและแนวรับล่าสุดทุกตัว; `/dashboard` และ `/performance` แสดงคำอธิบายกำไร การ์ดความแม่นยำ และวันเริ่มนับครบ; `/transactions` ฟอร์มเปิดได้
+- Rollback target: `dpl_HexTKhRMJbfYScNTZGwZmBCb1XMq` (v1.44.11) — ยังไม่ได้ใช้; ไม่ต้องย้อนข้อมูล
+- ไม่ได้ทำ: กดบันทึกหรือแก้รายการบนหน้าจริง (คำถามเตือนราคาทดสอบด้วยข้อมูลสมมติเท่านั้น); Authenticated Browser QA ที่ SHA นี้
+- ต่อไป: ข้อความ "ถือจึงถูกง่ายกว่า" ในการ์ดความแม่นยำไม่ตรงกับข้อมูลจริง (ตัวเลขถูกต้อง) ต้องตัดออก; เวลา Promote (`2026-12-23T20:38:09Z`) ต้องเพิ่มใน `config/production-releases.ts` ในรุ่นถัดไป; ข้อสังเกตระดับต่ำของ v1.44.11 เรื่อง Finnhub ยังไม่ได้ทำ
+
 ## Released — v1.44.11 (Production; ไม่มี SQL; แก้ลำดับการดึงข้อมูลใน cron ก่อนตลาดเปิด)
 
 - งาน: วันประกาศงบของหุ้นที่ถืออยู่ไม่ครบในปฏิทิน แจ้งเตือน และตัวกระตุ้นก่อนตลาดเปิด เพราะขอปฏิทินงบทั้งตลาดในคำขอเดียว เปลี่ยนเป็นขอทีละตัว ลองซ้ำ 1 ครั้งเมื่อล้มเหลว และแยก "ไม่มีวัน" ออกจาก "โหลดไม่สำเร็จ"; เพิ่ม CPI ปี 2027 ครบ 12 ครั้งตาม BLS; ปรับ FOMC ปี 2027 ตามประกาศของเฟด 2026-11-12 และเพิ่มรอบ 25–26 ม.ค. 2028; การประชุมเฟดแสดงจนถึงวันประกาศผล; เพิ่มเวลา Promote ของ v1.44.9 และ v1.44.10 ใน `config/production-releases.ts`
