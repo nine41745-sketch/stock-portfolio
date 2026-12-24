@@ -5,6 +5,7 @@
  */
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { finnhubSignal } from '@/lib/finnhub'
 
 export async function GET() {
   const supabase = await createClient()
@@ -32,7 +33,7 @@ export async function GET() {
   try {
     const res = await fetch(
       `https://finnhub.io/api/v1/quote?symbol=AAPL&token=${process.env.FINNHUB_API_KEY}`,
-      { cache: 'no-store' }
+      { cache: 'no-store', signal: finnhubSignal() }
     )
     const data = await res.json()
     results.finnhub = data.c > 0 ? '✅ ok' : `❌ ${JSON.stringify(data)}`

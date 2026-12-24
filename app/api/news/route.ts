@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { translateAndClassifyNews } from '@/lib/groq'
 import { cacheGet, cacheSet } from '@/lib/cache'
 import { NEWS_CACHE_TTL_SEC } from '@/lib/constants'
+import { finnhubSignal } from '@/lib/finnhub'
 import { isNewsRelevantToTarget } from '@/lib/news-relevance'
 import { parseSymbol } from '@/lib/portfolio-validation'
 import { NewsItem } from '@/types'
@@ -35,7 +36,7 @@ export async function GET(request: NextRequest) {
     try {
       const res = await fetch(
         `https://finnhub.io/api/v1/company-news?symbol=${sym}&from=${fromStr}&to=${toStr}&token=${process.env.FINNHUB_API_KEY}`,
-        { next: { revalidate: 1800 } }
+        { next: { revalidate: 1800 }, signal: finnhubSignal() }
       )
       const news = await res.json()
       if (!Array.isArray(news)) return

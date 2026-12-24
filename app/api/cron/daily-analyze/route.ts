@@ -5,7 +5,7 @@ import { isPortfolioFoundationMissing } from '@/lib/portfolio-context'
 import { analyzePortfolioBatch, PortfolioBatchHoldingInput } from '@/lib/portfolio-batch'
 import { loadTopupBudget } from '@/lib/topup-budget'
 import { getTechnicalIndicators } from '@/lib/indicators'
-import { getMultipleQuotesWithMetrics, getUpcomingEarnings } from '@/lib/finnhub'
+import { getMultipleQuotesWithMetrics, getUpcomingEarnings, finnhubSignal } from '@/lib/finnhub'
 import { isNewsRelevantToTarget } from '@/lib/news-relevance'
 import { HoldingWithPrice, NewsItem } from '@/types'
 import { applyRecentTradeExecutionGuard } from '@/lib/analysis-execution-guard'
@@ -334,7 +334,7 @@ async function fetchNewsForSymbols(symbols: string[]): Promise<Record<string, Ne
     try {
       const res = await fetch(
         `https://finnhub.io/api/v1/company-news?symbol=${sym}&from=${fromStr}&to=${toStr}&token=${process.env.FINNHUB_API_KEY}`,
-        { cache: 'no-store' }
+        { cache: 'no-store', signal: finnhubSignal() }
       )
       const news = await res.json()
       if (!Array.isArray(news)) {
