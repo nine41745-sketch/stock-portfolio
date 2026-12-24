@@ -11,19 +11,22 @@ export * from './groq'
 export async function analyzeHoldingDetailed(
   ...args: Parameters<typeof analyzeHoldingDetailedBase>
 ) {
-  return analyzeHoldingDetailedWithTopup(0, ...args)
+  return analyzeHoldingDetailedWithTopup(0, null, ...args)
 }
 
 // v1.43.0: เหมือน analyzeHoldingDetailed แต่จัดไม้ซื้อโดยนับงบเติมเดือนนี้ที่เหลือด้วย (AI prompt ยังเห็นเฉพาะเงินใน Dime)
 export async function analyzeHoldingDetailedWithTopup(
   topupBudget: number,
+  // v1.45.3: มูลค่าของหุ้นที่รู้ราคา ใช้ตรวจเพดานเมื่อ totalPortfolioValue เป็น null
+  knownPortfolioValue: number | null,
   ...args: Parameters<typeof analyzeHoldingDetailedBase>
 ) {
   const result = await analyzeHoldingDetailedBase(...args)
   const [holding, technical, cashBalance = 0, totalPortfolioValue = 0, , earnings = null] = args
-  const investablePortfolioValue = totalPortfolioValue === null
+  const portfolioValue = totalPortfolioValue ?? knownPortfolioValue
+  const investablePortfolioValue = portfolioValue === null
     ? null
-    : Math.max(0, totalPortfolioValue) + Math.max(0, cashBalance)
+    : Math.max(0, portfolioValue) + Math.max(0, cashBalance)
 
   const sized = applyPositionSizing(
     applyEarningsBuyGuard(result, earnings),

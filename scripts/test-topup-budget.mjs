@@ -146,13 +146,13 @@ assert.match(batchWrapper, /remainingTopup = Math\.max\(0, remainingTopup - size
 for (const file of ['app/api/cron/daily-analyze/route.ts', 'app/api/cron/premarket-analyze/route.ts']) {
   const source = read(file)
   assert.match(source, /loadTopupBudget\(supabase, \{ userId, portfolioId \}\)/, `${file} อ่านงบของพอร์ตนั้น`)
-  assert.match(source, /analyzePortfolioBatch\([^)]*, topup\.remaining\)/, `${file} ส่งงบที่เหลือ`)
+  assert.match(source, /analyzePortfolioBatch\([^)]*, topup\.remaining, knownPortfolioValue\)/, `${file} ส่งงบที่เหลือ`)
 }
 const manual = read('app/api/analyze/route.ts')
-assert.match(manual, /analyzeHoldingDetailedWithTopup\(\s*topup\.remaining,/)
+assert.match(manual, /analyzeHoldingDetailedWithTopup\(\s*topup\.remaining,\s*knownPortfolioValue,\s*holding,/)
 assert.match(manual, /input\.topupRemaining\.toFixed\(2\)/, 'แคชผลวิเคราะห์แยกตามงบที่เหลือ')
 const groqWrapper = read('lib/groq-v114.ts')
-assert.match(groqWrapper, /return analyzeHoldingDetailedWithTopup\(0, \.\.\.args\)/, 'จุดเรียกเดิมไม่ใช้งบ')
+assert.match(groqWrapper, /return analyzeHoldingDetailedWithTopup\(0, null, \.\.\.args\)/, 'จุดเรียกเดิมไม่ใช้งบ')
 const settingsRoute = read('app/api/user-settings/route.ts')
 assert.match(settingsRoute, /parseSettingAmount\(body\.monthly_topup_budget, 'งบเติมเงินต่อเดือน'\)/)
 assert.match(settingsRoute, /monthly_topup_budget:\s+topup\.budget/)

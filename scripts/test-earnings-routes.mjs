@@ -1,4 +1,5 @@
 // v1.45.2: the earnings rule through the three real routes (after-close run, pre-market run, manual analysis).
+// v1.45.3: the 30% position limit through the same routes when some prices cannot be loaded.
 // The route code, Finnhub client, AI response parsing, guards and position sizing are real. Finnhub and AI replies, the
 // database, indicators and Yahoo prices are made up. Any other request fails the test; no server and no endpoint is used.
 import assert from 'node:assert/strict'
@@ -34,12 +35,12 @@ const technical = {
 const baseline = symbol => ({ symbol, technical, recommendation: { action: 'HOLD', buyConditions: '', sellConditions: '' }, summary: 'baseline', analysedAt: new Date(realNow() - 86400000).toISOString(), earnings: null })
 
 // one scenario = its own made-up world: portfolios, earnings dates, stored analyses
-function world({ portfolios, earnings = {}, stored = [], onAi = () => {}, onMetric = () => {}, yahoo = 100 }) {
+function world({ portfolios, earnings = {}, stored = [], onAi = () => {}, onMetric = () => {}, yahoo = 100, cash = 100000, shares = {}, unpriced = [] }) {
   clockAhead = 0
-  const w = { saved: {}, runs: [], prompts: [], asked: [] }
+  const w = { saved: {}, runs: [], prompts: [], asked: [], unpriced }
   const tables = {
-    holdings: Object.entries(portfolios).flatMap(([portfolio_id, symbols]) => symbols.map(symbol => ({ user_id: 'u1', portfolio_id, symbol, shares: 10 }))),
-    user_settings: Object.keys(portfolios).map(portfolio_id => ({ user_id: 'u1', portfolio_id, dime_balance: 100000, monthly_topup_budget: 0 })),
+    holdings: Object.entries(portfolios).flatMap(([portfolio_id, symbols]) => symbols.map(symbol => ({ user_id: 'u1', portfolio_id, symbol, shares: shares[symbol] ?? 10 }))),
+    user_settings: Object.keys(portfolios).map(portfolio_id => ({ user_id: 'u1', portfolio_id, dime_balance: cash, monthly_topup_budget: 0 })),
     daily_analyses: stored.map(row => ({ user_id: 'u1', portfolio_id: 'p1', error: null, ...row })),
   }
   const from = table => {
@@ -69,7 +70,7 @@ function world({ portfolios, earnings = {}, stored = [], onAi = () => {}, onMetr
     rpc: async (name, args) => {
       if (name === 'save_latest_manual_analysis') { w.saved[args.p_symbol] = args.p_result; return { error: null } }
       assert.equal(name, 'get_decrypted_holdings')
-      return { data: portfolios[args.p_portfolio_id].map(symbol => ({ id: symbol, symbol, shares: 10, cost_basis: 100 })), error: null }
+      return { data: portfolios[args.p_portfolio_id].map(symbol => ({ id: symbol, symbol, shares: shares[symbol] ?? 10, cost_basis: 100 })), error: null }
     },
   }
   globalThis.fetch = async (input, init) => {
@@ -89,6 +90,7 @@ function world({ portfolios, earnings = {}, stored = [], onAi = () => {}, onMetr
     const symbol = url.searchParams.get('symbol')
     const kind = url.pathname.replace('/api/v1/', '')
     w.asked.push(`${kind} ${symbol}`)
+    if (kind === 'quote' && w.unpriced.includes(symbol)) return json({ c: 0 })
     if (kind === 'quote') return json({ c: 100, d: 0, dp: 0, h: 100, l: 100, o: 100, pc: 100, t: 1 })
     if (kind === 'stock/metric') { onMetric(); return json({ metric: {} }) }
     if (kind === 'company-news') return json([])
@@ -102,7 +104,7 @@ function world({ portfolios, earnings = {}, stored = [], onAi = () => {}, onMetr
     '@/lib/supabase/runtime-safety.mjs': { isProductionCronRequestAllowed: async () => true },
     '@/lib/portfolio-context': { isPortfolioFoundationMissing: () => false, resolveActivePortfolio: async () => ({ mode: 'portfolio', portfolioId: 'p1' }), noPortfolioResponse: () => { throw new Error('no portfolio') } },
     '@/lib/indicators': { getTechnicalIndicators: async () => technical },
-    '@/lib/premarket': { getPreMarketSnapshots: async symbols => Object.fromEntries(symbols.map(symbol => [symbol, { preMarketPrice: yahoo, changePct: -4, regularMarketPrice: yahoo }])) },
+    '@/lib/premarket': { getPreMarketSnapshots: async symbols => Object.fromEntries(symbols.map(symbol => [symbol, { preMarketPrice: w.unpriced.includes(symbol) ? null : yahoo, changePct: -4, regularMarketPrice: w.unpriced.includes(symbol) ? null : yahoo }])) },
     '@/lib/synced-trade-context': { loadLatestSyncedTrades: async () => new Map() },
     '@/lib/market-status': { ...market, isPostCloseRunWindow: () => true, isPremarketCronWindow: () => true },
     './stock-meta': { getStockMeta: async () => ({ sector: null, business: null }) },
@@ -190,6 +192,34 @@ try {
     assert.deepEqual([count(w, 'quote'), count(w, 'company-news'), count(w, 'calendar/earnings')], [1, 0, 0], `${file}: nothing new is asked after the limit`)
     assert.deepEqual(outcome(w), { [symbol]: ['BUY', 'unknown', null] })
   }
+
+  // --- 5. a missing price never opens the 30% limit, and does not stop the stocks that are surely below it ---
+  // values: BIG 4000, MID 1000, TINY 1000, GONE 1000 (its price is missing), cash 500
+  const names = ['BIG', 'MID', 'TINY', 'GONE']
+  const cap = { portfolios: { p1: names }, earnings: Object.fromEntries(names.map(symbol => [symbol, 20])), stored: names.map(symbol => ({ symbol, analysis_date: day(-2), result: baseline(symbol) })), cash: 500, shares: { BIG: 40 } }
+  const verdict = result => [result.recommendation.action, result.decisionTrace.steps.at(-1)?.guard ?? null]
+  const verdicts = w => Object.fromEntries(Object.entries(w.saved).map(([symbol, result]) => [symbol, verdict(result)]))
+  const unknown = ['HOLD', 'BUY_CAPACITY_UNKNOWN']
+  const buy = ['BUY', null]
+  for (const file of [DAILY, PREMARKET]) {
+    const all = world(cap)
+    await run(all, file)
+    assert.deepEqual(verdicts(all), { BIG: ['HOLD', 'BUY_CAPACITY'], MID: buy, TINY: buy, GONE: buy }, `${file}: every price known`)
+    const some = world({ ...cap, unpriced: ['GONE'] })
+    await run(some, file)
+    assert.deepEqual(verdicts(some), { BIG: unknown, MID: buy, TINY: buy, GONE: unknown }, `${file}: one price missing`)
+    assert.match(some.prompts[0], /stockValue=N\/A/, 'the AI is still told that the total is not known')
+    const most = world({ ...cap, unpriced: ['BIG', 'TINY', 'GONE'] })
+    await run(most, file)
+    assert.deepEqual(verdicts(most), { BIG: unknown, MID: unknown, TINY: unknown, GONE: unknown }, `${file}: too few prices to be sure about any stock`)
+  }
+  const w = world({ ...cap, unpriced: ['GONE'] })
+  const { POST } = load('app/api/analyze/route.ts', w.overrides)
+  const ask = async symbol => verdict(await (await POST(request({ symbol }))).json())
+  assert.deepEqual([await ask('BIG'), await ask('MID'), await ask('GONE')], [unknown, buy, unknown], 'the manual analysis follows the same rule')
+  assert.deepEqual([await ask('MID'), w.prompts.length], [buy, 3], 'the same prices are answered from the cache')
+  w.unpriced = ['BIG', 'TINY', 'GONE']
+  assert.deepEqual([await ask('MID'), w.prompts.length], [unknown, 4], 'fewer known prices do not reuse the earlier BUY')
 } finally {
   globalThis.fetch = original.fetch
   Date.now = original.now

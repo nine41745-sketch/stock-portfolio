@@ -173,6 +173,7 @@ export type DecisionGuardId =
   | 'SELL_ALL_EVIDENCE'
   | 'BUY_CASH'
   | 'BUY_CAPACITY'
+  | 'BUY_CAPACITY_UNKNOWN'
   | 'EXECUTION_GUARD'
   | 'SCALE_IN_GUARD'
   | 'EARNINGS_SOON'

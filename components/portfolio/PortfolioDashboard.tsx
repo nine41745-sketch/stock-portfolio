@@ -57,6 +57,7 @@ const DECISION_GUARD_LABEL: Record<string, string> = {
   SELL_ALL_EVIDENCE: 'ไม่มีหลักฐานว่าพื้นฐานบริษัทเสียจริง (กฎ SELL_ALL)',
   BUY_CASH: 'เงินที่พร้อมใช้ไม่พอไม้ขั้นต่ำ',
   BUY_CAPACITY: 'ชนเพดานสัดส่วนหุ้นในพอร์ต',
+  BUY_CAPACITY_UNKNOWN: 'ราคาหุ้นบางตัวโหลดไม่ได้ จึงตรวจเพดานสัดส่วนไม่ได้',
   EXECUTION_GUARD: 'เพิ่งขายไปใน 24 ชั่วโมง (Execution Guard)',
   SCALE_IN_GUARD: 'ด่านกันซื้อซ้ำ (Scale-in Guard)',
   EARNINGS_SOON: 'ใกล้ประกาศงบภายใน 7 วัน',
