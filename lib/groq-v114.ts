@@ -1,5 +1,6 @@
 import { analyzeHoldingDetailed as analyzeHoldingDetailedBase } from './groq'
 import { applyPositionSizing } from './position-sizing'
+import { applyEarningsBuyGuard } from './earnings-guard'
 import { evaluateBuyRuleChecklist } from './buy-rule-checklist'
 
 // รักษา exports เดิมทั้งหมดให้ callers อื่นใช้งานต่อได้เหมือนเดิม
@@ -25,7 +26,7 @@ export async function analyzeHoldingDetailedWithTopup(
     : Math.max(0, totalPortfolioValue) + Math.max(0, cashBalance)
 
   const sized = applyPositionSizing(
-    result,
+    applyEarningsBuyGuard(result, earnings),
     holding,
     technical,
     cashBalance,

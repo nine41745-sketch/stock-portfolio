@@ -4,7 +4,9 @@ import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { noPortfolioResponse, resolveActivePortfolio } from '@/lib/portfolio-context'
 import { analyzeHoldingDetailedWithTopup, translateAndClassifyNews, summarizeOtherHoldings } from '@/lib/groq'
 import { getTechnicalIndicators, TechnicalIndicators } from '@/lib/indicators'
-import { getMultipleQuotesWithMetrics, getMultipleQuotes, getUpcomingEarnings, finnhubSignal, UpcomingEarnings } from '@/lib/finnhub'
+import { getMultipleQuotesWithMetrics, getMultipleQuotes, finnhubSignal } from '@/lib/finnhub'
+import { getHoldingEarnings } from '@/lib/holding-earnings'
+import type { EarningsStatus } from '@/lib/earnings-status'
 import { cacheGet, cacheSet } from '@/lib/cache'
 import { ANALYZE_CACHE_TTL_SEC } from '@/lib/constants'
 import { isNewsRelevantToTarget } from '@/lib/news-relevance'
@@ -84,7 +86,7 @@ function buildAnalysisFingerprint(input: {
   week52Low: number | null
   rawNews: RawNewsItem[]
   technical: TechnicalIndicators
-  earnings: UpcomingEarnings | null
+  earnings: EarningsStatus
   otherHoldings: Array<{ symbol: string; weightPct: number }>
   recentTrade: RecentSyncedTrade | null
 }): string {
@@ -97,9 +99,9 @@ function buildAnalysisFingerprint(input: {
     t.trend, t.lastClose, t.support, t.resistance, t.volumeRatio,
     t.atr14, t.scannerSupport, t.scannerResistance, t.scannerVolumeRatio,
   ].join(',')
-  const earningsFp = input.earnings
-    ? `${input.earnings.date}|${input.earnings.daysUntil}|${input.earnings.hour}`
-    : 'none'
+  const earningsFp = input.earnings.earnings
+    ? `${input.earnings.earnings.date}|${input.earnings.earnings.daysUntil}|${input.earnings.earnings.hour}`
+    : input.earnings.status
   const otherHoldingsFp = input.otherHoldings.map(h => `${h.symbol}:${h.weightPct.toFixed(2)}`).join(',')
 
   const raw = [
@@ -248,15 +250,16 @@ export async function POST(request: NextRequest) {
       week52Low: q?.week52Low ?? null,
     }
 
-    const [technical, earnings, rawNews, otherPrices] = await Promise.all([
+    const [technical, earningsBySymbol, rawNews, otherPrices] = await Promise.all([
       getTechnicalIndicators(symbol),
-      getUpcomingEarnings(symbol),
+      getHoldingEarnings(supabase, { userId: user.id, portfolioId: portfolio.mode === 'portfolio' ? portfolio.portfolioId : null, symbols: [symbol] }),
       fetchRawNewsForSymbol(symbol),
       otherSymbols.length > 0
         ? getOtherSymbolPricesChunked(otherSymbols)
         : Promise.resolve({} as Record<string, number>),
     ])
 
+    const earnings: EarningsStatus = earningsBySymbol[symbol] ?? { status: 'unknown', earnings: null }
     const missingOtherPrices = otherSymbols.filter((s: string) => otherPrices[s] === undefined)
     const portfolioValueComplete = cp !== null && missingOtherPrices.length === 0
     let totalPortfolioValue: number | null = null
@@ -339,8 +342,10 @@ export async function POST(request: NextRequest) {
       buyingPower,
       totalPortfolioValue,
       news,
-      earnings,
-      otherHoldingsForPrompt
+      earnings.earnings,
+      otherHoldingsForPrompt,
+      true,
+      earnings.status,
     )
     if (!rawResult.error && rawResult.technicalSummary && rawResult.summary) {
       // Cache the evidence-checked, sized result (not raw model output); the position/time-aware guard must be re-evaluated on every request.

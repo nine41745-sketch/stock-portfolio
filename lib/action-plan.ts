@@ -70,6 +70,9 @@ export interface ActionPlanRow {
   planText: string
   aiProposedAction: AnalysisAction | null
   guardSteps: DecisionTraceStep[]
+  // v1.45.2: วันประกาศงบที่รู้ตอนวิเคราะห์ (YYYY-MM-DD) และกรณีโหลดไม่สำเร็จ (ผลเก่าไม่มีสถานะ = false)
+  earningsDate: string | null
+  earningsUnknown: boolean
   // v1.41.59: ผล HOLD ที่เข้าเงื่อนไข BUY ตามเช็กลิสต์ของระบบ (null = ไม่ใช่ HOLD, ไม่เข้าเงื่อนไข หรือผลเก่าที่ไม่มีเช็กลิสต์)
   holdDespiteBuyRule: { met: string[]; buyingPower: number; holdReason: string } | null
   // v1.41.77: กลุ่มรอเงิน — ไม้ขั้นต่ำ (USD ตามราคาตอนวิเคราะห์) เงินที่พร้อมใช้ตอนวิเคราะห์ และส่วนที่ขาด (null = คำนวณไม่ได้)
@@ -177,6 +180,8 @@ function emptyRow(symbol: string, stale: boolean): ActionPlanRow {
     planText: '',
     aiProposedAction: null,
     guardSteps: [],
+    earningsDate: null,
+    earningsUnknown: false,
     holdDespiteBuyRule: null,
     awaitCash: null,
     watchLevel: null,
@@ -438,6 +443,8 @@ export function buildActionRow(
     planText: typeof planText === 'string' ? planText : '',
     aiProposedAction: result.decisionTrace?.aiProposedAction ?? null,
     guardSteps: Array.isArray(result.decisionTrace?.steps) ? result.decisionTrace.steps : [],
+    earningsDate: typeof result.earnings?.date === 'string' ? result.earnings.date : null,
+    earningsUnknown: result.earningsStatus === 'unknown',
     holdDespiteBuyRule: holdDespiteBuyRule(result),
     // v1.43.8: เฉพาะการ์ดช้อนเพิ่ม (BUY) และรอเงิน (AWAIT_CASH ด้านล่าง) ส่วนถือต่อ/ขายไม่แสดง
     watchLevel: action === 'BUY' ? pickWatchLevel(result.technical, price) : null,

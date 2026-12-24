@@ -27,6 +27,7 @@ export interface PortfolioBatchHoldingInput {
   holding: HoldingWithPrice
   technical: TechnicalSnapshot
   earnings: EarningsInfo | null
+  earningsStatus?: DetailedAnalysisResult['earningsStatus']
   news: NewsItem[]
   context?: {
     mode: 'DAILY_POST_CLOSE' | 'PREMARKET_TRIGGER'
@@ -222,7 +223,7 @@ function compactInput(
   input: PortfolioBatchHoldingInput,
   totalPortfolioValue: number | null,
 ): Record<string, unknown> {
-  const { holding: h, technical: t, earnings, news } = input
+  const { holding: h, technical: t, earnings, earningsStatus, news } = input
   const weight = totalPortfolioValue !== null && totalPortfolioValue > 0 && h.market_value != null
     ? (h.market_value / totalPortfolioValue) * 100
     : null
@@ -251,7 +252,7 @@ function compactInput(
       res: safeNumber(t.resistance),
       vol: safeNumber(t.volumeRatio, 2),
     },
-    earn: earnings ? { d: earnings.daysUntil, date: earnings.date } : null,
+    earn: earnings ? { d: earnings.daysUntil, date: earnings.date } : earningsStatus === 'unknown' ? 'UNKNOWN' : null,
     news: news.slice(0, 2).map(n => sanitizeUntrustedText(n.headline, 90)),
     ctx: input.context?.mode === 'PREMARKET_TRIGGER'
       ? {
@@ -353,6 +354,7 @@ export async function analyzePortfolioBatch(
 
 แยกข่าว company-specific กับ macro/sector; P/E เป็น trailing/normalized และไม่มี freshness timestamp; ห้ามเดาราคา/forward P/E
 กติกาการอ้างข้อมูล (v1.41.41): อ้างเฉพาะข้อมูลใน INPUT เท่านั้น ห้ามใช้ความจำของโมเดลเติมข่าว ผลประกอบการ หรือตัวเลขการเงินของบริษัท; INPUT ไม่มีงบการเงิน รายได้ กำไรสุทธิ หนี้สิน กระแสเงินสด จึงห้ามอ้างถึง และพูดถึงพื้นฐานได้เฉพาะจาก pe/hi/lo ที่ให้มา; ถ้า news ว่างให้ถือว่า "ไม่ได้รับข่าวในรอบนี้" (ไม่ได้แปลว่าบริษัทไม่มีข่าว) ห้ามเขียนว่า "ไม่มีข่าวสำคัญ" หรือ "ไม่มีข่าวร้าย"
+earn=null คือตรวจแล้วไม่พบวันประกาศงบใน 60 วัน; earn="UNKNOWN" คือโหลดวันประกาศงบไม่สำเร็จ ห้ามเขียนว่าไม่มีงบหรืองบยังไม่ใกล้
 ${UNTRUSTED_NEWS_RULE}
 พอร์ต: stockValue=${totalPortfolioValue == null ? 'N/A' : totalPortfolioValue.toFixed(2)},cash=${cashBalance.toFixed(2)},cashPct=${cashRatio == null ? 'N/A' : cashRatio.toFixed(1)},weights=${portfolioWeights}
 
@@ -461,6 +463,7 @@ INPUT=${JSON.stringify(payload)}`
       usedPrice: holding.current_price ?? null,
       usedNews,
       earnings,
+      earningsStatus: input.earningsStatus,
       usedModel: usedModel ?? undefined,
       thesisBroken,
       sellAllEvidenceTypes: evidenceTypes,

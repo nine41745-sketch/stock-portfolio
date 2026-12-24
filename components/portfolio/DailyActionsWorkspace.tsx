@@ -52,6 +52,7 @@ const GUARD_LABEL: Record<string, string> = {
   BUY_CAPACITY: 'ชนเพดานสัดส่วนหุ้นในพอร์ต',
   EXECUTION_GUARD: 'เพิ่งบันทึกขายในแอปไม่ถึง 24 ชั่วโมง (Execution Guard)',
   SCALE_IN_GUARD: 'ด่านกันซื้อซ้ำ (Scale-in Guard)',
+  EARNINGS_SOON: 'ใกล้ประกาศงบภายใน 7 วัน',
 }
 
 // v1.43.4: ด่านฝั่งขาย 24 ชม. นับจากเวลาที่บันทึกในแอป (created_at ของรายการ Auto Sync) ไม่ใช่เวลาซื้อขายจริง
@@ -61,6 +62,7 @@ const HOLD_GUARD_HEADLINE: Record<string, string> = {
   EXECUTION_GUARD: 'ถือต่อ · เพิ่งบันทึกขายในแอปไม่ถึง 24 ชม.',
   BUY_CAPACITY: 'ถือต่อ · สัดส่วนหุ้นนี้เต็มเพดานแล้ว',
   SELL_ALL_EVIDENCE: 'ถือต่อ · ยังไม่มีหลักฐานพอให้ขายทั้งหมด',
+  EARNINGS_SOON: 'ถือต่อ · ใกล้ประกาศงบ',
 }
 
 const ACTION_LABEL: Record<string, string> = {
@@ -88,6 +90,9 @@ function fmtDateTime(iso: string | null): string {
     ' เวลา ' + d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: BANGKOK_TIME_ZONE }) + ' น.'
 }
 
+// วันประกาศงบเป็นวันตามปฏิทินบริษัท (ไม่มีเวลา) จึงไม่แปลงเขตเวลา
+const fmtEarningsDate = (date: string): string => new Date(`${date}T00:00:00Z`).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+
 const fmtUsd = (value: number): string => `$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const fmtShares = (value: number): string => value.toLocaleString('en-US', { maximumFractionDigits: 4 })
 
@@ -100,6 +105,7 @@ function holdHeadline(row: ActionPlanRow): string {
   const lastStep = row.guardSteps[row.guardSteps.length - 1]
   const lastGuard = lastStep?.guard
   const lastNote = lastStep?.note
+  if (lastGuard === 'EARNINGS_SOON' && row.earningsDate) return `${HOLD_GUARD_HEADLINE.EARNINGS_SOON} ${fmtEarningsDate(row.earningsDate)}`
   return (lastGuard === 'SCALE_IN_GUARD' ? scaleInGuardHeadline(lastNote) : lastGuard ? HOLD_GUARD_HEADLINE[lastGuard] : undefined)
     ?? (row.holdDespiteBuyRule ? 'ถือต่อ · ราคาเข้าเกณฑ์ซื้อ แต่ AI ยังไม่ให้ซื้อ' : 'ถือต่อ · วันนี้ไม่ต้องทำอะไร')
 }
@@ -214,6 +220,9 @@ function RowCard({ row, nowMs, weightPct, supportBreak }: { row: ActionPlanRow; 
       {headline && (
         <p className={`mt-2 text-sm font-semibold ${row.group === 'AWAIT_CASH' ? 'text-teal-200' : 'text-gray-200'}`} data-testid="daily-action-headline">{headline}</p>
       )}
+      {buyCard && row.earningsUnknown && (
+        <p className="mt-1 text-xs font-semibold text-amber-300" data-testid="daily-action-earnings-unknown">📅 ยังไม่รู้วันประกาศงบ ตรวจก่อนซื้อ</p>
+      )}
       {showWatchBlock && (
         <div className="mt-2 rounded-lg border border-sky-500/20 bg-sky-500/5 px-3 py-2 text-xs text-sky-100" data-testid="daily-action-watch-level">
           {trendLabel && (
@@ -311,6 +320,7 @@ function ReasonBody({ row }: { row: ActionPlanRow }) {
       {row.holdDespiteBuyRule && (
         <div className="text-sky-200" data-testid="daily-action-buy-rule">
           <p>📋 เข้าเกณฑ์ซื้อ: {row.holdDespiteBuyRule.met.join(' · ')}</p>
+          {row.earningsUnknown && <p className="mt-1 text-amber-300">📅 ยังไม่รู้วันประกาศงบ จึงยังตรวจเกณฑ์นี้ไม่ได้</p>}
           {/* ถ้า AI เสนอ action อื่นแล้ว guard เปลี่ยนเป็นถือต่อ เหตุผลอยู่ในบรรทัด "AI เสนอ → ระบบสั่ง" ด้านบนแล้ว */}
           {(row.aiProposedAction === null || row.aiProposedAction === 'HOLD') && (
             <p className="mt-1 text-sky-100/80">

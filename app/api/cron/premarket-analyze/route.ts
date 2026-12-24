@@ -4,7 +4,8 @@ import { isProductionCronRequestAllowed } from '@/lib/supabase/runtime-safety.mj
 import { isPortfolioFoundationMissing } from '@/lib/portfolio-context'
 import { analyzePortfolioBatch, PortfolioBatchHoldingInput } from '@/lib/portfolio-batch'
 import { loadTopupBudget } from '@/lib/topup-budget'
-import { getMultipleQuotesWithMetrics, getUpcomingEarningsForSymbols, finnhubSignal } from '@/lib/finnhub'
+import { getMultipleQuotesWithMetrics, finnhubSignal, FINNHUB_RUN_BUDGET_MS } from '@/lib/finnhub'
+import { getHoldingEarnings } from '@/lib/holding-earnings'
 import { getPreMarketSnapshots } from '@/lib/premarket'
 import { evaluatePremarketTriggers } from '@/lib/premarket-trigger'
 import { barFreshnessItem, getUsMarketClock, isPremarketCronWindow, PREMARKET_CRON_WINDOW, summarizeStaleBars } from '@/lib/market-status'
@@ -93,6 +94,7 @@ export async function GET(request: NextRequest) {
 
   const supabase = await createServiceClient()
   const runStartedAtMs = Date.now()
+  const finnhubDeadline = runStartedAtMs + FINNHUB_RUN_BUDGET_MS
   let portfolioMode = true
   let holdingRows: Array<{ user_id: unknown; portfolio_id?: unknown }> = []
   const scopedRows = await supabase.from('holdings').select('user_id, portfolio_id').gt('shares', 0)
@@ -149,14 +151,14 @@ export async function GET(request: NextRequest) {
       }
 
       const [quotes, premarket] = await Promise.all([
-        getMultipleQuotesWithMetrics(symbols),
+        getMultipleQuotesWithMetrics(symbols, { deadline: finnhubDeadline }),
         getPreMarketSnapshots(symbols),
       ])
       // v1.44.11: after the prices, not together with them, so both do not count against the same second of the Finnhub limit
-      const earnings = await getUpcomingEarningsForSymbols(symbols)
+      const earnings = await getHoldingEarnings(supabase, { userId, portfolioId, symbols, deadline: finnhubDeadline })
       const news: Record<string, NewsItem[]> = {}
       const newsChunkSize = 6
-      for (let i = 0; i < symbols.length; i += newsChunkSize) {
+      for (let i = 0; i < symbols.length && Date.now() < finnhubDeadline; i += newsChunkSize) {
         const chunk = symbols.slice(i, i + newsChunkSize)
         const settled = await Promise.allSettled(
           chunk.map(async symbol => [symbol, await fetchNewRelevantNews(symbol, baselineTime.get(symbol) ?? 0)] as const)
@@ -197,7 +199,7 @@ export async function GET(request: NextRequest) {
           changePct: pm?.changePct ?? null,
           support: baseline.technical.support ?? null,
           resistance: baseline.technical.resistance ?? null,
-          earningsDaysUntil: earnings[symbol]?.daysUntil ?? null,
+          earningsDaysUntil: earnings[symbol]?.earnings?.daysUntil ?? null,
           newRelevantNewsCount: news[symbol]?.length ?? 0,
         })
         if (!reasons.length) continue
@@ -216,7 +218,7 @@ export async function GET(request: NextRequest) {
           week52High: quotes[symbol]?.week52High ?? null, week52Low: quotes[symbol]?.week52Low ?? null,
         }
         inputs.push({
-          holding, technical: baseline.technical, earnings: earnings[symbol] ?? null, news: news[symbol] ?? [],
+          holding, technical: baseline.technical, earnings: earnings[symbol]?.earnings ?? null, earningsStatus: earnings[symbol]?.status ?? 'unknown', news: news[symbol] ?? [],
           context: {
             mode: 'PREMARKET_TRIGGER', triggerReasons: reasons, baselineAction: baseline.recommendation.action,
             baselineSummary: baseline.summary, baselineAnalysedAt: baseline.analysedAt, priceSource: sourceMap.get(symbol) ?? 'Finnhub',

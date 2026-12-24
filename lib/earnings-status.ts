@@ -16,6 +16,16 @@ function daysUntilDate(date: string, today: Date): number {
   return Math.round((eventUtc - todayUtc) / 86400000)
 }
 
+// v1.45.2: earnings date kept in an earlier analysis. Usable only while it is still ahead (the lookup window is 60 days).
+export function storedUpcomingEarnings(value: unknown, today: Date): EarningsEvent | null {
+  if (!value || typeof value !== 'object') return null
+  const { date, hour } = value as { date?: unknown; hour?: unknown }
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) return null
+  const daysUntil = daysUntilDate(date, today)
+  if (daysUntil < 0 || daysUntil > 60) return null
+  return { date, daysUntil, hour: typeof hour === 'string' && hour ? hour : null }
+}
+
 export function resolveUpcomingEarningsStatus(payload: unknown, today: Date): EarningsStatus {
   if (!payload || typeof payload !== 'object' || !('ok' in payload) || payload.ok !== true) {
     return { status: 'unknown', earnings: null }

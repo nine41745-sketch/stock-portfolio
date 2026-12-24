@@ -59,6 +59,7 @@ const DECISION_GUARD_LABEL: Record<string, string> = {
   BUY_CAPACITY: 'ชนเพดานสัดส่วนหุ้นในพอร์ต',
   EXECUTION_GUARD: 'เพิ่งขายไปใน 24 ชั่วโมง (Execution Guard)',
   SCALE_IN_GUARD: 'ด่านกันซื้อซ้ำ (Scale-in Guard)',
+  EARNINGS_SOON: 'ใกล้ประกาศงบภายใน 7 วัน',
 }
 const ANALYSIS_MODE_LABEL: Record<string, string> = {
   DAILY_POST_CLOSE: 'รอบหลังตลาดปิด',
@@ -857,6 +858,10 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
           <div className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 p-3">
             <p className="text-xs font-semibold text-red-300">🚨 ประกาศงบในอีก {analysis.earnings!.daysUntil} วัน ({analysis.earnings!.date}) · ราคาอาจผันผวนสูง</p>
           </div>
+        )}
+
+        {analysis.earningsStatus === 'unknown' && (
+          <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-200" data-testid="analysis-earnings-unknown">📅 รอบนี้โหลดวันประกาศงบไม่สำเร็จ ยังไม่รู้ว่าใกล้ประกาศงบหรือไม่ ตรวจก่อนซื้อ</p>
         )}
 
         {(analysis.sector || analysis.business) && (

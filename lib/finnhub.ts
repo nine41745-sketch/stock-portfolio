@@ -16,6 +16,9 @@ const RETRY_DELAY_MS = 1100
 const REQUEST_TIMEOUT_MS = 5000
 // No new group of earnings lookups starts after this, so slow answers plus the retry cannot use up the run either.
 const EARNINGS_BUDGET_MS = 15_000
+// v1.45.2: one automatic run stops starting new Finnhub requests this long after it began (all portfolios together),
+// which leaves the rest of its 60 seconds for the AI and for saving the results.
+export const FINNHUB_RUN_BUDGET_MS = 30_000
 const delay = (ms: number) => new Promise(r => setTimeout(r, ms))
 
 /** Time limit for one Finnhub request, combined with the caller's own signal when there is one. */
@@ -145,6 +148,7 @@ export async function getMultipleQuotes(symbols: string[]): Promise<Record<strin
 }
 
 type QuoteWithMetrics = { price: number | null; dayChange: number | null } & StockMetrics
+const EMPTY_QUOTE: QuoteWithMetrics = { price: null, dayChange: null, pe: null, peKind: null, week52High: null, week52Low: null }
 
 async function fetchOneWithMetrics(sym: string): Promise<QuoteWithMetrics> {
   try {
@@ -163,24 +167,35 @@ async function fetchOneWithMetrics(sym: string): Promise<QuoteWithMetrics> {
       week52Low,
     }
   } catch {
-    return { price: null, dayChange: null, pe: null, peKind: null, week52High: null, week52Low: null }
+    return { ...EMPTY_QUOTE }
   }
 }
 
 // ดึงราคา + metrics แบบ parallel เป็น chunk ๆ ละ CHUNK_SIZE ตัว
 // เร็วกว่า sequential loop เดิมมาก และช่วยลด request burst ไปยัง Finnhub
+// v1.45.2: options เฉพาะรอบอัตโนมัติ — deadline (epoch ms) หลังเวลานี้ไม่เริ่มกลุ่มใหม่, askMissingAgain ลองตัวที่ไม่ได้ราคาอีก 1 ครั้ง
 export async function getMultipleQuotesWithMetrics(
-  symbols: string[]
+  symbols: string[],
+  { deadline = Infinity, askMissingAgain = false }: { deadline?: number; askMissingAgain?: boolean } = {},
 ): Promise<Record<string, QuoteWithMetrics>> {
-  const result: Record<string, QuoteWithMetrics> = {}
   const uniqueSymbols = normalizeSymbols(symbols)
+  const result: Record<string, QuoteWithMetrics> = Object.fromEntries(uniqueSymbols.map(sym => [sym, { ...EMPTY_QUOTE }]))
 
-  for (let i = 0; i < uniqueSymbols.length; i += CHUNK_SIZE) {
-    const chunk = uniqueSymbols.slice(i, i + CHUNK_SIZE)
-    const chunkResults = await Promise.all(chunk.map(sym => fetchOneWithMetrics(sym)))
-    chunk.forEach((sym, idx) => { result[sym] = chunkResults[idx] })
+  const ask = async (list: string[]) => {
+    for (let i = 0; i < list.length && Date.now() < deadline; i += CHUNK_SIZE) {
+      const chunk = list.slice(i, i + CHUNK_SIZE)
+      const chunkResults = await Promise.all(chunk.map(sym => fetchOneWithMetrics(sym)))
+      chunk.forEach((sym, idx) => { result[sym] = chunkResults[idx] })
 
-    if (i + CHUNK_SIZE < uniqueSymbols.length) await delay(CHUNK_DELAY_MS)
+      if (i + CHUNK_SIZE < list.length) await delay(CHUNK_DELAY_MS)
+    }
+  }
+
+  await ask(uniqueSymbols)
+  const missing = askMissingAgain ? uniqueSymbols.filter(sym => result[sym].price === null) : []
+  if (missing.length && Date.now() < deadline) {
+    await delay(RETRY_DELAY_MS)
+    await ask(missing)
   }
 
   return result
@@ -228,12 +243,12 @@ export async function getUpcomingEarningsStatus(symbol: string, context?: Discov
 // came back incomplete: symbols that report earlier in the 60-day window were missing without any error.
 // Each answer is cached for 6 hours. A failed lookup is tried once more, then stays 'unknown' instead of reading as
 // "no earnings", and the log names it. Symbols not reached within EARNINGS_BUDGET_MS are 'unknown' as well.
-export async function getUpcomingEarningsStatusForSymbols(symbols: string[]): Promise<Record<string, EarningsStatus>> {
+export async function getUpcomingEarningsStatusForSymbols(symbols: string[], options?: { deadline?: number }): Promise<Record<string, EarningsStatus>> {
   const uniqueSymbols = normalizeSymbols(symbols)
   const result: Record<string, EarningsStatus> = Object.fromEntries(
     uniqueSymbols.map(symbol => [symbol, { status: 'unknown', earnings: null } as EarningsStatus]),
   )
-  const deadline = Date.now() + EARNINGS_BUDGET_MS
+  const deadline = Math.min(Date.now() + EARNINGS_BUDGET_MS, options?.deadline ?? Infinity)
 
   const failedSymbols = () => uniqueSymbols.filter(symbol => result[symbol].status === 'unknown')
   const ask = async (list: string[]) => {
