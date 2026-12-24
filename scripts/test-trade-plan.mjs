@@ -101,11 +101,11 @@ assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.save_trade_plan[\s\S]
 assert.match(migration, /does NOT mutate Holdings or Transaction Ledger/, 'Migration safety boundary must be explicit')
 
 const ui = fs.readFileSync('components/portfolio/TradePlanWorkspace.tsx', 'utf8')
-assert.match(ui, /🎯 Trade Plan/, 'Trade Plan workspace title is required')
-assert.match(ui, /Planned Entry/, 'Planned Entry inputs are required')
-assert.match(ui, /Add Zone/, 'Add Zone inputs are required')
-assert.match(ui, /Max Loss @ Stop/, 'Plan risk amount must be visible')
-assert.match(ui, /R:R Target 1/, 'Risk\/reward must be visible')
+assert.match(ui, /🎯 แผนเทรด/, 'Trade Plan workspace title is required')
+assert.match(ui, />ราคาเข้าซื้อ ต่ำสุด/, 'Planned Entry inputs are required')
+assert.match(ui, />ช่วงซื้อเพิ่ม ต่ำสุด/, 'Add Zone inputs are required')
+assert.match(ui, />ขาดทุนสูงสุดถ้าถึงจุดตัดขาดทุน</, 'Plan risk amount must be visible')
+assert.match(ui, />R:R ถึงเป้าหมาย 1</, 'Risk\/reward must be visible')
 assert.match(ui, /รออนุมัติ Migration/, 'Preview must not pretend persistence works before migration')
 assert.match(ui, /จะไม่เปลี่ยนจำนวนหุ้น/, 'No-auto-sync safety must be explicit')
 assert.match(ui, /ไม่สร้าง BUY\/SELL อัตโนมัติ/, 'Status changes must not imply trade execution')
@@ -138,7 +138,7 @@ assert.match(executionUi, /\/api\/trade-plans\/execute/, 'Execution UI must call
 assert.match(ui, /<TradePlanExecutionPanel item=\{item\} onExecuted=\{async message => \{ setNotice\(message\); await loadPlans\(\) \}\} \/>/, 'Each active Trade Plan must expose the execution control and report the result in the page')
 
 const stockCheck = fs.readFileSync('components/portfolio/StockCheckPanel.tsx', 'utf8')
-assert.match(stockCheck, /ส่งเข้า Trade Plan/, 'Stock Check must link its computed plan into Trade Plan')
+assert.match(stockCheck, /ส่งเข้าแผนเทรด/, 'Stock Check must link its computed plan into Trade Plan')
 assert.match(stockCheck, /\/trade-plan\?/, 'Stock Check integration must use Trade Plan route prefill')
 
 const nav = fs.readFileSync('components/navigation/AppTabs.tsx', 'utf8')

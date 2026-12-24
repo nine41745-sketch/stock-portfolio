@@ -124,7 +124,7 @@ assert.match(finnhub, /calendar\/earnings\?from=.*&to=.*&symbol=.*&token=/, 'The
 
 const alertsUi = fs.readFileSync('components/portfolio/AlertsCenter.tsx', 'utf8')
 assert.match(alertsUi, /🔔 แจ้งเตือน/)
-assert.match(alertsUi, /Stop, Target, แนวรับ, Breakout, ATH และ Earnings/)
+assert.match(alertsUi, /จุดตัดขาดทุน เป้าหมาย แนวรับ Breakout, ATH และวันประกาศงบ/)
 assert.match(alertsUi, /value: 'IMPORTANT_SUPPORT'/)
 assert.match(alertsUi, /value: 'ATH'/)
 assert.match(alertsUi, /Live Alerts/)
@@ -152,7 +152,7 @@ assert.match(versioning, /package-lock\.json.*track/i, 'Versioning guide must re
 assert.doesNotMatch(versioning, /ไม่ track package-lock\.json/, 'Versioning guide must not claim the lockfile is untracked')
 
 const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
-assert.equal(pkg.version, '1.45.3', 'Prepared Release Candidate must expose v1.41.57 metadata')
+assert.equal(pkg.version, '1.45.4', 'Prepared Release Candidate must expose v1.41.57 metadata')
 assert.match(pkg.scripts['test:critical'], /test-alerts-calendar\.mjs/, 'Alerts/Calendar regression must be part of critical build gate')
 
 console.log('✓ Alerts + Calendar regression tests passed')

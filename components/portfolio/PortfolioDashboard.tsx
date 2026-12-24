@@ -52,7 +52,7 @@ const AWAIT_CASH_LABEL = `💵 ${PLAN_GROUP_LABEL.AWAIT_CASH}`
 // v1.45.3: ผลวิเคราะห์อาจค้างข้ามวันจนเข้าช่วงงดซื้อก่อนงบ จึงนับวันใหม่ทุกครั้งที่แสดง (เดิมใช้จำนวนวันที่บันทึกไว้ตอนวิเคราะห์)
 const EARNINGS_PAUSE_LABEL = '🟡 งดซื้อก่อนงบ'
 function earningsWithinBlock(analysis: DetailedAnalysisResult, now = new Date()): number | null {
-  if (!analysis.earnings) return null
+  if (typeof analysis.earnings?.date !== 'string') return null
   const days = daysUntilDate(analysis.earnings.date, now)
   return days >= 0 && days <= EARNINGS_BLOCK_DAYS ? days : null
 }

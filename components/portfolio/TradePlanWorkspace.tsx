@@ -302,11 +302,11 @@ export default function TradePlanWorkspace({ initialDraft }: { initialDraft?: Tr
     <div className="mx-auto max-w-7xl space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-white">🎯 Trade Plan</h1>
-          <p className="mt-1 text-sm text-gray-400">กำหนด Entry, Add Zone, Stop, Target และงบก่อนซื้อ · รายการจริงต้องยืนยันทุกครั้ง</p>
+          <h1 className="text-2xl font-bold text-white">🎯 แผนเทรด</h1>
+          <p className="mt-1 text-sm text-gray-400">กำหนดราคาเข้าซื้อ (Entry) ช่วงซื้อเพิ่ม (Add Zone) จุดตัดขาดทุน (Stop) เป้าหมาย (Target) และงบก่อนซื้อ · รายการจริงต้องยืนยันทุกครั้ง</p>
         </div>
         <div className="rounded-lg border border-blue-500/20 bg-blue-500/5 px-3 py-2 text-xs text-blue-300">
-          Long-only · รายการจริงต้องยืนยันเอง
+          ซื้ออย่างเดียว ไม่มีขายชอร์ต · รายการจริงต้องยืนยันเอง
         </div>
       </div>
 
@@ -341,56 +341,56 @@ export default function TradePlanWorkspace({ initialDraft }: { initialDraft?: Tr
         <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4"><p className="text-xs text-gray-500">แผนที่กำลังใช้งาน</p><p className="mt-1 text-2xl font-bold text-white">{loading ? formatCount(summary.active) : <NumberTicker value={summary.active} format={formatCount} />}</p></div>
         <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4"><p className="text-xs text-gray-500">เข้าแล้ว</p><p className="mt-1 text-2xl font-bold text-green-400">{loading ? formatCount(summary.entered) : <NumberTicker value={summary.entered} format={formatCount} />}</p></div>
         <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4"><p className="text-xs text-gray-500">งบแผนที่ใช้งาน</p><p className="mt-1 text-2xl font-bold text-white">{loading ? amount(summary.budget) : <NumberTicker value={summary.budget} format={amount} />}</p></div>
-        <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4"><p className="text-xs text-gray-500">ขาดทุนสูงสุดตาม Stop</p><p className="mt-1 text-2xl font-bold text-red-400">{loading ? amount(summary.risk) : <NumberTicker value={summary.risk} format={amount} />}</p></div>
+        <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4"><p className="text-xs text-gray-500">ขาดทุนสูงสุดถ้าถึงจุดตัดขาดทุน</p><p className="mt-1 text-2xl font-bold text-red-400">{loading ? amount(summary.risk) : <NumberTicker value={summary.risk} format={amount} />}</p></div>
       </div>
 
       <form onSubmit={submit} className="rounded-xl border border-gray-800 bg-gray-950/40 p-4">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="font-bold text-white">{editingId ? 'แก้ไขแผน' : 'สร้างแผน'}</h2>
-            <p className="mt-1 text-xs text-gray-500">Planned Entry จำเป็นต้องมี; Stop/Target/Budget/Add Zone เติมได้ตามแผน</p>
+            <p className="mt-1 text-xs text-gray-500">ต้องกรอกราคาเข้าซื้อ ส่วนจุดตัดขาดทุน เป้าหมาย งบ และช่วงซื้อเพิ่ม เติมได้ตามแผน</p>
           </div>
           {editingId && <button type="button" onClick={resetForm} className="rounded-lg border border-gray-700 px-3 py-1.5 text-xs text-gray-300 hover:bg-gray-800">ยกเลิกการแก้ไข</button>}
         </div>
 
         <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
-          <label className="text-xs text-gray-400">Symbol
+          <label className="text-xs text-gray-400">หุ้น
             <input value={draft.symbol} onChange={e => field('symbol', e.target.value.toUpperCase())} maxLength={15} placeholder="NVDA" className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-sm font-bold uppercase text-white focus:border-blue-500 focus:outline-none" />
           </label>
           <label className="text-xs text-gray-400">สถานะ
             <select value={draft.status} onChange={e => field('status', e.target.value as TradePlanStatus)} className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none">
-              <option value="WAITING">รอจังหวะ (WAITING)</option><option value="ENTERED">เข้าแล้ว (ENTERED)</option><option value="CANCELLED">ยกเลิก (CANCELLED)</option><option value="CLOSED">ปิดแผน (CLOSED)</option>
+              <option value="WAITING">รอจังหวะ</option><option value="ENTERED">เข้าแล้ว</option><option value="CANCELLED">ยกเลิก</option><option value="CLOSED">ปิดแผน</option>
             </select>
           </label>
-          <label className="text-xs text-gray-400">Planned Entry ต่ำ
+          <label className="text-xs text-gray-400">ราคาเข้าซื้อ ต่ำสุด
             <input type="number" min="0" step="0.0001" value={draft.entry_low} onChange={e => field('entry_low', e.target.value)} placeholder="100.00" className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none" />
           </label>
-          <label className="text-xs text-gray-400">Planned Entry สูง
+          <label className="text-xs text-gray-400">ราคาเข้าซื้อ สูงสุด
             <input type="number" min="0" step="0.0001" value={draft.entry_high} onChange={e => field('entry_high', e.target.value)} placeholder="105.00" className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none" />
           </label>
-          <label className="text-xs text-gray-400">Add Zone ต่ำ
+          <label className="text-xs text-gray-400">ช่วงซื้อเพิ่ม ต่ำสุด
             <input type="number" min="0" step="0.0001" value={draft.add_zone_low} onChange={e => field('add_zone_low', e.target.value)} placeholder="ไม่บังคับ" className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none" />
           </label>
-          <label className="text-xs text-gray-400">Add Zone สูง
+          <label className="text-xs text-gray-400">ช่วงซื้อเพิ่ม สูงสุด
             <input type="number" min="0" step="0.0001" value={draft.add_zone_high} onChange={e => field('add_zone_high', e.target.value)} placeholder="ไม่บังคับ" className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none" />
           </label>
-          <label className="text-xs text-gray-400">Stop Loss
+          <label className="text-xs text-gray-400">จุดตัดขาดทุน
             <input type="number" min="0" step="0.0001" value={draft.stop_loss} onChange={e => field('stop_loss', e.target.value)} placeholder="ไม่บังคับ" className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none" />
           </label>
-          <label className="text-xs text-gray-400">Target 1
+          <label className="text-xs text-gray-400">เป้าหมาย 1
             <input type="number" min="0" step="0.0001" value={draft.target1} onChange={e => field('target1', e.target.value)} placeholder="ไม่บังคับ" className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none" />
           </label>
-          <label className="text-xs text-gray-400">Target 2
+          <label className="text-xs text-gray-400">เป้าหมาย 2
             <input type="number" min="0" step="0.0001" value={draft.target2} onChange={e => field('target2', e.target.value)} placeholder="ไม่บังคับ" className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none" />
           </label>
-          <label className="text-xs text-gray-400">Budget ($)
+          <label className="text-xs text-gray-400">งบ ($)
             <input type="number" min="0" step="0.01" value={draft.budget} onChange={e => field('budget', e.target.value)} placeholder="1000" className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none" />
           </label>
           <label className="text-xs text-gray-400">จำนวนหุ้นที่วางแผน
-            <input type="number" min="0" step="0.00000001" value={draft.planned_shares} onChange={e => field('planned_shares', e.target.value)} placeholder="เว้นไว้ให้คำนวณจาก Budget" className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none" />
+            <input type="number" min="0" step="0.00000001" value={draft.planned_shares} onChange={e => field('planned_shares', e.target.value)} placeholder="เว้นไว้ให้คำนวณจากงบ" className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none" />
           </label>
           <label className="text-xs text-gray-400">ที่มา
-            <select value={draft.source} onChange={e => field('source', e.target.value as TradePlanSource)} className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none"><option value="MANUAL">กรอกเอง</option><option value="STOCK_CHECK">Stock Check</option></select>
+            <select value={draft.source} onChange={e => field('source', e.target.value as TradePlanSource)} className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none"><option value="MANUAL">กรอกเอง</option><option value="STOCK_CHECK">ตรวจหุ้น</option></select>
           </label>
         </div>
 
@@ -399,12 +399,12 @@ export default function TradePlanWorkspace({ initialDraft }: { initialDraft?: Tr
         </label>
 
         <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
-          <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] text-gray-500">Entry กลาง</p><p className="font-bold text-white">{fmtPrice(metrics.entry_mid)}</p></div>
-          <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] text-gray-500">Position Cost</p><p className="font-bold text-white">{amount(metrics.position_cost)}</p></div>
-          <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] text-gray-500">Risk / Share</p><p className="font-bold text-red-400">{fmtPrice(metrics.risk_per_share)}</p></div>
-          <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] text-gray-500">Max Loss @ Stop</p><p className="font-bold text-red-400">{amount(metrics.risk_amount)}</p></div>
-          <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] text-gray-500">R:R Target 1</p><p className="font-bold text-green-400">{metrics.rr_target1 === null ? '—' : `${metrics.rr_target1.toFixed(2)}:1`}</p></div>
-          <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] text-gray-500">R:R Target 2</p><p className="font-bold text-green-400">{metrics.rr_target2 === null ? '—' : `${metrics.rr_target2.toFixed(2)}:1`}</p></div>
+          <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] text-gray-500">ราคากลางช่วงเข้าซื้อ</p><p className="font-bold text-white">{fmtPrice(metrics.entry_mid)}</p></div>
+          <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] text-gray-500">เงินที่ใช้ซื้อ</p><p className="font-bold text-white">{amount(metrics.position_cost)}</p></div>
+          <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] text-gray-500">เสี่ยงต่อหุ้น</p><p className="font-bold text-red-400">{fmtPrice(metrics.risk_per_share)}</p></div>
+          <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] text-gray-500">ขาดทุนสูงสุดถ้าถึงจุดตัดขาดทุน</p><p className="font-bold text-red-400">{amount(metrics.risk_amount)}</p></div>
+          <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] text-gray-500">R:R ถึงเป้าหมาย 1</p><p className="font-bold text-green-400">{metrics.rr_target1 === null ? '—' : `${metrics.rr_target1.toFixed(2)}:1`}</p></div>
+          <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] text-gray-500">R:R ถึงเป้าหมาย 2</p><p className="font-bold text-green-400">{metrics.rr_target2 === null ? '—' : `${metrics.rr_target2.toFixed(2)}:1`}</p></div>
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -415,32 +415,32 @@ export default function TradePlanWorkspace({ initialDraft }: { initialDraft?: Tr
 
       <section className="rounded-xl border border-gray-800 bg-gray-950/40 p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div><h2 className="font-bold text-white">รายการแผน</h2><p className="mt-1 text-xs text-gray-500">หนึ่งหุ้นมี Active Plan (WAITING/ENTERED) ได้ครั้งละ 1 แผน แต่เก็บประวัติ CLOSED/CANCELLED ได้</p></div>
+          <div><h2 className="font-bold text-white">รายการแผน</h2><p className="mt-1 text-xs text-gray-500">หนึ่งหุ้นมีแผนที่ใช้งานอยู่ (รอจังหวะ/เข้าแล้ว) ได้ครั้งละ 1 แผน แต่เก็บประวัติแผนที่ปิดหรือยกเลิกได้</p></div>
           <div className="flex flex-wrap gap-1.5">
-            {(['ACTIVE', 'WAITING', 'ENTERED', 'CLOSED', 'CANCELLED', 'ALL'] as const).map(value => <button key={value} type="button" onClick={() => setFilter(value)} className={`rounded-lg px-2.5 py-1.5 text-xs ${filter === value ? 'bg-blue-600 text-white' : 'bg-gray-900 text-gray-400 hover:text-white'}`}>{value}</button>)}
+            {(['ACTIVE', 'WAITING', 'ENTERED', 'CLOSED', 'CANCELLED', 'ALL'] as const).map(value => <button key={value} type="button" onClick={() => setFilter(value)} className={`rounded-lg px-2.5 py-1.5 text-xs ${filter === value ? 'bg-blue-600 text-white' : 'bg-gray-900 text-gray-400 hover:text-white'}`}>{value === 'ACTIVE' ? 'ใช้งานอยู่' : value === 'ALL' ? 'ทั้งหมด' : STATUS_LABEL[value]}</button>)}
           </div>
         </div>
 
-        {loading ? <p className="py-10 text-center text-sm text-gray-500">กำลังโหลด Trade Plan...</p> : migrationRequired ? <p className="py-10 text-center text-sm text-gray-500">ยังไม่มีรายการให้โหลดจนกว่าจะติดตั้ง Migration</p> : filteredItems.length === 0 ? <p className="py-10 text-center text-sm text-gray-500">ยังไม่มี Trade Plan ในตัวกรองนี้</p> : (
+        {loading ? <p className="py-10 text-center text-sm text-gray-500">กำลังโหลดแผนเทรด...</p> : migrationRequired ? <p className="py-10 text-center text-sm text-gray-500">ยังไม่มีรายการให้โหลดจนกว่าจะติดตั้ง Migration</p> : filteredItems.length === 0 ? <p className="py-10 text-center text-sm text-gray-500">ยังไม่มีแผนเทรดในตัวกรองนี้</p> : (
           <div className="grid gap-3 xl:grid-cols-2">
             {filteredItems.map(item => {
               const itemMetrics = calculateTradePlanMetrics(item)
               return (
                 <article key={item.id} className="rounded-xl border border-gray-800 bg-gray-900/40 p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div><div className="flex flex-wrap items-center gap-2"><h3 className="text-xl font-bold text-white">{item.symbol}</h3><span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${STATUS_STYLE[item.status]}`}>{STATUS_LABEL[item.status]}</span><span className="rounded bg-gray-800 px-2 py-1 text-[10px] text-gray-500">{item.source === 'STOCK_CHECK' ? '🔬 Stock Check' : 'Manual'}</span></div><p className="mt-1 text-[10px] text-gray-600">อัปเดต {new Date(item.updated_at).toLocaleString('th-TH')}</p></div>
+                    <div><div className="flex flex-wrap items-center gap-2"><h3 className="text-xl font-bold text-white">{item.symbol}</h3><span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${STATUS_STYLE[item.status]}`}>{STATUS_LABEL[item.status]}</span><span className="rounded bg-gray-800 px-2 py-1 text-[10px] text-gray-500">{item.source === 'STOCK_CHECK' ? '🔬 ตรวจหุ้น' : 'กรอกเอง'}</span></div><p className="mt-1 text-[10px] text-gray-600">อัปเดต {new Date(item.updated_at).toLocaleString('th-TH')}</p></div>
                     <div className="flex gap-1.5"><button type="button" onClick={() => beginEdit(item)} className="rounded border border-gray-700 px-2.5 py-1.5 text-xs text-gray-300 hover:bg-gray-800">แก้ไข</button><button type="button" onClick={() => { if (!migrationRequired) setDeleteTarget(item) }} className="rounded border border-red-500/20 px-2.5 py-1.5 text-xs text-red-400 hover:bg-red-500/10">ลบ</button></div>
                   </div>
 
                   <div className="mt-3 grid gap-2 grid-cols-2 sm:grid-cols-4">
-                    <div><p className="text-[10px] text-gray-600">Entry</p><p className="text-sm font-semibold text-blue-300">{fmtPrice(item.entry_low)} – {fmtPrice(item.entry_high)}</p></div>
-                    <div><p className="text-[10px] text-gray-600">Add Zone</p><p className="text-sm font-semibold text-cyan-300">{item.add_zone_low === null ? '—' : `${fmtPrice(item.add_zone_low)} – ${fmtPrice(item.add_zone_high)}`}</p></div>
-                    <div><p className="text-[10px] text-gray-600">Stop</p><p className="text-sm font-semibold text-red-400">{fmtPrice(item.stop_loss)}</p></div>
-                    <div><p className="text-[10px] text-gray-600">Targets</p><p className="text-sm font-semibold text-green-400">{fmtPrice(item.target1)} / {fmtPrice(item.target2)}</p></div>
-                    <div><p className="text-[10px] text-gray-600">Budget</p><p className="text-sm font-semibold text-white">{amount(item.budget)}</p></div>
+                    <div><p className="text-[10px] text-gray-600">ราคาเข้าซื้อ</p><p className="text-sm font-semibold text-blue-300">{fmtPrice(item.entry_low)} – {fmtPrice(item.entry_high)}</p></div>
+                    <div><p className="text-[10px] text-gray-600">ช่วงซื้อเพิ่ม</p><p className="text-sm font-semibold text-cyan-300">{item.add_zone_low === null ? '—' : `${fmtPrice(item.add_zone_low)} – ${fmtPrice(item.add_zone_high)}`}</p></div>
+                    <div><p className="text-[10px] text-gray-600">จุดตัดขาดทุน</p><p className="text-sm font-semibold text-red-400">{fmtPrice(item.stop_loss)}</p></div>
+                    <div><p className="text-[10px] text-gray-600">เป้าหมาย 1 / 2</p><p className="text-sm font-semibold text-green-400">{fmtPrice(item.target1)} / {fmtPrice(item.target2)}</p></div>
+                    <div><p className="text-[10px] text-gray-600">งบ</p><p className="text-sm font-semibold text-white">{amount(item.budget)}</p></div>
                     <div><p className="text-[10px] text-gray-600">จำนวนหุ้นตามแผน</p><p className="text-sm font-semibold text-white">{item.planned_shares?.toFixed(4) ?? 'คำนวณจากงบ'}</p></div>
-                    <div><p className="text-[10px] text-gray-600">Max Loss</p><p className="text-sm font-semibold text-red-400">{amount(itemMetrics.risk_amount)}</p></div>
-                    <div><p className="text-[10px] text-gray-600">R:R T1 / T2</p><p className="text-sm font-semibold text-white">{itemMetrics.rr_target1?.toFixed(2) ?? '—'} / {itemMetrics.rr_target2?.toFixed(2) ?? '—'}</p></div>
+                    <div><p className="text-[10px] text-gray-600">ขาดทุนสูงสุด</p><p className="text-sm font-semibold text-red-400">{amount(itemMetrics.risk_amount)}</p></div>
+                    <div><p className="text-[10px] text-gray-600">R:R เป้าหมาย 1 / 2</p><p className="text-sm font-semibold text-white">{itemMetrics.rr_target1?.toFixed(2) ?? '—'} / {itemMetrics.rr_target2?.toFixed(2) ?? '—'}</p></div>
                   </div>
 
                   {item.note && <p className="mt-3 rounded-lg bg-gray-950/60 p-2.5 text-xs leading-relaxed text-gray-400">{item.note}</p>}
@@ -449,7 +449,7 @@ export default function TradePlanWorkspace({ initialDraft }: { initialDraft?: Tr
                     {item.status === 'WAITING' && <button type="button" onClick={() => void changeStatus(item, 'ENTERED')} className="rounded-lg bg-green-600/20 px-3 py-1.5 text-xs font-semibold text-green-300 hover:bg-green-600/30">✓ เข้าแล้ว</button>}
                     {(item.status === 'WAITING' || item.status === 'ENTERED') && <button type="button" onClick={() => void changeStatus(item, 'CLOSED')} className="rounded-lg bg-blue-600/20 px-3 py-1.5 text-xs font-semibold text-blue-300 hover:bg-blue-600/30">ปิดแผน</button>}
                     {(item.status === 'WAITING' || item.status === 'ENTERED') && <button type="button" onClick={() => void changeStatus(item, 'CANCELLED')} className="rounded-lg bg-gray-800 px-3 py-1.5 text-xs font-semibold text-gray-400 hover:text-white">ยกเลิกแผน</button>}
-                    <span className="self-center text-[10px] text-gray-600">การแก้สถานะเองไม่สร้าง BUY/SELL อัตโนมัติ — ใช้ Real Trade Auto Sync เมื่อต้องการบันทึกธุรกรรมจริง</span>
+                    <span className="self-center text-[10px] text-gray-600">การแก้สถานะเองไม่สร้าง BUY/SELL อัตโนมัติ — ใช้ปุ่ม “บันทึกซื้อจริง/ขายจริง” เมื่อต้องการบันทึกธุรกรรมจริง</span>
                   </div>
                 </article>
               )

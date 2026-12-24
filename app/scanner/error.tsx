@@ -17,7 +17,7 @@ export default function ScannerError({
     <div className="flex min-h-screen items-center justify-center bg-gray-950 p-6">
       <div className="w-full max-w-md rounded-2xl border border-red-500/30 bg-gray-900 p-6 text-center shadow-2xl">
         <p className="mb-2 text-2xl">⚠️</p>
-        <h1 className="text-lg font-bold text-white">โหลดหน้าสแกนหุ้นไม่สำเร็จ</h1>
+        <h1 className="text-lg font-bold text-white">โหลดหน้าค้นหาหุ้นไม่สำเร็จ</h1>
         <p className="mt-2 text-sm leading-relaxed text-gray-400">
           ระบบไม่สามารถโหลดข้อมูลที่จำเป็นสำหรับ Scanner ได้ กรุณาลองใหม่อีกครั้ง
         </p>

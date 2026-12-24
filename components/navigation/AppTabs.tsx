@@ -232,7 +232,7 @@ export default function AppTabs() {
           )
         })}
       </nav>
-        <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2" data-testid="app-status-badges">
+        <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2" data-testid="app-status-badges">
           <MarketStatusBadge />
           <VersionBadge />
         </div>

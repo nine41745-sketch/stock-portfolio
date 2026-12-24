@@ -254,22 +254,22 @@ export default function StockCheckPanel({
           </div>
 
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-            <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-3"><p className="text-[10px] uppercase text-gray-500">Entry Zone</p><p className="mt-1 font-bold text-blue-400">{result.plan.entryZone ? `${fmtPrice(result.plan.entryZone.low)} – ${fmtPrice(result.plan.entryZone.high)}` : '—'}</p></div>
-            <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-3"><p className="text-[10px] uppercase text-gray-500">Stop Loss</p><p className="mt-1 font-bold text-red-400">{fmtPrice(result.plan.stopLoss)}</p></div>
-            <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-3"><p className="text-[10px] uppercase text-gray-500">Target 1</p><p className="mt-1 font-bold text-green-400">{fmtPrice(result.plan.target1)}</p></div>
-            <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-3"><p className="text-[10px] uppercase text-gray-500">Target 2</p><p className="mt-1 font-bold text-green-400">{fmtPrice(result.plan.target2)}</p><p className="mt-1 text-[10px] leading-relaxed text-gray-500">{formatTarget2Context(result.plan.target2Basis)}</p></div>
-            <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-3"><p className="text-[10px] uppercase text-gray-500">R:R @ Entry</p><p className="mt-1 font-bold text-white">{result.plan.riskRewardAtEntry === null ? '—' : result.plan.riskRewardAtEntry >= 10 ? '10+:1' : `${result.plan.riskRewardAtEntry.toFixed(2)}:1`}</p><p className="mt-1 text-[10px] text-gray-500">R:R คำนวณถึง Target 1</p></div>
-            <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-3"><p className="text-[10px] uppercase text-gray-500">Breakout Trigger</p><p className="mt-1 font-bold text-yellow-400">{fmtPrice(result.plan.breakoutTrigger)}</p></div>
+            <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-3"><p className="text-[10px] uppercase text-gray-500">ช่วงราคาเข้าซื้อ (Entry Zone)</p><p className="mt-1 font-bold text-blue-400">{result.plan.entryZone ? `${fmtPrice(result.plan.entryZone.low)} – ${fmtPrice(result.plan.entryZone.high)}` : '—'}</p></div>
+            <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-3"><p className="text-[10px] uppercase text-gray-500">จุดตัดขาดทุน (Stop Loss)</p><p className="mt-1 font-bold text-red-400">{fmtPrice(result.plan.stopLoss)}</p></div>
+            <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-3"><p className="text-[10px] uppercase text-gray-500">เป้าหมาย 1 (Target 1)</p><p className="mt-1 font-bold text-green-400">{fmtPrice(result.plan.target1)}</p></div>
+            <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-3"><p className="text-[10px] uppercase text-gray-500">เป้าหมาย 2 (Target 2)</p><p className="mt-1 font-bold text-green-400">{fmtPrice(result.plan.target2)}</p><p className="mt-1 text-[10px] leading-relaxed text-gray-500">{formatTarget2Context(result.plan.target2Basis)}</p></div>
+            <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-3"><p className="text-[10px] uppercase text-gray-500">R:R ที่ราคาเข้าซื้อ</p><p className="mt-1 font-bold text-white">{result.plan.riskRewardAtEntry === null ? '—' : result.plan.riskRewardAtEntry >= 10 ? '10+:1' : `${result.plan.riskRewardAtEntry.toFixed(2)}:1`}</p><p className="mt-1 text-[10px] text-gray-500">R:R คำนวณถึง Target 1</p></div>
+            <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-3"><p className="text-[10px] uppercase text-gray-500">ราคาที่ถือว่า Breakout</p><p className="mt-1 font-bold text-yellow-400">{fmtPrice(result.plan.breakoutTrigger)}</p></div>
           </div>
 
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-xl border border-gray-800 bg-gray-900/40 p-3"><p className="text-xs font-semibold text-gray-400">Trend</p><p className="mt-1 font-bold text-white">{result.trend}</p><p className="text-xs text-gray-500">EMA50 {fmtPrice(result.ema50)} · EMA200 {fmtPrice(result.ema200)}</p></div>
+            <div className="rounded-xl border border-gray-800 bg-gray-900/40 p-3"><p className="text-xs font-semibold text-gray-400">แนวโน้ม</p><p className="mt-1 font-bold text-white">{result.trend}</p><p className="text-xs text-gray-500">EMA50 {fmtPrice(result.ema50)} · EMA200 {fmtPrice(result.ema200)}</p></div>
             <details className="rounded-xl border border-gray-700 bg-gray-900 p-3 text-xs text-gray-300"><summary className="cursor-pointer font-semibold text-white">วิธีอ่านตัวชี้วัดและความเสี่ยง</summary><p className="mt-2 leading-relaxed">Score คือคะแนนตามเกณฑ์ระบบ · Trend คือทิศทางแนวโน้ม · Momentum คือความเร็วของการเคลื่อนไหว · RSI วัดแรงราคา · MACD แสดงความสัมพันธ์ของค่าเฉลี่ยราคา · Entry คือช่วงเข้าที่ระบบประเมิน · Stop คือระดับจำกัดความเสี่ยง · Target คือเป้าหมายตามแบบจำลอง · R:R เปรียบเทียบผลตอบแทนกับความเสี่ยง · Volume คือปริมาณซื้อขาย · ATR วัดความผันผวน ข้อมูลเหล่านี้ไม่รับประกันผลตอบแทน</p></details>
-            <div className="rounded-xl border border-gray-800 bg-gray-900/40 p-3"><p className="text-xs font-semibold text-gray-400">Momentum</p><p className="mt-1 font-bold text-white">RSI {result.rsi14?.toFixed(1) ?? '—'} / W {result.weeklyRsi14?.toFixed(1) ?? '—'}</p><p className="text-xs text-gray-500">MACD Hist {result.macdHistogram?.toFixed(2) ?? '—'}</p></div>
-            <div className="rounded-xl border border-gray-800 bg-gray-900/40 p-3"><p className="text-xs font-semibold text-gray-400">Volume / ATR</p><p className="mt-1 font-bold text-white">Vol {result.volumeRatio === null ? '—' : `${result.volumeRatio.toFixed(2)}x`}</p><p className="text-xs text-gray-500">ATR14 {fmtPrice(result.atr14)}</p></div>
-            <div className="rounded-xl border border-gray-800 bg-gray-900/40 p-3"><p className="text-xs font-semibold text-gray-400">Relative Strength</p><p className={`mt-1 font-bold ${(result.relativeStrength20 ?? 0) >= 0 ? 'text-green-400' : 'text-red-400'}`}>RS20 {fmtPct(result.relativeStrength20)}</p><p className="text-xs text-gray-500">RS60 {fmtPct(result.relativeStrength60)} vs SPY</p></div>
-            <div className="rounded-xl border border-gray-800 bg-gray-900/40 p-3"><p className="text-xs font-semibold text-gray-400">แนวรับ / แนวต้าน</p><p className="mt-1 font-bold text-white">S {fmtPrice(result.support)}</p><p className="text-xs text-gray-500">R {fmtPrice(result.resistance)}</p></div>
-            <div className="rounded-xl border border-gray-800 bg-gray-900/40 p-3"><p className="text-xs font-semibold text-gray-400">52 สัปดาห์</p><p className="mt-1 font-bold text-white">High {fmtPrice(result.week52High)}</p><p className="text-xs text-gray-500">Low {fmtPrice(result.week52Low)}</p></div>
+            <div className="rounded-xl border border-gray-800 bg-gray-900/40 p-3"><p className="text-xs font-semibold text-gray-400">แรงส่งราคา</p><p className="mt-1 font-bold text-white">RSI {result.rsi14?.toFixed(1) ?? '—'} / W {result.weeklyRsi14?.toFixed(1) ?? '—'}</p><p className="text-xs text-gray-500">MACD Hist {result.macdHistogram?.toFixed(2) ?? '—'}</p></div>
+            <div className="rounded-xl border border-gray-800 bg-gray-900/40 p-3"><p className="text-xs font-semibold text-gray-400">ปริมาณซื้อขาย / ATR</p><p className="mt-1 font-bold text-white">ปริมาณ {result.volumeRatio === null ? '—' : `${result.volumeRatio.toFixed(2)}x`}</p><p className="text-xs text-gray-500">ATR14 {fmtPrice(result.atr14)}</p></div>
+            <div className="rounded-xl border border-gray-800 bg-gray-900/40 p-3"><p className="text-xs font-semibold text-gray-400">ความแข็งแรงเทียบ SPY</p><p className={`mt-1 font-bold ${(result.relativeStrength20 ?? 0) >= 0 ? 'text-green-400' : 'text-red-400'}`}>RS20 {fmtPct(result.relativeStrength20)}</p><p className="text-xs text-gray-500">RS60 {fmtPct(result.relativeStrength60)} vs SPY</p></div>
+            <div className="rounded-xl border border-gray-800 bg-gray-900/40 p-3"><p className="text-xs font-semibold text-gray-400">แนวรับ / แนวต้าน</p><p className="mt-1 font-bold text-white">แนวรับ {fmtPrice(result.support)}</p><p className="text-xs text-gray-500">แนวต้าน {fmtPrice(result.resistance)}</p></div>
+            <div className="rounded-xl border border-gray-800 bg-gray-900/40 p-3"><p className="text-xs font-semibold text-gray-400">52 สัปดาห์</p><p className="mt-1 font-bold text-white">สูงสุด {fmtPrice(result.week52High)}</p><p className="text-xs text-gray-500">ต่ำสุด {fmtPrice(result.week52Low)}</p></div>
             <div className="rounded-xl border border-gray-800 bg-gray-900/40 p-3"><p className="text-xs font-semibold text-gray-400">มูลค่าเชิงพื้นฐาน</p><p className="mt-1 font-bold text-white">P/E {result.pe === null ? '—' : result.pe.toFixed(1)}</p><p className="text-xs text-gray-500">ค่าจาก Finnhub (ชนิดอาจเป็นรายปีปรับค่าหรือ TTM ตามข้อมูลที่มี) ใช้เป็นบริบท ไม่ใช้ฟันธงลำพัง</p></div>
             <div className="rounded-xl border border-gray-800 bg-gray-900/40 p-3"><p className="text-xs font-semibold text-gray-400">ความเสี่ยงงบ</p><p className={`mt-1 font-bold ${result.earnings && result.earnings.daysUntil <= 7 ? 'text-orange-400' : 'text-white'}`}>{result.earnings ? `${result.earnings.daysUntil} วัน` : 'ไม่พบใน 60 วัน'}</p><p className="text-xs text-gray-500">{result.earnings?.date ?? '—'}</p></div>
           </div>
@@ -285,7 +285,7 @@ export default function StockCheckPanel({
             </div>
             <div className="rounded-xl border border-gray-800 bg-gray-950/40 p-4">
               <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-gray-500">⚠️ ความเสี่ยง</p>
-              {result.plan.warnings.length ? <ul className="space-y-1.5 text-sm text-orange-300">{result.plan.warnings.map(warning => <li key={warning}>• {warning}</li>)}</ul> : <p className="text-sm text-gray-500">ไม่พบ warning สำคัญจากเกณฑ์ปัจจุบัน</p>}
+              {result.plan.warnings.length ? <ul className="space-y-1.5 text-sm text-orange-300">{result.plan.warnings.map(warning => <li key={warning}>• {warning}</li>)}</ul> : <p className="text-sm text-gray-500">ไม่พบคำเตือนสำคัญจากเกณฑ์ปัจจุบัน</p>}
             </div>
           </div>
 
@@ -296,10 +296,10 @@ export default function StockCheckPanel({
                 <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] text-gray-500">ราคาเข้ากลางโซน</p><p className="font-bold text-white">{fmtPrice(position.entry)}</p></div>
                 <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] text-gray-500">ซื้อได้ประมาณ</p><p className="font-bold text-white">{position.shares.toFixed(4)} หุ้น</p></div>
                 <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] text-gray-500">เสี่ยงต่อหุ้น</p><p className="font-bold text-red-400">{fmtPrice(position.riskPerShare)}</p></div>
-                <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] text-gray-500">ขาดทุนถ้าโดน Stop</p><p className="font-bold text-red-400">{fmtPrice(position.riskAmount)}</p></div>
-                <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] text-gray-500">Risk / งบซื้อ</p><p className="font-bold text-white">{position.riskPctBudget.toFixed(2)}%</p></div>
+                <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] text-gray-500">ขาดทุนถ้าถึงจุดตัดขาดทุน</p><p className="font-bold text-red-400">{fmtPrice(position.riskAmount)}</p></div>
+                <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] text-gray-500">ความเสี่ยงเทียบงบซื้อ</p><p className="font-bold text-white">{position.riskPctBudget.toFixed(2)}%</p></div>
               </div>
-            ) : <p className="text-sm text-gray-500">กรอก “งบที่จะซื้อ $” ด้านบนเพื่อคำนวณจำนวนหุ้นและความเสี่ยงตาม Stop อัตโนมัติ</p>}
+            ) : <p className="text-sm text-gray-500">กรอก “งบที่จะซื้อ $” ด้านบนเพื่อคำนวณจำนวนหุ้นและความเสี่ยงถึงจุดตัดขาดทุนให้อัตโนมัติ</p>}
           </div>
 
           <StockCommandCenter
@@ -317,7 +317,7 @@ export default function StockCheckPanel({
 
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => void addToWatchlist()} disabled={watchlistSaving || watchlistSaved} className="rounded-lg border border-gray-700 px-4 py-2 text-sm font-semibold text-gray-200 hover:bg-gray-800 disabled:opacity-50">{watchlistSaved ? '✓ อยู่ใน Watchlist แล้ว' : watchlistSaving ? 'กำลังบันทึก...' : 'เพิ่มเข้า Watchlist'}</button>
-            <Link href={tradePlanHref} className="rounded-lg border border-blue-500/30 bg-blue-500/10 px-4 py-2 text-sm font-semibold text-blue-300 hover:bg-blue-500/20">🎯 ส่งเข้า Trade Plan</Link>
+            <Link href={tradePlanHref} className="rounded-lg border border-blue-500/30 bg-blue-500/10 px-4 py-2 text-sm font-semibold text-blue-300 hover:bg-blue-500/20">🎯 ส่งเข้าแผนเทรด</Link>
           </div>
 
         </div>

@@ -122,12 +122,12 @@ export default function TradePlanExecutionPanel({ item, onExecuted }: {
   return (
     <div className="mt-3 rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-emerald-400">Real Trade Auto Sync</span>
+        <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-emerald-400">บันทึกการซื้อขายจริง</span>
         <button type="button" onClick={() => open('BUY')} className="rounded-lg bg-emerald-600/20 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-600/30">
           {item.status === 'WAITING' ? '⚡ บันทึกซื้อจริง' : '➕ ซื้อเพิ่มตามแผน'}
         </button>
         {item.status === 'ENTERED' && <button type="button" onClick={() => open('SELL')} className="rounded-lg bg-orange-600/20 px-3 py-1.5 text-xs font-semibold text-orange-300 hover:bg-orange-600/30">💵 บันทึกขายจริง</button>}
-        <span className="text-[10px] text-gray-500">ต้องยืนยันเองทุกครั้ง · ไม่มี Auto Trading</span>
+        <span className="text-[10px] text-gray-500">ต้องยืนยันเองทุกครั้ง · ระบบไม่ซื้อขายให้เอง (ไม่มี Auto Trading)</span>
       </div>
 
       {tradeType && (
@@ -138,11 +138,11 @@ export default function TradePlanExecutionPanel({ item, onExecuted }: {
           </div>
           <label className="text-xs text-gray-400">จำนวนหุ้น<input disabled={confirming} required type="number" min="0.00000001" step="0.00000001" value={form.shares} onChange={e => setForm(v => ({ ...v, shares: e.target.value }))} className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-2.5 py-2 text-sm text-white" /></label>
           <label className="text-xs text-gray-400">ราคาจริง/หุ้น<input disabled={confirming} required type="number" min="0.000001" step="0.000001" value={form.price} onChange={e => setForm(v => ({ ...v, price: e.target.value }))} className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-2.5 py-2 text-sm text-white" /></label>
-          <label className="text-xs text-gray-400">Fee<input disabled={confirming} type="number" min="0" step="0.000001" value={form.fee} onChange={e => setForm(v => ({ ...v, fee: e.target.value }))} placeholder="0" className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-2.5 py-2 text-sm text-white" /></label>
+          <label className="text-xs text-gray-400">ค่าธรรมเนียม<input disabled={confirming} type="number" min="0" step="0.000001" value={form.fee} onChange={e => setForm(v => ({ ...v, fee: e.target.value }))} placeholder="0" className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-2.5 py-2 text-sm text-white" /></label>
           <label className="text-xs text-gray-400">วันที่<input disabled={confirming} required type="date" value={form.trade_date} onChange={e => setForm(v => ({ ...v, trade_date: e.target.value }))} className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-2.5 py-2 text-sm text-white" /></label>
           <label className="text-xs text-gray-400">หมายเหตุ<input disabled={confirming} value={form.note} onChange={e => setForm(v => ({ ...v, note: e.target.value }))} placeholder="ถ้ามี" className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-2.5 py-2 text-sm text-white" /></label>
           <div className="sm:col-span-2 lg:col-span-5">
-            <p className="mb-2 text-[10px] leading-relaxed text-gray-500">BUY → ENTERED · SELL บางส่วน → ENTERED · SELL จน Holdings เหลือ 0 → CLOSED</p>
+            <p className="mb-2 text-[10px] leading-relaxed text-gray-500">ซื้อ → เข้าแล้ว · ขายบางส่วน → ยังเข้าแล้ว · ขายจนหมด → ปิดแผน</p>
             {migrationFile && <p className="mb-2 text-xs text-yellow-400">ต้องติดตั้ง Migration ก่อน: <span className="font-mono">{migrationFile}</span></p>}
             {error && <p className="mb-2 text-xs text-red-400">⚠️ {error}</p>}
             {confirming && (

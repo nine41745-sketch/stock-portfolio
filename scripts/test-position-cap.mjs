@@ -1,6 +1,6 @@
 // v1.45.3: a BUY needs proof that the stock is below the 30% limit; prices that cannot be loaded are no proof.
-// Also what an older buy card shows once it is within 7 days of earnings (the real component, rendered to HTML), and the
-// matching label on the portfolio page.
+// Also what an older buy result shows once it is within 7 days of earnings: a HOLD row on the daily page and a pause on the
+// portfolio page (the real components, rendered to HTML).
 // No network and no database. The three routes with missing prices are in test-earnings-routes.mjs.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -12,13 +12,16 @@ import ts from 'typescript'
 
 const require = createRequire(import.meta.url)
 const cache = new Map()
-function load(file, extra = '') {
+// a page rendered on the server has no router and no signed-in client
+const stubs = { 'next/navigation': { useRouter: () => ({}), usePathname: () => '/', useSearchParams: () => new URLSearchParams() }, '@/lib/supabase/client': { createClient: () => ({}) } }
+function load(file, extra = '', change = source => source) {
   const full = path.resolve(file)
   if (cache.has(full)) return cache.get(full).exports
   const loaded = { exports: {} }
   cache.set(full, loaded)
-  const source = ts.transpileModule(fs.readFileSync(full, 'utf8') + extra, { compilerOptions: { esModuleInterop: true, jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
+  const source = ts.transpileModule(change(fs.readFileSync(full, 'utf8')) + extra, { compilerOptions: { esModuleInterop: true, jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
   new Function('require', 'module', 'exports', source)(name => {
+    if (stubs[name]) return stubs[name]
     const base = name.startsWith('@/') ? path.resolve(name.slice(2)) : name.startsWith('.') ? path.join(path.dirname(full), name) : null
     if (base === null) return require(name)
     return load([`${base}.ts`, `${base}.tsx`, base].find(item => fs.existsSync(item)))
@@ -61,32 +64,56 @@ assert.deepEqual(summarizeGuardOverrides([reason]).byGuard, { BUY_CAPACITY_UNKNO
 
 // --- 2. the cards ---
 const { buildActionRow } = load('lib/action-plan.ts')
-const { RowCard, holdHeadline } = load('components/portfolio/DailyActionsWorkspace.tsx', '\nexport { RowCard, holdHeadline }\n')
+const { RowCard, HoldRow, holdHeadline, pauseBeforeEarnings } = load('components/portfolio/DailyActionsWorkspace.tsx', '\nexport { RowCard, HoldRow, holdHeadline, pauseBeforeEarnings }\n')
 const holdRow = buildActionRow('AAA', reason, null, false, 10)
 assert.deepEqual([holdRow.group, holdHeadline(holdRow)], ['HOLD', 'ถือต่อ · ราคาหุ้นบางตัวโหลดไม่ได้ ยังตรวจเพดานไม่ได้'])
 
 const analysedAt = '2027-01-19T06:20:00Z'
 const card = (date, result = size({ total: 100000, known: 100000 }).result) => {
-  const row = buildActionRow('AAA', { ...result, analysedAt, earnings: date && { date, daysUntil: 8, hour: null }, earningsStatus: 'found' }, null, false, 10)
-  return renderToStaticMarkup(React.createElement(RowCard, { row, nowMs: Date.parse('2027-01-20T03:00:00Z'), weightPct: null, supportBreak: null }))
+  const nowMs = Date.parse('2027-01-20T03:00:00Z')
+  const row = pauseBeforeEarnings(buildActionRow('AAA', { ...result, analysedAt, earnings: date && { date, daysUntil: 8, hour: null }, earningsStatus: 'found' }, null, false, 10), nowMs)
+  return [row.group, renderToStaticMarkup(React.createElement(row.group === 'HOLD' ? HoldRow : RowCard, { row, nowMs, weightPct: null, supportBreak: null }))]
 }
 const waiting = size({ total: 100000, known: 100000, cash: 1 }).result
-for (const [date, when, shown] of [['2027-01-20', 'วันนี้', '20 ม.ค.'], ['2027-01-27', 'อีก 7 วัน', '27 ม.ค.']]) {
+for (const [date, shown] of [['2027-01-20', '20 ม.ค.'], ['2027-01-27', '27 ม.ค.']]) {
   for (const result of [undefined, waiting]) {
-    const html = card(date, result)
-    assert.ok(html.includes(`งดซื้อก่อน · ใกล้ประกาศงบ ${shown}`) && html.includes(`📅 ประกาศงบ ${shown} (${when})`), date)
+    const [group, html] = card(date, result)
+    assert.equal(group, 'HOLD', 'counted as HOLD, not as a buy')
+    assert.ok(html.includes(`>งดซื้อก่อน ใกล้ประกาศงบ ${shown}<`) && html.includes('ใกล้ประกาศงบภายใน 7 วัน'), date)
     assert.ok(!html.includes('ช้อนเพิ่มได้') && !html.includes('daily-action-watch-level') && !html.includes('ซื้อได้ถ้าราคาสด'), 'no price levels')
-    assert.ok(html.includes('🟡 งดซื้อก่อน') && !html.includes('🟢') && !html.includes('ช้อนเพิ่ม<') && !html.includes('ซื้อใน Dime แล้ว'), 'no buy badge and no "after you bought" line')
+    assert.ok(!html.includes('🟢') && !html.includes('ช้อนเพิ่ม<') && !html.includes('ซื้อใน Dime แล้ว') && !html.includes('daily-action-limit-note') && !html.includes('เงินที่พร้อมใช้ไม่พอ'), 'no buy badge, no buying notes and nothing about cash')
   }
 }
 for (const date of ['2027-01-28', '2027-01-19', null]) {
-  const html = card(date)
+  const [group, html] = card(date)
+  assert.equal(group, 'BUY')
   assert.ok(html.includes('ช้อนเพิ่มได้') && html.includes('ซื้อได้ถ้าราคาสด') && html.includes('🟢') && html.includes('ซื้อใน Dime แล้ว') && !html.includes('งดซื้อก่อน'), `outside the window: ${date}`)
   assert.equal(html.includes('daily-action-earnings-date'), date === '2027-01-28')
 }
 
+for (const action of ['SELL_PARTIAL', 'SELL_ALL', 'HOLD']) {
+  const row = buildActionRow('AAA', { ...analysis(action), earnings: { date: '2027-01-22', daysUntil: 2, hour: null }, earningsStatus: 'found' }, null, false, 10)
+  assert.equal(pauseBeforeEarnings(row, Date.parse('2027-01-20T03:00:00Z')), row, `${action} is untouched`)
+}
+const dailySource = fs.readFileSync('components/portfolio/DailyActionsWorkspace.tsx', 'utf8')
+assert.ok(dailySource.includes('basePlan.rows.map(row => pauseBeforeEarnings(row, nowMs))') && dailySource.split('basePlan').length === 5, 'the counts and the groups both use the paused rows')
+
 // --- 3. the portfolio page counts the days again too ---
-const page = load('components/portfolio/PortfolioDashboard.tsx', '\nexport { latestActionLabel, isBuyPausedForEarnings, earningsWithinBlock }\n')
+// the page starts with one opened stock; the results normally come from the network after the first render
+let start = {}
+stubs['test:start'] = { get analyses() { return start } }
+const page = load('components/portfolio/PortfolioDashboard.tsx', '\nexport { latestActionLabel, isBuyPausedForEarnings, earningsWithinBlock }\n', source => {
+  for (const [from, to] of [
+    ['useState<Record<string, DetailedAnalysisResult>>({})', "useState<Record<string, DetailedAnalysisResult>>(require('test:start').analyses)"],
+    ['[expandedAnalysisSymbol, setExpandedAnalysisSymbol] = useState<string | null>(null)', "[expandedAnalysisSymbol, setExpandedAnalysisSymbol] = useState<string | null>('AAA')"],
+    ['[settingsLoaded, setSettingsLoaded] = useState(false)', '[settingsLoaded, setSettingsLoaded] = useState(true)'],
+    ['[dimeBalanceUSD, setDimeBalanceUSD] = useState(0)', '[dimeBalanceUSD, setDimeBalanceUSD] = useState(500)'],
+  ]) {
+    assert.equal(source.split(from).length, 2, from)
+    source = source.replace(from, to)
+  }
+  return source
+})
 const now = new Date('2027-01-20T03:00:00Z')
 const saved = (result, date) => ({ ...result, earnings: date && { date, daysUntil: 9, hour: null } })
 const bought = size({ total: 100000, known: 100000 }).result
@@ -98,8 +125,40 @@ for (const [date, days] of [['2027-01-20', 0], ['2027-01-27', 7], ['2027-01-28',
 const todayText = new Date().toISOString().slice(0, 10)
 assert.deepEqual([bought, waiting, analysis('HOLD')].map(result => page.latestActionLabel(saved(result, todayText))), ['🟡 งดซื้อก่อนงบ', '🟡 งดซื้อก่อนงบ', '🟡 ถือต่อ'])
 assert.deepEqual([bought, waiting].map(result => page.latestActionLabel(saved(result, null))), ['🟢 ซื้อเพิ่ม', '💵 รอเงินเพื่อช้อน'])
-const pageSource = fs.readFileSync('components/portfolio/PortfolioDashboard.tsx', 'utf8')
-for (const part of ['{buyPaused ? EARNINGS_PAUSE_LABEL : ', 'analysis.recommendation.buyConditions && !buyPaused && <p', "action === 'BUY' && !buyPaused && analysis.sizing", "action === 'BUY' && !buyPaused && ("]) assert.ok(pageSource.includes(part), `the opened panel follows the same rule: ${part}`)
-assert.ok(!pageSource.includes('earnings!.daysUntil') && !pageSource.includes('earnings.daysUntil'), 'the stored number of days is never shown')
+
+// the opened panel itself
+const inDays = days => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10)
+const panel = (result, extra = {}) => {
+  start = { AAA: { ...result, risks: [], usedNews: [], newsImpact: [], earningsStatus: 'found', ...extra } }
+  const held = { ...holding(), id: '1', user_id: 'u', total_cost: 1000, pnl: 0, created_at: analysedAt, updated_at: analysedAt }
+  const html = renderToStaticMarkup(React.createElement(page.default, { holdings: [held] }))
+  const from = html.indexOf('data-testid="analysis-action"')
+  assert.ok(from > 0 || result.error, 'the panel is open')
+  const badge = from < 0 ? '' : html.slice(html.lastIndexOf('<span', from), html.indexOf('</span>', from))
+  return { html, badge, has: text => html.includes(text) }
+}
+const at = days => ({ earnings: { date: inDays(days), daysUntil: 30, hour: null } })
+const plans = { action: 'BUY', buyConditions: 'แผนซื้อตัวอย่าง', sellConditions: 'แผนขายตัวอย่าง' }
+const topped = { ...bought, recommendation: plans, sizing: { ...bought.sizing, action: 'BUY', topUpUsd: 50 } }
+for (const [days, warning] of [[0, 'ประกาศงบวันนี้'], [6, 'ประกาศงบในอีก 6 วัน']]) {
+  for (const result of [topped, { ...waiting, recommendation: { ...plans, action: 'HOLD' } }]) {
+    const { html, badge, has } = panel(result, at(days))
+    assert.ok(badge.endsWith('🟡 งดซื้อก่อนงบ') && badge.includes('yellow') && !badge.includes('green'), badge)
+    assert.ok(has(warning) && has('งดซื้อก่อน รอคำแนะนำรอบใหม่') && has('แผนขายตัวอย่าง'), 'the warning and the sell plan are shown')
+    // the line that tells what the AI proposed before the system changed it is history, so it may name the buy
+    const shown = html.replace(/<p[^>]*data-testid="analysis-decision-trace".*?<\/p>/s, '')
+    assert.ok(!has('แผนซื้อตัวอย่าง') && !has('analysis-topup-badge') && !has('💰 เงินสด Dime') && !shown.includes('🟢 ซื้อเพิ่ม'), 'nothing invites a buy')
+  }
+  const sell = panel({ ...analysis('SELL_PARTIAL'), recommendation: { ...plans, action: 'SELL_PARTIAL' } }, at(days))
+  assert.ok(sell.badge.endsWith('🟠 ขายบางส่วน') && sell.has(warning) && !sell.has('งดซื้อก่อน'), 'a sale keeps its label and still warns')
+}
+const onlyBuyPlan = panel({ ...topped, recommendation: { ...plans, sellConditions: '' } }, at(3))
+assert.ok(!onlyBuyPlan.has('📌 แผนการเทรด'), 'no empty plan box')
+for (const earnings of [at(20).earnings, at(-2).earnings, null, { daysUntil: 2 }, { date: null, daysUntil: 2 }, { date: 'abc', daysUntil: 2 }]) {
+  const { badge, has } = panel(topped, { earnings })
+  assert.ok(badge.endsWith('🟢 ซื้อเพิ่ม') && badge.includes('green') && has('แผนซื้อตัวอย่าง') && has('analysis-topup-badge') && has('💰 เงินสด Dime') && !has('ประกาศงบในอีก'), `a buy outside the window: ${JSON.stringify(earnings)}`)
+}
+const failed = panel({ ...bought, error: 'โหลดไม่สำเร็จ' }, at(3))
+assert.ok(failed.has('⚠️ วิเคราะห์ไม่สำเร็จ') && !failed.has('งดซื้อก่อน'), 'a failed analysis is not a pause')
 
 console.log('✓ Position limit tests passed')

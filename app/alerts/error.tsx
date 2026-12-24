@@ -10,7 +10,7 @@ export default function AlertsError({
   return (
     <div className="min-h-screen bg-gray-950 p-6 text-gray-100">
       <div className="mx-auto max-w-xl rounded-2xl border border-red-900/60 bg-red-950/30 p-6">
-        <h2 className="text-xl font-bold">โหลด Notification Center ไม่สำเร็จ</h2>
+        <h2 className="text-xl font-bold">โหลดหน้าแจ้งเตือนไม่สำเร็จ</h2>
         <p className="mt-2 text-sm text-gray-300">
           ลองโหลดใหม่ได้ ข้อมูลพอร์ตและ Trade Plan เดิมจะไม่ถูกแก้ไขจากหน้าจอนี้
         </p>

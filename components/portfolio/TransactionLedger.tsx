@@ -506,12 +506,12 @@ export default function TransactionLedger() {
             <p className="text-xs text-gray-400">ทั้งหมด {items.length} รายการ • แสดง {visibleItems.length} รายการ</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <select value={filterType} onChange={event => setFilterType(event.target.value as 'ALL' | TransactionType)} className="rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-sm text-white">
+            <select aria-label="กรองตามประเภทธุรกรรม" value={filterType} onChange={event => setFilterType(event.target.value as 'ALL' | TransactionType)} className="rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-sm text-white">
               <option value="ALL">ทุกประเภท</option>
               {(Object.keys(TYPE_LABELS) as TransactionType[]).map(type => <option key={type} value={type}>{TYPE_LABELS[type]}</option>)}
             </select>
-            <select value={filterSymbol} onChange={event => setFilterSymbol(event.target.value)} className="rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-sm text-white">
-              <option value="ALL">ทุก Symbol</option>
+            <select aria-label="กรองตามหุ้น" value={filterSymbol} onChange={event => setFilterSymbol(event.target.value)} className="rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-sm text-white">
+              <option value="ALL">ทุกหุ้น</option>
               {symbols.map(symbol => <option key={symbol} value={symbol}>{symbol}</option>)}
             </select>
           </div>
@@ -528,10 +528,10 @@ export default function TransactionLedger() {
                 <tr>
                   <th className="px-2 py-3">วันที่</th>
                   <th className="px-2 py-3">ประเภท</th>
-                  <th className="px-2 py-3">Symbol</th>
+                  <th className="px-2 py-3">หุ้น</th>
                   <th className="px-2 py-3 text-right">หุ้น</th>
                   <th className="px-2 py-3 text-right">ราคา</th>
-                  <th className="px-2 py-3 text-right">Fee</th>
+                  <th className="px-2 py-3 text-right">ค่าธรรมเนียม</th>
                   <th className="px-2 py-3 text-right">มูลค่า</th>
                   <th className="px-2 py-3">หมายเหตุ</th>
                   <th className="px-2 py-3 text-right">เครื่องมือ</th>
@@ -576,9 +576,9 @@ export default function TransactionLedger() {
             <table className="w-full min-w-[620px] text-sm">
               <thead className="border-b border-gray-800 text-gray-400">
                 <tr>
-                  <th className="py-2 text-left">Symbol</th>
-                  <th className="py-2 text-right">Holdings</th>
-                  <th className="py-2 text-right">Ledger</th>
+                  <th className="py-2 text-left">หุ้น</th>
+                  <th className="py-2 text-right">หุ้นที่ถือจริง</th>
+                  <th className="py-2 text-right">จากธุรกรรม</th>
                   <th className="py-2 text-right">ต่างกัน</th>
                   <th className="py-2 text-right">สถานะ</th>
                 </tr>

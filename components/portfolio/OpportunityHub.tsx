@@ -87,17 +87,17 @@ function scoreStyle(score: number): string {
 function trendLabel(trend: ScannerItem['trend']): string {
   if (trend === 'UPTREND') return 'ขาขึ้น'
   if (trend === 'DOWNTREND') return 'ขาลง'
-  if (trend === 'SIDEWAYS') return 'Sideway'
+  if (trend === 'SIDEWAYS') return 'ไซด์เวย์'
   return 'ไม่ทราบ'
 }
 
 function setupLabel(setup: ScannerSetup): string {
   if (setup === 'BREAKOUT') return '🚀 Breakout'
-  if (setup === 'PULLBACK') return '🎯 Pullback'
-  if (setup === 'NEAR_SUPPORT') return '🟢 Near Support'
-  if (setup === 'MOMENTUM') return '🔥 Momentum'
-  if (setup === 'AVOID') return '🔴 Avoid'
-  return '⏳ Wait'
+  if (setup === 'PULLBACK') return '🎯 ย่อตัว'
+  if (setup === 'NEAR_SUPPORT') return '🟢 ใกล้แนวรับ'
+  if (setup === 'MOMENTUM') return '🔥 แรงส่งดี'
+  if (setup === 'AVOID') return '🔴 เลี่ยงก่อน'
+  return '⏳ รอก่อน'
 }
 
 function setupStyle(setup: ScannerSetup): string {
@@ -483,10 +483,10 @@ export default function OpportunityHub({ holdingSymbols }: { holdingSymbols: str
     <section className="rounded-2xl border border-gray-800 bg-gray-900/40 p-4 shadow-sm md:p-5">
       <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-gray-400">Opportunity Scanner</p>
-          <h1 className="text-xl font-bold text-white md:text-2xl">🔎 สแกนหุ้น</h1>
+          <p className="text-xs font-semibold uppercase tracking-wider text-gray-400">คัดหุ้นตามเกณฑ์</p>
+          <h1 className="text-xl font-bold text-white md:text-2xl">🔎 ค้นหาหุ้น</h1>
           <p className="mt-1 max-w-3xl text-xs leading-relaxed text-gray-400">
-            คัดหุ้นจาก Trend, Momentum, Volume, Price Location, Relative Strength เทียบ SPY และ Earnings Risk โดยไม่ใช้ AI
+            คัดหุ้นจากแนวโน้ม แรงส่งราคา ปริมาณซื้อขาย ตำแหน่งราคา ความแข็งแรงเทียบ SPY และวันประกาศงบ โดยไม่ใช้ AI
           </p>
         </div>
         <div className="flex rounded-lg border border-gray-700 bg-gray-950/60 p-1">
@@ -506,17 +506,18 @@ export default function OpportunityHub({ holdingSymbols }: { holdingSymbols: str
       {tab === 'scanner' ? (
         <div>
           <div className="mb-4 grid gap-2 lg:grid-cols-[minmax(180px,1fr)_auto]">
-            <div className="flex flex-wrap gap-2">
+            <div className="flex min-w-0 flex-wrap gap-2">
               <select
+                aria-label="กลุ่มหุ้นที่จะสแกน"
                 value={universe}
                 onChange={e => setUniverse(e.target.value as ScannerUniverse)}
-                className="rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none"
+                className="max-w-full rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none"
               >
-                <option value="ai">AI / Mega Tech</option>
-                <option value="semis">Semiconductor</option>
-                <option value="growth">Growth / Software</option>
-                <option value="quality">Quality Leaders</option>
-                <option value="mine">Holdings + Watchlist ในพอร์ตที่เลือก</option>
+                <option value="ai">AI และเทคโนโลยียักษ์ใหญ่ (AI / Mega Tech)</option>
+                <option value="semis">เซมิคอนดักเตอร์ (Semiconductors)</option>
+                <option value="growth">หุ้นเติบโตและซอฟต์แวร์ (Growth / Software)</option>
+                <option value="quality">บริษัทคุณภาพชั้นนำ (Quality Leaders)</option>
+                <option value="mine">หุ้นที่ถือ + หุ้นที่เล็งไว้ ในพอร์ตที่เลือก</option>
               </select>
               <button
                 type="button"
@@ -540,34 +541,34 @@ export default function OpportunityHub({ holdingSymbols }: { holdingSymbols: str
               </p>
             )}
             <div className="mb-4 grid gap-2 rounded-xl border border-gray-800 bg-gray-950/50 p-3 md:grid-cols-2 xl:grid-cols-5">
-            <select value={setupFilter} onChange={e => setSetupFilter(e.target.value as 'all' | ScannerSetup)} className="rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-xs text-white">
-              <option value="all">Setup: ทั้งหมด</option>
+            <select aria-label="กรองตามรูปแบบราคา" value={setupFilter} onChange={e => setSetupFilter(e.target.value as 'all' | ScannerSetup)} className="rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-xs text-white">
+              <option value="all">รูปแบบ: ทั้งหมด</option>
               <option value="BREAKOUT">Breakout</option>
-              <option value="PULLBACK">Pullback</option>
-              <option value="NEAR_SUPPORT">Near Support</option>
-              <option value="MOMENTUM">Momentum</option>
-              <option value="WAIT">Wait</option>
-              <option value="AVOID">Avoid</option>
+              <option value="PULLBACK">ย่อตัว</option>
+              <option value="NEAR_SUPPORT">ใกล้แนวรับ</option>
+              <option value="MOMENTUM">แรงส่งดี</option>
+              <option value="WAIT">รอก่อน</option>
+              <option value="AVOID">เลี่ยงก่อน</option>
             </select>
-            <select value={minScore} onChange={e => setMinScore(Number(e.target.value))} className="rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-xs text-white">
-              <option value="0">Score: ทั้งหมด</option>
-              <option value="60">Score ≥ 60</option>
-              <option value="70">Score ≥ 70</option>
-              <option value="80">Score ≥ 80</option>
+            <select aria-label="กรองตามคะแนนขั้นต่ำ" value={minScore} onChange={e => setMinScore(Number(e.target.value))} className="rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-xs text-white">
+              <option value="0">คะแนน: ทั้งหมด</option>
+              <option value="60">คะแนน ≥ 60</option>
+              <option value="70">คะแนน ≥ 70</option>
+              <option value="80">คะแนน ≥ 80</option>
             </select>
-            <select value={minVolume} onChange={e => setMinVolume(Number(e.target.value))} className="rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-xs text-white">
-              <option value="0">Volume: ทั้งหมด</option>
-              <option value="1.2">Volume ≥ 1.2x</option>
-              <option value="1.5">Volume ≥ 1.5x</option>
+            <select aria-label="กรองตามปริมาณซื้อขายขั้นต่ำ" value={minVolume} onChange={e => setMinVolume(Number(e.target.value))} className="rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-xs text-white">
+              <option value="0">ปริมาณ: ทั้งหมด</option>
+              <option value="1.2">ปริมาณ ≥ 1.2 เท่า</option>
+              <option value="1.5">ปริมาณ ≥ 1.5 เท่า</option>
             </select>
-            <select value={athFilter} onChange={e => setAthFilter(e.target.value as AthFilter)} className="rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-xs text-white">
+            <select aria-label="กรองตามราคาสูงสุดตลอดกาล" value={athFilter} onChange={e => setAthFilter(e.target.value as AthFilter)} className="rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-xs text-white">
               <option value="all">ATH: ทั้งหมด</option>
               <option value="ath">ATH เท่านั้น</option>
               <option value="near">ATH / ใกล้ ATH ≤ 3%</option>
             </select>
-            <select value={sortBy} onChange={e => setSortBy(e.target.value as ScannerSort)} className="rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-xs text-white">
-              <option value="score">เรียง: Score สูงสุด</option>
-              <option value="volume">เรียง: Volume สูงสุด</option>
+            <select aria-label="เรียงลำดับผลสแกน" value={sortBy} onChange={e => setSortBy(e.target.value as ScannerSort)} className="rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-xs text-white">
+              <option value="score">เรียง: คะแนนสูงสุด</option>
+              <option value="volume">เรียง: ปริมาณสูงสุด</option>
               <option value="relative">เรียง: RS20 สูงสุด</option>
               <option value="rr">เรียง: R:R สูงสุด</option>
               <option value="support">เรียง: ใกล้แนวรับ</option>
@@ -575,7 +576,7 @@ export default function OpportunityHub({ holdingSymbols }: { holdingSymbols: str
               <option value="ath">เรียง: ใกล้ ATH</option>
             </select>
             <label className="flex items-center gap-2 text-xs text-gray-400"><input type="checkbox" checked={importantSupportOnly} onChange={e => setImportantSupportOnly(e.target.checked)} />ใกล้/หลุดแนวรับสำคัญ</label>
-            <label className="flex items-center gap-2 text-xs text-gray-400"><input type="checkbox" checked={uptrendOnly} onChange={e => setUptrendOnly(e.target.checked)} />เฉพาะ Uptrend</label>
+            <label className="flex items-center gap-2 text-xs text-gray-400"><input type="checkbox" checked={uptrendOnly} onChange={e => setUptrendOnly(e.target.checked)} />เฉพาะขาขึ้น</label>
             <label className="flex items-center gap-2 text-xs text-gray-400"><input type="checkbox" checked={hideEarnings7d} onChange={e => setHideEarnings7d(e.target.checked)} />ซ่อนงบ ≤ 7 วัน</label>
             <label className="flex items-center gap-2 text-xs text-gray-400"><input type="checkbox" checked={hideHeld} onChange={e => setHideHeld(e.target.checked)} />ซ่อนหุ้นที่ถืออยู่</label>
             <button
@@ -598,7 +599,7 @@ export default function OpportunityHub({ holdingSymbols }: { holdingSymbols: str
           {scannerError && <p className="mb-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">⚠️ {scannerError}</p>}
 
           {!scannerLoading && !scannerError && scannerItems.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-gray-700 px-4 py-8 text-center text-sm text-gray-400">เลือกกลุ่มแล้วกด “เริ่มสแกน” เพื่อจัดอันดับหุ้นที่มี Technical setup เด่นในตอนนี้</p>
+            <p className="rounded-lg border border-dashed border-gray-700 px-4 py-8 text-center text-sm text-gray-400">เลือกกลุ่มแล้วกด “เริ่มสแกน” เพื่อจัดอันดับหุ้นที่กราฟมีรูปแบบเด่นในตอนนี้</p>
           ) : !scannerLoading && scannerItems.length > 0 && filteredItems.length === 0 ? (
             <p className="rounded-lg border border-dashed border-gray-700 px-4 py-8 text-center text-sm text-gray-400">ไม่มีหุ้นที่ผ่านตัวกรองนี้</p>
           ) : (
@@ -607,20 +608,20 @@ export default function OpportunityHub({ holdingSymbols }: { holdingSymbols: str
                 <thead className="bg-gray-950/80 text-gray-400">
                   <tr>
                     <th className="px-3 py-2.5">หุ้น</th>
-                    <th className="px-3 py-2.5">Score</th>
-                    <th className="px-3 py-2.5">Setup</th>
-                    <th className="px-3 py-2.5">ราคา / Day</th>
-                    <th className="px-3 py-2.5">Trend</th>
-                    <th className="px-3 py-2.5">RSI D/W</th>
-                    <th className="px-3 py-2.5">Vol</th>
-                    <th className="px-3 py-2.5">Support</th>
+                    <th className="px-3 py-2.5">คะแนน</th>
+                    <th className="px-3 py-2.5">รูปแบบ</th>
+                    <th className="px-3 py-2.5">ราคา / วันนี้</th>
+                    <th className="px-3 py-2.5">แนวโน้ม</th>
+                    <th className="px-3 py-2.5">RSI วัน/สัปดาห์</th>
+                    <th className="px-3 py-2.5">ปริมาณ</th>
+                    <th className="px-3 py-2.5">แนวรับ</th>
                     <th className="px-3 py-2.5">แนวรับสำคัญ</th>
-                    <th className="px-3 py-2.5">Resistance</th>
+                    <th className="px-3 py-2.5">แนวต้าน</th>
                     <th className="px-3 py-2.5">RS20</th>
-                    <th className="px-3 py-2.5">52W High</th>
-                    <th className="px-3 py-2.5">All-Time High</th>
+                    <th className="px-3 py-2.5">สูงสุด 52 สัปดาห์</th>
+                    <th className="px-3 py-2.5">สูงสุดตลอดกาล (ATH)</th>
                     <th className="px-3 py-2.5">R:R</th>
-                    <th className="px-3 py-2.5">Earnings</th>
+                    <th className="px-3 py-2.5">ประกาศงบ</th>
                     <th className="px-3 py-2.5">จัดการ</th>
                   </tr>
                 </thead>
@@ -646,7 +647,7 @@ export default function OpportunityHub({ holdingSymbols }: { holdingSymbols: str
                         <td className="px-3 py-3">{item.rsi14?.toFixed(1) ?? '—'} / {item.weeklyRsi14?.toFixed(1) ?? '—'}</td>
                         <td className="px-3 py-3">{item.volumeRatio === null ? '—' : `${item.volumeRatio.toFixed(2)}x`}</td>
                         <td className="px-3 py-3">{fmtPrice(item.support)}<div className="text-[10px] text-gray-400">ห่าง {supportDistance(item) === null ? '—' : `${supportDistance(item)!.toFixed(1)}%`}</div></td>
-                        <td className="px-3 py-3"><div>{fmtPrice(item.importantSupport)}</div><div className={`text-[10px] ${importantSupportDistance(item) !== null && importantSupportDistance(item)! < 0 ? 'text-red-400' : 'text-cyan-400'}`}>{importantSupportLabel(item)}{item.importantSupportTouches > 0 ? ` · ${item.importantSupportTouches} touches` : ''}</div></td>
+                        <td className="px-3 py-3"><div>{fmtPrice(item.importantSupport)}</div><div className={`text-[10px] ${importantSupportDistance(item) !== null && importantSupportDistance(item)! < 0 ? 'text-red-400' : 'text-cyan-400'}`}>{importantSupportLabel(item)}{item.importantSupportTouches > 0 ? ` · แตะ ${item.importantSupportTouches} ครั้ง` : ''}</div></td>
                         <td className="px-3 py-3">{fmtPrice(item.resistance)}</td>
                         <td className={`px-3 py-3 ${(item.relativeStrength20 ?? 0) >= 0 ? 'text-green-400' : 'text-red-400'}`}>{fmtPct(item.relativeStrength20)}</td>
                         <td className="px-3 py-3">{fmtPrice(item.week52High)}</td>
@@ -677,18 +678,18 @@ export default function OpportunityHub({ holdingSymbols }: { holdingSymbols: str
               <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <div className="flex items-center gap-2"><h2 className="text-lg font-bold text-white">{selectedItem.symbol}</h2><span className={`rounded border px-2 py-1 text-xs ${setupStyle(selectedItem.setup)}`}>{setupLabel(selectedItem.setup)}</span>{selectedItem.athStatus === 'ATH' && <span className="rounded border border-yellow-500/30 bg-yellow-500/10 px-2 py-1 text-xs text-yellow-300">🏆 ATH</span>}{selectedItem.athStatus === 'NEAR_ATH' && <span className="rounded border border-green-500/30 bg-green-500/10 px-2 py-1 text-xs text-green-400">ใกล้ ATH</span>}</div>
-                  <p className="mt-1 text-xs text-gray-400">Score {selectedItem.score}/100 · {selectedItem.label}</p>
+                  <p className="mt-1 text-xs text-gray-400">คะแนน {selectedItem.score}/100 · {selectedItem.label}</p>
                 </div>
                 <button type="button" onClick={() => setSelectedItem(null)} className="text-sm text-gray-400 hover:text-gray-200">✕ ปิด</button>
               </div>
 
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
-                <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] uppercase text-gray-400">Trend</p><p className="mt-1 font-semibold text-gray-200">{trendLabel(selectedItem.trend)}</p><p className="text-xs text-gray-400">EMA50 {fmtPrice(selectedItem.ema50)} · EMA200 {fmtPrice(selectedItem.ema200)}</p></div>
-                <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] uppercase text-gray-400">Momentum</p><p className="mt-1 font-semibold text-gray-200">RSI {selectedItem.rsi14?.toFixed(1) ?? '—'} / W {selectedItem.weeklyRsi14?.toFixed(1) ?? '—'}</p><p className="text-xs text-gray-400">MACD Hist {selectedItem.macdHistogram?.toFixed(2) ?? '—'}</p></div>
-                <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] uppercase text-gray-400">Volume</p><p className="mt-1 font-semibold text-gray-200">{selectedItem.volumeRatio === null ? '—' : `${selectedItem.volumeRatio.toFixed(2)}x`}</p><p className="text-xs text-gray-400">เทียบค่าเฉลี่ย 20 วันก่อนหน้า</p></div>
-                <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] uppercase text-gray-400">Relative Strength</p><p className="mt-1 font-semibold text-gray-200">20D {fmtPct(selectedItem.relativeStrength20)}</p><p className="text-xs text-gray-400">60D {fmtPct(selectedItem.relativeStrength60)}</p></div>
-                <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] uppercase text-gray-400">Price Location</p><p className="mt-1 font-semibold text-gray-200">S {fmtPrice(selectedItem.support)}</p><p className="text-xs text-gray-400">R {fmtPrice(selectedItem.resistance)} · 52W {fmtPrice(selectedItem.week52High)}</p><p className="text-xs text-cyan-400">แนวรับสำคัญ {fmtPrice(selectedItem.importantSupport)} · {importantSupportLabel(selectedItem)}{selectedItem.importantSupportTouches > 0 ? ` · ${selectedItem.importantSupportTouches} touches` : ''}</p><p className={`text-xs ${athStatusStyle(selectedItem)}`}>ATH {fmtPrice(selectedItem.allTimeHigh)} · {athStatusLabel(selectedItem)}</p></div>
-                <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] uppercase text-gray-400">Risk / Catalyst</p><p className="mt-1 font-semibold text-gray-200">R:R {fmtRatio(selectedItem.riskReward)}</p><p className={`text-xs ${selectedItem.earnings && selectedItem.earnings.daysUntil <= 7 ? 'text-orange-400' : 'text-gray-400'}`}>Earnings {earningsLabel(selectedItem)}</p></div>
+                <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] uppercase text-gray-400">แนวโน้ม</p><p className="mt-1 font-semibold text-gray-200">{trendLabel(selectedItem.trend)}</p><p className="text-xs text-gray-400">EMA50 {fmtPrice(selectedItem.ema50)} · EMA200 {fmtPrice(selectedItem.ema200)}</p></div>
+                <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] uppercase text-gray-400">แรงส่งราคา</p><p className="mt-1 font-semibold text-gray-200">RSI {selectedItem.rsi14?.toFixed(1) ?? '—'} / W {selectedItem.weeklyRsi14?.toFixed(1) ?? '—'}</p><p className="text-xs text-gray-400">MACD Hist {selectedItem.macdHistogram?.toFixed(2) ?? '—'}</p></div>
+                <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] uppercase text-gray-400">ปริมาณซื้อขาย</p><p className="mt-1 font-semibold text-gray-200">{selectedItem.volumeRatio === null ? '—' : `${selectedItem.volumeRatio.toFixed(2)}x`}</p><p className="text-xs text-gray-400">เทียบค่าเฉลี่ย 20 วันก่อนหน้า</p></div>
+                <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] uppercase text-gray-400">ความแข็งแรงเทียบ SPY (Relative Strength)</p><p className="mt-1 font-semibold text-gray-200">20D {fmtPct(selectedItem.relativeStrength20)}</p><p className="text-xs text-gray-400">60D {fmtPct(selectedItem.relativeStrength60)}</p></div>
+                <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] uppercase text-gray-400">ตำแหน่งราคา</p><p className="mt-1 font-semibold text-gray-200">แนวรับ {fmtPrice(selectedItem.support)}</p><p className="text-xs text-gray-400">แนวต้าน {fmtPrice(selectedItem.resistance)} · สูงสุด 52 สัปดาห์ {fmtPrice(selectedItem.week52High)}</p><p className="text-xs text-cyan-400">แนวรับสำคัญ {fmtPrice(selectedItem.importantSupport)} · {importantSupportLabel(selectedItem)}{selectedItem.importantSupportTouches > 0 ? ` · แตะ ${selectedItem.importantSupportTouches} ครั้ง` : ''}</p><p className={`text-xs ${athStatusStyle(selectedItem)}`}>ATH {fmtPrice(selectedItem.allTimeHigh)} · {athStatusLabel(selectedItem)}</p></div>
+                <div className="rounded-lg bg-gray-900 p-3"><p className="text-[10px] uppercase text-gray-400">ความเสี่ยง / เหตุการณ์</p><p className="mt-1 font-semibold text-gray-200">R:R {fmtRatio(selectedItem.riskReward)}</p><p className={`text-xs ${selectedItem.earnings && selectedItem.earnings.daysUntil <= 7 ? 'text-orange-400' : 'text-gray-400'}`}>ประกาศงบ {earningsLabel(selectedItem)}</p></div>
               </div>
 
               <div className="mt-3 grid gap-3 lg:grid-cols-[1fr_auto]">
@@ -697,12 +698,12 @@ export default function OpportunityHub({ holdingSymbols }: { holdingSymbols: str
                   <ul className="space-y-1 text-xs leading-relaxed text-gray-400">{selectedItem.reasons.map(reason => <li key={reason}>• {reason}</li>)}</ul>
                 </div>
                 <div className="grid min-w-[240px] grid-cols-2 gap-1.5 text-[11px]">
-                  <span className="rounded bg-gray-900 px-2 py-1.5 text-gray-400">Trend {selectedItem.categoryScores.trend}/25</span>
-                  <span className="rounded bg-gray-900 px-2 py-1.5 text-gray-400">Momentum {selectedItem.categoryScores.momentum}/20</span>
-                  <span className="rounded bg-gray-900 px-2 py-1.5 text-gray-400">Volume {selectedItem.categoryScores.volume}/15</span>
-                  <span className="rounded bg-gray-900 px-2 py-1.5 text-gray-400">Location {selectedItem.categoryScores.priceLocation}/15</span>
-                  <span className="rounded bg-gray-900 px-2 py-1.5 text-gray-400">RS {selectedItem.categoryScores.relativeStrength}/15</span>
-                  <span className="rounded bg-gray-900 px-2 py-1.5 text-gray-400">Risk {selectedItem.categoryScores.riskCatalyst}/10</span>
+                  <span className="rounded bg-gray-900 px-2 py-1.5 text-gray-400">แนวโน้ม {selectedItem.categoryScores.trend}/25</span>
+                  <span className="rounded bg-gray-900 px-2 py-1.5 text-gray-400">แรงส่งราคา {selectedItem.categoryScores.momentum}/20</span>
+                  <span className="rounded bg-gray-900 px-2 py-1.5 text-gray-400">ปริมาณ {selectedItem.categoryScores.volume}/15</span>
+                  <span className="rounded bg-gray-900 px-2 py-1.5 text-gray-400">ตำแหน่งราคา {selectedItem.categoryScores.priceLocation}/15</span>
+                  <span className="rounded bg-gray-900 px-2 py-1.5 text-gray-400">เทียบ SPY {selectedItem.categoryScores.relativeStrength}/15</span>
+                  <span className="rounded bg-gray-900 px-2 py-1.5 text-gray-400">ความเสี่ยง {selectedItem.categoryScores.riskCatalyst}/10</span>
                 </div>
               </div>
             </div>
@@ -710,15 +711,15 @@ export default function OpportunityHub({ holdingSymbols }: { holdingSymbols: str
         </div>
       ) : (
         <div className="space-y-6">
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(260px,1fr)]">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(260px,1fr)]">
             <form onSubmit={handleSubmit} className="grid gap-3 rounded-xl border border-gray-800 bg-gray-950/50 p-4 sm:grid-cols-2 xl:grid-cols-4">
-              <label className="text-xs text-gray-400">Ticker
+              <label className="text-xs text-gray-400">ชื่อย่อหุ้น
                 <input aria-label="Watchlist ticker" value={symbol} onChange={e => setSymbol(e.target.value.toUpperCase())} placeholder="เช่น AMD" maxLength={15} className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-sm font-semibold uppercase text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" />
               </label>
               <label className="text-xs text-gray-400">ราคาเป้าหมาย
                 <input aria-label="ราคาเป้าหมาย" type="number" min="0.0001" step="0.0001" value={targetPrice} onChange={e => setTargetPrice(e.target.value)} placeholder="USD" className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" />
               </label>
-              <label className="text-xs text-gray-400">Collection
+              <label className="text-xs text-gray-400">หมวด
                 <select aria-label="Watchlist Collection" value={selectedCollection} onChange={e => setSelectedCollection(e.target.value)} className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
                   <option value="">ไม่จัดหมวด</option>{collections.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
                 </select>
@@ -734,9 +735,9 @@ export default function OpportunityHub({ holdingSymbols }: { holdingSymbols: str
             </form>
 
             <form onSubmit={createCollection} className="space-y-3 rounded-xl border border-gray-800 bg-gray-950/50 p-4">
-              <h2 className="font-semibold text-white">Collections ของพอร์ตนี้</h2>
+              <h2 className="font-semibold text-white">หมวดของพอร์ตนี้</h2>
               <div className="flex gap-2">
-                <label className="sr-only" htmlFor="watchlist-collection-name">ชื่อ Collection ใหม่</label>
+                <label className="sr-only" htmlFor="watchlist-collection-name">ชื่อหมวดใหม่</label>
                 <input id="watchlist-collection-name" value={collectionName} onChange={e => setCollectionName(e.target.value)} maxLength={48} placeholder="เช่น รอแนวรับ" className="min-w-0 flex-1 rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" />
                 <button type="submit" disabled={!collectionName.trim()} className="rounded-lg border border-gray-700 px-3 py-2 text-sm font-semibold text-gray-200 hover:bg-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50">เพิ่ม</button>
               </div>
@@ -754,7 +755,7 @@ export default function OpportunityHub({ holdingSymbols }: { holdingSymbols: str
                 </li>)}
                 {collections.length === 0 && <li className="text-xs text-gray-400">ยังไม่มีหมวดหมู่</li>}
               </ul>
-              <p className="text-xs text-gray-400">การลบ Collection จะเอาหมวดออกจากหุ้น แต่ไม่ลบหุ้นออกจาก Watchlist</p>
+              <p className="text-xs text-gray-400">การลบหมวดจะเอาหมวดออกจากหุ้น แต่ไม่ลบหุ้นออกจาก Watchlist</p>
             </form>
           </div>
 
@@ -766,9 +767,9 @@ export default function OpportunityHub({ holdingSymbols }: { holdingSymbols: str
               <p className="mt-1 max-w-3xl text-xs text-amber-300" role="note">รายการ Legacy แสดงแยกแบบอ่านอย่างเดียว ยังไม่ผูกกับพอร์ตใด และไม่ใช้กับ Scanner mine หรือ Smart Alerts</p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <label className="sr-only" htmlFor="watchlist-filter">กรอง Collection</label>
+              <label className="sr-only" htmlFor="watchlist-filter">กรองตามหมวด</label>
               <select id="watchlist-filter" value={collectionFilter} onChange={e => setCollectionFilter(e.target.value)} className="rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
-                <option value="all">ทุก Collection</option><option value="">ไม่จัดหมวด</option>{collections.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                <option value="all">ทุกหมวด</option><option value="">ไม่จัดหมวด</option>{collections.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
               </select>
               <button type="button" onClick={() => void refreshWatchlistQuotes()} disabled={quoteRefreshing || watchlistLoading || watchlist.length === 0} className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:opacity-50">
                 {quoteRefreshing ? 'กำลังอัปเดตราคา…' : 'อัปเดตราคา / ประเมิน Alerts'}
@@ -778,7 +779,7 @@ export default function OpportunityHub({ holdingSymbols }: { holdingSymbols: str
           {watchlistLoading ? <p role="status" className="py-6 text-center text-sm text-gray-400">กำลังโหลด Watchlist...</p>
             : watchlistError ? null
               : watchlist.length === 0 ? <p className="rounded-lg border border-dashed border-gray-700 px-4 py-8 text-center text-sm text-gray-400">ยังไม่มีรายการ Watchlist ที่ผูกกับพอร์ตนี้</p>
-              : visibleWatchlist.length === 0 ? <p className="rounded-lg border border-dashed border-gray-700 px-4 py-8 text-center text-sm text-gray-400">Collection นี้ยังไม่มีหุ้น</p>
+              : visibleWatchlist.length === 0 ? <p className="rounded-lg border border-dashed border-gray-700 px-4 py-8 text-center text-sm text-gray-400">หมวดนี้ยังไม่มีหุ้น</p>
                 : <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
                   {visibleWatchlist.map(item => {
                     const gap = item.current_price !== null && item.target_price !== null && item.current_price > 0 ? ((item.target_price - item.current_price) / item.current_price) * 100 : null
@@ -821,12 +822,12 @@ export default function OpportunityHub({ holdingSymbols }: { holdingSymbols: str
           </section>
 
           <section className="space-y-4 rounded-xl border border-gray-800 bg-gray-950/50 p-4" aria-labelledby="investment-rules-title">
-            <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 id="investment-rules-title" className="font-semibold text-white">Conditional Investment Rules</h2><p className="mt-1 text-xs text-gray-400">ประเมินแบบ deterministic จากข้อมูลของพอร์ตที่เลือกเท่านั้น · ไม่มีการซื้อขายอัตโนมัติ</p></div><button type="button" onClick={() => void evaluateRules()} disabled={ruleBusy || rulesLoading || rules.length === 0} className="rounded-lg border border-blue-500/40 px-3 py-2 text-sm font-semibold text-blue-300 hover:bg-blue-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50">{ruleBusy ? 'กำลังประเมิน…' : 'ประเมินกฎตามข้อมูลล่าสุด'}</button></div>
+            <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 id="investment-rules-title" className="font-semibold text-white">กฎเตือนตามเงื่อนไข</h2><p className="mt-1 text-xs text-gray-400">ประเมินแบบ deterministic จากข้อมูลของพอร์ตที่เลือกเท่านั้น · ไม่มีการซื้อขายอัตโนมัติ</p></div><button type="button" onClick={() => void evaluateRules()} disabled={ruleBusy || rulesLoading || rules.length === 0} className="rounded-lg border border-blue-500/40 px-3 py-2 text-sm font-semibold text-blue-300 hover:bg-blue-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50">{ruleBusy ? 'กำลังประเมิน…' : 'ประเมินกฎตามข้อมูลล่าสุด'}</button></div>
             {ruleError && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">{ruleError}</p>}
             <form onSubmit={createRule} className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
               <label className="text-xs text-gray-400">ชื่อกฎ<input aria-label="ชื่อกฎการลงทุน" value={ruleName} onChange={e => setRuleName(e.target.value)} maxLength={80} className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-sm text-white" /></label>
               <label className="text-xs text-gray-400">เงื่อนไข<select aria-label="ประเภทกฎการลงทุน" value={ruleType} onChange={e => setRuleType(e.target.value as RuleType)} className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-sm text-white"><option value="PRICE_AT_OR_BELOW">ราคา ≤ เกณฑ์</option><option value="PRICE_AT_OR_ABOVE">ราคา ≥ เกณฑ์</option><option value="DIME_AT_OR_BELOW">ยอด DIME ≤ เกณฑ์</option><option value="ALLOCATION_AT_OR_BELOW">สัดส่วนพอร์ตของหุ้น ≤ %</option><option value="POSITION_WEIGHT_AT_OR_ABOVE">น้ำหนักความเสี่ยงของหุ้น ≥ %</option></select></label>
-              {['PRICE_AT_OR_BELOW', 'PRICE_AT_OR_ABOVE', 'ALLOCATION_AT_OR_BELOW', 'POSITION_WEIGHT_AT_OR_ABOVE'].includes(ruleType) && <label className="text-xs text-gray-400">Symbol<input aria-label="Symbol ของกฎ" value={ruleSymbol} onChange={e => setRuleSymbol(e.target.value.toUpperCase())} maxLength={15} className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-sm uppercase text-white" /></label>}
+              {['PRICE_AT_OR_BELOW', 'PRICE_AT_OR_ABOVE', 'ALLOCATION_AT_OR_BELOW', 'POSITION_WEIGHT_AT_OR_ABOVE'].includes(ruleType) && <label className="text-xs text-gray-400">หุ้น<input aria-label="Symbol ของกฎ" value={ruleSymbol} onChange={e => setRuleSymbol(e.target.value.toUpperCase())} maxLength={15} className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-sm uppercase text-white" /></label>}
               <label className="text-xs text-gray-400">{['ALLOCATION_AT_OR_BELOW', 'POSITION_WEIGHT_AT_OR_ABOVE'].includes(ruleType) ? 'เกณฑ์เปอร์เซ็นต์' : 'เกณฑ์ตามหน่วยของข้อมูล'}<input aria-label="ค่าเกณฑ์กฎ" type="number" min="0.0001" max={['ALLOCATION_AT_OR_BELOW', 'POSITION_WEIGHT_AT_OR_ABOVE'].includes(ruleType) ? 100 : undefined} step="0.0001" value={ruleThreshold} onChange={e => setRuleThreshold(e.target.value)} className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-sm text-white" /></label>
               <button type="submit" disabled={ruleBusy || !ruleName.trim() || !ruleThreshold.trim()} className="self-end rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:opacity-50">เพิ่มกฎ</button>
             </form>

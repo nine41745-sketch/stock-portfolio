@@ -164,10 +164,10 @@ export default function ImportPreviewWorkspace() {
       <header className="rounded-xl border border-gray-800 bg-gray-900/50 p-4 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-blue-400">v1.33.0 · Local Preview</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-blue-400">ดูตัวอย่างในเครื่องนี้เท่านั้น</p>
             <h1 className="mt-1 text-2xl font-bold text-white">นำเข้าข้อมูลเพื่อดูตัวอย่าง</h1>
             <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-400">
-              ตรวจ OCR หรือ CSV ในเบราว์เซอร์นี้เท่านั้น หน้านี้ไม่มีปุ่ม Import และไม่เขียน Holdings, DIME หรือ Transaction Ledger
+              ตรวจ OCR หรือ CSV ในเบราว์เซอร์นี้เท่านั้น หน้านี้ไม่มีปุ่มนำเข้า และไม่แก้หุ้นที่ถือ เงินสด Dime หรือประวัติธุรกรรม
             </p>
           </div>
           <button type="button" onClick={clearMemory} disabled={ocrBusy} className="min-h-10 rounded-lg border border-gray-700 bg-gray-950 px-3 py-2 text-sm font-semibold text-gray-300 hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50">
@@ -181,17 +181,17 @@ export default function ImportPreviewWorkspace() {
 
       <div className="flex gap-2 overflow-x-auto" role="tablist" aria-label="ชนิดข้อมูลนำเข้า">
         <button ref={screenshotTabRef} id="import-screenshot-tab" type="button" role="tab" aria-controls="import-screenshot-panel" aria-selected={tab === 'screenshot'} tabIndex={tab === 'screenshot' ? 0 : -1} onKeyDown={handleTabKeyDown} onClick={() => setTab('screenshot')} className={`min-h-11 shrink-0 rounded-lg border px-4 py-2 text-sm font-semibold ${tab === 'screenshot' ? 'border-blue-500 bg-blue-600 text-white' : 'border-gray-800 bg-gray-900 text-gray-400'}`}>
-          🖼️ ภาพ Holdings
+          🖼️ ภาพหุ้นที่ถือ
         </button>
         <button ref={csvTabRef} id="import-csv-tab" type="button" role="tab" aria-controls="import-csv-panel" aria-selected={tab === 'csv'} tabIndex={tab === 'csv' ? 0 : -1} onKeyDown={handleTabKeyDown} onClick={() => setTab('csv')} className={`min-h-11 shrink-0 rounded-lg border px-4 py-2 text-sm font-semibold ${tab === 'csv' ? 'border-blue-500 bg-blue-600 text-white' : 'border-gray-800 bg-gray-900 text-gray-400'}`}>
-          📄 Canonical CSV
+          📄 ไฟล์ CSV
         </button>
       </div>
 
         <div id="import-screenshot-panel" role="tabpanel" aria-labelledby="import-screenshot-tab" hidden={tab !== 'screenshot'} className={`${tab === 'screenshot' ? 'grid' : 'hidden'} min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]`}>
           <section className="min-w-0 space-y-4 rounded-xl border border-gray-800 bg-gray-900/50 p-4 sm:p-5" aria-labelledby="screenshot-title">
             <div>
-              <h2 id="screenshot-title" className="text-lg font-bold text-white">Screenshot Import · Holdings Snapshot</h2>
+              <h2 id="screenshot-title" className="text-lg font-bold text-white">นำเข้าจากภาพหุ้นที่ถือ</h2>
               <p className="mt-1 text-sm text-gray-400">เริ่มจาก Layout สังเคราะห์: Symbol · Shares · Price · Date (ภาษาอังกฤษ)</p>
             </div>
             <label className="block space-y-2 text-sm font-medium text-gray-300">
@@ -205,7 +205,7 @@ export default function ImportPreviewWorkspace() {
             </button>
             {ocrStatus && <p aria-live="polite" className="text-sm text-gray-400">{ocrStatus}</p>}
             {imageError && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">{imageError}</p>}
-            <button type="button" disabled={ocrBusy} onClick={() => setOcrText(SAMPLE_OCR)} className="min-h-10 rounded-lg border border-gray-700 px-3 py-2 text-sm font-semibold text-gray-300 hover:bg-gray-800 disabled:opacity-50">ใช้ OCR fixture สังเคราะห์</button>
+            <button type="button" disabled={ocrBusy} onClick={() => setOcrText(SAMPLE_OCR)} className="min-h-10 rounded-lg border border-gray-700 px-3 py-2 text-sm font-semibold text-gray-300 hover:bg-gray-800 disabled:opacity-50">ใช้ข้อความตัวอย่าง</button>
           </section>
 
           <section className="min-w-0 space-y-3 rounded-xl border border-gray-800 bg-gray-900/50 p-4 sm:p-5" aria-labelledby="ocr-text-title">
@@ -223,40 +223,40 @@ export default function ImportPreviewWorkspace() {
 
           <section className="min-w-0 space-y-3 rounded-xl border border-gray-800 bg-gray-900/50 p-4 sm:p-5 lg:col-span-2" aria-labelledby="snapshot-title">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div><h2 id="snapshot-title" className="text-lg font-bold text-white">Preview Holdings Snapshot</h2><p className="text-xs text-gray-400">ไม่มีการส่ง API หรือแก้ไขรายการในพอร์ต</p></div>
+              <div><h2 id="snapshot-title" className="text-lg font-bold text-white">ตัวอย่างหุ้นที่อ่านได้</h2><p className="text-xs text-gray-400">ไม่มีการส่ง API หรือแก้ไขรายการในพอร์ต</p></div>
               <span className="rounded-full border border-gray-700 px-3 py-1 text-xs text-gray-400">ผ่าน {screenshotPreview.rows.length} · ตรวจไม่ได้ {screenshotPreview.rejected.length}</span>
             </div>
             {screenshotPreview.rows.length > 0 ? (
-              <div role="region" aria-label="ตาราง Holdings Snapshot เลื่อนแนวนอนได้" tabIndex={0} className="overflow-x-auto rounded-lg border border-gray-800">
-                <table className="w-full min-w-[620px] text-left text-sm"><thead className="bg-gray-800/60 text-xs text-gray-400"><tr><th className="px-3 py-2">Symbol</th><th className="px-3 py-2">Shares</th><th className="px-3 py-2">Price</th><th className="px-3 py-2">วันที่ในภาพ</th><th className="px-3 py-2">มูลค่าที่คำนวณ</th></tr></thead><tbody className="divide-y divide-gray-800">{screenshotPreview.rows.map(row => <tr key={`${row.line}-${row.symbol}`}><td className="px-3 py-2 font-bold text-white">{row.symbol}</td><td className="px-3 py-2 text-gray-300">{row.shares}</td><td className="px-3 py-2 text-gray-300">${row.price.toFixed(2)}</td><td className="px-3 py-2 text-gray-400">{row.date}</td><td className="px-3 py-2 text-gray-300">${row.marketValue.toFixed(2)}</td></tr>)}</tbody></table>
+              <div role="region" aria-label="ตารางหุ้นที่อ่านได้ เลื่อนแนวนอนได้" tabIndex={0} className="overflow-x-auto rounded-lg border border-gray-800">
+                <table className="w-full min-w-[620px] text-left text-sm"><thead className="bg-gray-800/60 text-xs text-gray-400"><tr><th className="px-3 py-2">หุ้น</th><th className="px-3 py-2">จำนวนหุ้น</th><th className="px-3 py-2">ราคา</th><th className="px-3 py-2">วันที่ในภาพ</th><th className="px-3 py-2">มูลค่าที่คำนวณ</th></tr></thead><tbody className="divide-y divide-gray-800">{screenshotPreview.rows.map(row => <tr key={`${row.line}-${row.symbol}`}><td className="px-3 py-2 font-bold text-white">{row.symbol}</td><td className="px-3 py-2 text-gray-300">{row.shares}</td><td className="px-3 py-2 text-gray-300">${row.price.toFixed(2)}</td><td className="px-3 py-2 text-gray-400">{row.date}</td><td className="px-3 py-2 text-gray-300">${row.marketValue.toFixed(2)}</td></tr>)}</tbody></table>
               </div>
-            ) : <p className="rounded-lg border border-gray-800 bg-gray-950/50 px-3 py-4 text-sm text-gray-400">ยังไม่มีบรรทัดที่ผ่าน Validation</p>}
+            ) : <p className="rounded-lg border border-gray-800 bg-gray-950/50 px-3 py-4 text-sm text-gray-400">ยังไม่มีบรรทัดที่ผ่านการตรวจ</p>}
             {screenshotPreview.rejected.length > 0 && <ul className="space-y-2">{screenshotPreview.rejected.map((row, index) => <li key={`${row.line}-${index}`} className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm"><span className="font-semibold text-amber-300">บรรทัด {row.line || '—'} · {row.reason}</span>{row.text && <p className="mt-1 break-all font-mono text-xs text-gray-400">{row.text}</p>}</li>)}</ul>}
           </section>
         </div>
         <div id="import-csv-panel" role="tabpanel" aria-labelledby="import-csv-tab" hidden={tab !== 'csv'} className={`${tab === 'csv' ? 'grid' : 'hidden'} min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]`}>
           <section className="min-w-0 space-y-4 rounded-xl border border-gray-800 bg-gray-900/50 p-4 sm:p-5" aria-labelledby="csv-title">
-            <div><h2 id="csv-title" className="text-lg font-bold text-white">Broker CSV · Canonical Contract</h2><p className="mt-1 text-sm text-gray-400">รับเฉพาะ canonical template นี้ ยังไม่รองรับรูปแบบ CSV ของโบรกเกอร์รายใด</p></div>
-            <div className="overflow-x-auto rounded-lg border border-gray-800 bg-gray-950 p-3"><p className="mb-2 text-xs font-semibold text-gray-400">Headers ที่ต้องมี</p><code className="break-all font-mono text-xs leading-6 text-blue-200">transaction_type,symbol,shares,price,fee,amount,trade_date,currency</code></div>
+            <div><h2 id="csv-title" className="text-lg font-bold text-white">นำเข้าจากไฟล์ CSV</h2><p className="mt-1 text-sm text-gray-400">รับเฉพาะรูปแบบหัวตารางด้านล่างนี้ ยังไม่รองรับรูปแบบ CSV ของโบรกเกอร์รายใด</p></div>
+            <div className="overflow-x-auto rounded-lg border border-gray-800 bg-gray-950 p-3"><p className="mb-2 text-xs font-semibold text-gray-400">หัวตารางที่ต้องมี</p><code className="break-all font-mono text-xs leading-6 text-blue-200">transaction_type,symbol,shares,price,fee,amount,trade_date,currency</code></div>
             <p className="rounded-lg border border-gray-800 bg-gray-950/60 p-3 text-xs leading-5 text-gray-400">วันที่ใช้ YYYY-MM-DD · currency ต้องเป็น USD · ประเภท: BUY, SELL, OPENING_POSITION, DIVIDEND, DEPOSIT, WITHDRAW · สูงสุด {MAX_CSV_ROWS} แถวและ {MAX_CSV_BYTES.toLocaleString('en-US')} ไบต์</p>
             <div className="flex flex-wrap gap-2">
               <label className="block w-full min-w-0 space-y-2 text-sm font-medium text-gray-300">
                 <span>เลือกไฟล์ CSV</span><input ref={csvInputRef} type="file" accept=".csv,text/csv" onChange={event => void selectCsv(event.target.files?.[0])} className="block min-h-11 w-full rounded-lg border border-gray-700 bg-gray-950 p-2 text-sm text-gray-300 file:mr-3 file:min-h-8 file:rounded-md file:border-0 file:bg-gray-800 file:px-3 file:font-semibold file:text-gray-200" />
               </label>
-              <button type="button" onClick={() => { setCsvName('synthetic-fixture.csv'); setCsvText(SAMPLE_CSV); setCsvError('') }} className="min-h-10 rounded-lg border border-gray-700 px-3 py-2 text-sm font-semibold text-gray-300 hover:bg-gray-800">ใช้ CSV fixture สังเคราะห์</button>
+              <button type="button" onClick={() => { setCsvName('synthetic-fixture.csv'); setCsvText(SAMPLE_CSV); setCsvError('') }} className="min-h-10 rounded-lg border border-gray-700 px-3 py-2 text-sm font-semibold text-gray-300 hover:bg-gray-800">ใช้ไฟล์ตัวอย่าง</button>
             </div>
             {csvName && <p className="break-all text-xs text-gray-400">ไฟล์ชั่วคราว: {csvName}</p>}
             {csvError && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">{csvError}</p>}
-            <label className="block space-y-2 text-sm font-medium text-gray-300" htmlFor="csv-text"><span>ตรวจและแก้ CSV ก่อนพรีวิว</span><textarea id="csv-text" value={csvText} onChange={event => setCsvText(event.target.value.slice(0, MAX_CSV_BYTES))} maxLength={MAX_CSV_BYTES} rows={10} placeholder="เลือกไฟล์ หรือใช้ fixture สังเคราะห์" className="min-h-64 w-full resize-y rounded-lg border border-gray-700 bg-gray-950 px-3 py-2 font-mono text-xs text-gray-200 placeholder:text-gray-400 focus:border-blue-500 focus:outline-none" /></label>
+            <label className="block space-y-2 text-sm font-medium text-gray-300" htmlFor="csv-text"><span>ตรวจและแก้ CSV ก่อนพรีวิว</span><textarea id="csv-text" value={csvText} onChange={event => setCsvText(event.target.value.slice(0, MAX_CSV_BYTES))} maxLength={MAX_CSV_BYTES} rows={10} placeholder="เลือกไฟล์ หรือใช้ไฟล์ตัวอย่าง" className="min-h-64 w-full resize-y rounded-lg border border-gray-700 bg-gray-950 px-3 py-2 font-mono text-xs text-gray-200 placeholder:text-gray-400 focus:border-blue-500 focus:outline-none" /></label>
             <p className="text-xs text-gray-400">ไม่มีการบันทึก Raw CSV, Local Storage, IndexedDB หรือ API · React จะแสดงข้อมูลเป็นข้อความที่ escape แล้ว</p>
           </section>
 
           <section className="min-w-0 space-y-3 rounded-xl border border-gray-800 bg-gray-900/50 p-4 sm:p-5" aria-labelledby="csv-preview-title">
-            <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 id="csv-preview-title" className="text-lg font-bold text-white">Preview ธุรกรรม</h2><p className="text-xs text-gray-400">ไม่บันทึก Transaction Ledger และไม่เปลี่ยน Holdings/DIME</p></div><span className="rounded-full border border-gray-700 px-3 py-1 text-xs text-gray-400">ผ่าน {csvPreview.rows.length} · Rejected {csvPreview.rejected.length}</span></div>
+            <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 id="csv-preview-title" className="text-lg font-bold text-white">ตัวอย่างธุรกรรม</h2><p className="text-xs text-gray-400">ไม่บันทึกลงประวัติธุรกรรม และไม่เปลี่ยนหุ้นที่ถือหรือเงินสด Dime</p></div><span className="rounded-full border border-gray-700 px-3 py-1 text-xs text-gray-400">ผ่าน {csvPreview.rows.length} · ไม่ผ่าน {csvPreview.rejected.length}</span></div>
             {csvPreview.errors.map((error, index) => <p key={index} role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">{error}</p>)}
             {csvPreview.warnings.map((warning, index) => <p key={index} className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-300">{warning}</p>)}
-            {csvPreview.rows.length > 0 ? <div role="region" aria-label="ตาราง Preview ธุรกรรมเลื่อนแนวนอนได้" tabIndex={0} className="overflow-x-auto rounded-lg border border-gray-800"><table className="w-full min-w-[720px] text-left text-sm"><thead className="bg-gray-800/60 text-xs text-gray-400"><tr><th className="px-3 py-2">บรรทัด</th><th className="px-3 py-2">ประเภท</th><th className="px-3 py-2">Symbol</th><th className="px-3 py-2">Shares / Amount</th><th className="px-3 py-2">Price / Fee</th><th className="px-3 py-2">วันที่</th><th className="px-3 py-2">หมายเหตุ</th></tr></thead><tbody className="divide-y divide-gray-800">{csvPreview.rows.map(row => <tr key={row.line}><td className="px-3 py-2 text-gray-400">{row.line}</td><td className="px-3 py-2 font-semibold text-gray-200">{row.transaction.transaction_type}</td><td className="px-3 py-2 text-gray-300">{row.transaction.symbol ?? '—'}</td><td className="px-3 py-2 text-gray-300">{row.transaction.shares ?? row.transaction.amount ?? '—'}</td><td className="px-3 py-2 text-gray-300">{row.transaction.price ?? '—'} / {row.transaction.fee ?? '—'}</td><td className="px-3 py-2 text-gray-400">{row.transaction.trade_date}</td><td className="px-3 py-2">{row.duplicateCandidate ? <span className="text-amber-300">Duplicate Candidate · ยังอยู่ในพรีวิว</span> : <span className="text-gray-400">—</span>}</td></tr>)}</tbody></table></div> : !csvPreview.errors.length && <p className="rounded-lg border border-gray-800 bg-gray-950/50 px-3 py-4 text-sm text-gray-400">ยังไม่มีรายการที่ผ่าน Validation</p>}
-            {csvPreview.rejected.length > 0 && <div className="space-y-2"><h3 className="font-semibold text-amber-300">Rejected / Ambiguous Rows</h3>{csvPreview.rejected.map((row, index) => <div key={`${row.line}-${index}`} className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm"><p className="font-semibold text-amber-300">บรรทัด {row.line}: {row.reason}</p><p className="mt-1 break-all font-mono text-xs text-gray-400">{row.sample}</p></div>)}</div>}
+            {csvPreview.rows.length > 0 ? <div role="region" aria-label="ตารางตัวอย่างธุรกรรม เลื่อนแนวนอนได้" tabIndex={0} className="overflow-x-auto rounded-lg border border-gray-800"><table className="w-full min-w-[720px] text-left text-sm"><thead className="bg-gray-800/60 text-xs text-gray-400"><tr><th className="px-3 py-2">บรรทัด</th><th className="px-3 py-2">ประเภท</th><th className="px-3 py-2">หุ้น</th><th className="px-3 py-2">จำนวนหุ้น / จำนวนเงิน</th><th className="px-3 py-2">ราคา / ค่าธรรมเนียม</th><th className="px-3 py-2">วันที่</th><th className="px-3 py-2">หมายเหตุ</th></tr></thead><tbody className="divide-y divide-gray-800">{csvPreview.rows.map(row => <tr key={row.line}><td className="px-3 py-2 text-gray-400">{row.line}</td><td className="px-3 py-2 font-semibold text-gray-200">{row.transaction.transaction_type}</td><td className="px-3 py-2 text-gray-300">{row.transaction.symbol ?? '—'}</td><td className="px-3 py-2 text-gray-300">{row.transaction.shares ?? row.transaction.amount ?? '—'}</td><td className="px-3 py-2 text-gray-300">{row.transaction.price ?? '—'} / {row.transaction.fee ?? '—'}</td><td className="px-3 py-2 text-gray-400">{row.transaction.trade_date}</td><td className="px-3 py-2">{row.duplicateCandidate ? <span className="text-amber-300">อาจซ้ำ · ยังอยู่ในตัวอย่าง</span> : <span className="text-gray-400">—</span>}</td></tr>)}</tbody></table></div> : !csvPreview.errors.length && <p className="rounded-lg border border-gray-800 bg-gray-950/50 px-3 py-4 text-sm text-gray-400">ยังไม่มีรายการที่ผ่านการตรวจ</p>}
+            {csvPreview.rejected.length > 0 && <div className="space-y-2"><h3 className="font-semibold text-amber-300">แถวที่ไม่ผ่านหรือไม่ชัดเจน</h3>{csvPreview.rejected.map((row, index) => <div key={`${row.line}-${index}`} className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm"><p className="font-semibold text-amber-300">บรรทัด {row.line}: {row.reason}</p><p className="mt-1 break-all font-mono text-xs text-gray-400">{row.sample}</p></div>)}</div>}
           </section>
         </div>
     </section>

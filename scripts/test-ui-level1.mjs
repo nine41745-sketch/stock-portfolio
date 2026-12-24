@@ -81,7 +81,7 @@ assert.match(css, /body \{ font-variant-numeric: tabular-nums; \}/)
 assert.match(css, /\[data-theme="dark"\] :where\(\.text-gray-500\) \{ color: #9ca3af; \}/, 'dark theme only, one-class specificity so hover/focus/dark: variants still win')
 assert.match(css, /\[data-theme="dark"\] :where\(\.text-gray-600\) \{ color: #8b93a1; \}/)
 assert.doesNotMatch(css, /\[data-theme="light"\][^{]*\.text-gray-500 \{ color: #9ca3af/, 'the light theme keeps its own colours')
-assert.match(css, /\.text-\\\[10px\\\] \{ font-size: 11px; \}/)
+assert.match(css, /\.text-\\\[10px\\\] \{ font-size: 12px; \}/)
 assert.match(css, /\.text-\\\[11px\\\] \{ font-size: 12px; \}/)
 assert.match(css, /\.skeleton \{ background-color: rgba\(75, 85, 99, 0\.55\); \}/)
 assert.match(css, /\[data-theme="light"\] \.skeleton \{ background-color: #e2e8f0; \}/, 'the placeholder is visible on the light theme too')
@@ -125,5 +125,33 @@ for (const name of Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }))
 for (const file of ['lib/finnhub.ts', 'proxy.ts', 'app/api/prices/route.ts']) {
   assert.doesNotMatch(read(file), /Noto_Sans_Thai|trendMark|Skeleton/, file + ' is not part of this change')
 }
+
+// ---------- v1.45.4: every dropdown has a name, the header badges wrap, one name for the search page ----------
+const tsxFiles = ['components', 'app'].flatMap(dir => fs.readdirSync(dir, { recursive: true }).filter(name => String(name).endsWith('.tsx')).map(name => `${dir}/${String(name).replaceAll('\\', '/')}`))
+const nameless = []
+let selects = 0
+for (const file of tsxFiles) {
+  const tree = ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+  const visit = (node, label) => {
+    if (ts.isJsxOpeningElement(node) && node.tagName.getText() === 'select') {
+      selects += 1
+      const attribute = name => node.attributes.properties.find(item => ts.isJsxAttribute(item) && item.name.getText() === name)?.initializer?.getText()
+      const id = attribute('id')
+      const named = attribute('aria-label') || attribute('aria-labelledby') || label || (id && read(file).includes(`htmlFor=${id}`))
+      if (!named) nameless.push(`${file}: ${node.getText().slice(0, 80)}`)
+    }
+    ts.forEachChild(node, child => visit(child, label || (ts.isJsxElement(node) && node.openingElement.tagName.getText() === 'label')))
+  }
+  visit(tree, false)
+}
+assert.ok(selects >= 15, 'the dropdowns were found')
+assert.deepEqual(nameless, [], 'every dropdown has a name for screen readers')
+const tabs = read('components/navigation/AppTabs.tsx')
+assert.match(tabs, /className="ml-auto flex max-w-full shrink-0 flex-wrap [^"]*" data-testid="app-status-badges"/, 'the badges never get wider than the screen')
+assert.ok(tabs.includes('ค้นหาหุ้น') && read('components/portfolio/OpportunityHub.tsx').includes('🔎 ค้นหาหุ้น</h1>'), 'the menu and the page use the same name')
+assert.ok(!tsxFiles.some(file => read(file).includes('สแกนหุ้น</h1>')))
+assert.match(read('components/portfolio/OpportunityHub.tsx'), /<div className="flex min-w-0 flex-wrap gap-2">\s+<select\s+aria-label="กลุ่มหุ้นที่จะสแกน"[^<]*className="max-w-full /, 'a long group name must not push the page wider than the screen')
+// a "$" moved away from its "{" would print the code instead of the number
+for (const file of tsxFiles) assert.doesNotMatch(read(file), /\$[\u0E00-\u0E7F]/, `${file}: "$" directly before Thai text`)
 
 console.log('✓ UI level 1 (Thai font, dark secondary text contrast, small text, skeleton, trend mark) regression tests passed')
