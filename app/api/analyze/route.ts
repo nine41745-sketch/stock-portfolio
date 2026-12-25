@@ -240,8 +240,23 @@ export async function POST(request: NextRequest) {
     if (marker?.result.priceJump && isPriceFromBeforeJump(marker.result.priceJump, marker.analysedAtMs, cp, Date.now())) {
       return NextResponse.json({ error: `ราคาของ ${symbol} ที่ได้ตอนนี้ยังเป็นราคาก่อนเปลี่ยนแรง ผลวิเคราะห์จะผิด กรุณาวิเคราะห์ใหม่หลังตลาดเปิด` }, { status: 409 })
     }
-    const unvalued = unknownShareSymbols(splitState.pending)
-    const marketValue = cp !== null && !unvalued.includes(symbol) ? cp * own.shares : null
+    const [technical, earningsBySymbol, rawNews, otherPrices] = await Promise.all([
+      getTechnicalIndicators(symbol),
+      getHoldingEarnings(supabase, { userId: user.id, portfolioId: portfolio.mode === 'portfolio' ? portfolio.portfolioId : null, symbols: [symbol] }),
+      fetchRawNewsForSymbol(symbol),
+      otherSymbols.length > 0
+        ? getOtherSymbolPricesChunked(otherSymbols)
+        : Promise.resolve({} as Record<string, number>),
+    ])
+
+    const earnings: EarningsStatus = earningsBySymbol[symbol] ?? { status: 'unknown', earnings: null }
+    // v1.46.0: หุ้นที่จำนวนหรือราคาอาจคนละหน่วย = ไม่รู้มูลค่า ทั้งตัวที่กดและตัวอื่น (รวมถึงราคาเปลี่ยนแรงที่ Yahoo ยังไม่แจ้ง)
+    const paused = new Set(splitState.pending.filter(split => split.blocking).map(split => split.symbol))
+    const { jumps } = await loadPriceJumps(serviceClient, splitScope, splitState.recorded, allSymbols.filter(s => !paused.has(s)), s => s === symbol ? cp : otherPrices[s])
+    const unknownValue = new Set([...unknownShareSymbols(splitState.pending), ...jumps.keys()])
+    for (const other of unknownValue) delete otherPrices[other]
+
+    const marketValue = cp !== null && !unknownValue.has(symbol) ? cp * own.shares : null
     const totalCost = own.cost_basis !== null ? own.cost_basis * own.shares : null
     const pnl = marketValue !== null && totalCost !== null ? marketValue - totalCost : null
     const pnlPct = pnl !== null && totalCost !== null && totalCost > 0 ? (pnl / totalCost) * 100 : null
@@ -266,20 +281,6 @@ export async function POST(request: NextRequest) {
       week52Low: q?.week52Low ?? null,
     }
 
-    const [technical, earningsBySymbol, rawNews, otherPrices] = await Promise.all([
-      getTechnicalIndicators(symbol),
-      getHoldingEarnings(supabase, { userId: user.id, portfolioId: portfolio.mode === 'portfolio' ? portfolio.portfolioId : null, symbols: [symbol] }),
-      fetchRawNewsForSymbol(symbol),
-      otherSymbols.length > 0
-        ? getOtherSymbolPricesChunked(otherSymbols)
-        : Promise.resolve({} as Record<string, number>),
-    ])
-
-    const earnings: EarningsStatus = earningsBySymbol[symbol] ?? { status: 'unknown', earnings: null }
-    // v1.46.0: หุ้นตัวอื่นที่จำนวนหรือราคาอาจคนละหน่วย = ไม่รู้มูลค่า (รวมถึงราคาเปลี่ยนแรงที่ Yahoo ยังไม่แจ้ง)
-    const paused = new Set(splitState.pending.filter(split => split.blocking).map(split => split.symbol))
-    const { jumps } = await loadPriceJumps(serviceClient, splitScope, splitState.recorded, otherSymbols.filter(other => !paused.has(other)), other => otherPrices[other])
-    for (const other of [...unvalued, ...jumps.keys()]) delete otherPrices[other]
     const missingOtherPrices = otherSymbols.filter((s: string) => otherPrices[s] === undefined)
     const portfolioValueComplete = marketValue !== null && missingOtherPrices.length === 0
     // v1.45.3: เฉพาะหุ้นที่รู้ราคา — ใช้ตรวจเพดานสัดส่วนเมื่อราคาบางตัวหาย

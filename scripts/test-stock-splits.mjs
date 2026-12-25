@@ -492,6 +492,32 @@ try {
     }
   }
 
+  // the split stock analysed by hand before Yahoo lists it: no BUY from a value that is ten times too small
+  {
+    const holdings = [{ symbol: 'FINE', shares: 400 }, { symbol: 'TEN', shares: 10 }]
+    const run = async (lastClose, more = {}) => {
+      const w = world({ holdings, advice: 'BUY', baselines: { FINE: 100, TEN: lastClose }, prices: { FINE: 100, TEN: 100 }, ...more })
+      const [, body] = await calls(w, 'app/api/analyze/route.ts', 'POST', request({ symbol: 'TEN' }))
+      return body.recommendation.action
+    }
+    assert.deepEqual([await run(1000), await run(100)], ['HOLD', 'BUY'])
+    // an old close is not a base to compare with
+    const old = { symbol: 'TEN', analysis_date: day(-30), result: { symbol: 'TEN', technical: { ...technical, lastClose: 1000 }, recommendation: { action: 'HOLD', buyConditions: '', sellConditions: '' }, summary: '', analysedAt: new Date(now - 30 * 24 * HOUR).toISOString() } }
+    const w = world({ holdings, advice: 'BUY', history: [old], baselines: { FINE: 100 }, prices: { FINE: 100, TEN: 100 } })
+    const [, body] = await calls(w, 'app/api/analyze/route.ts', 'POST', request({ symbol: 'TEN' }))
+    assert.equal(body.recommendation.action, 'BUY')
+    for (const route of [DAILY, PREMARKET]) {
+      const aged = world({ holdings, history: [old], baselines: { FINE: 100 }, prices: { FINE: 100, TEN: 100 }, yahoo: route === DAILY ? { TEN: 'fail' } : {} })
+      await calls(aged, route, 'GET', request())
+      assert.equal(aged.saved.TEN?.priceJump, undefined, `${route} old close`)
+      assert.ok(inputOf(aged).find(item => item.s === 'FINE').w !== undefined, `${route} weights`)
+    }
+    // Yahoo answered: the run says why the stock was not weighed
+    const answered = world({ holdings, baselines: { FINE: 100, TEN: 1000 }, prices: { FINE: 100, TEN: 100 } })
+    await calls(answered, DAILY, 'GET', request())
+    assert.ok(answered.runs[0].error_summary.includes('not counted for weights') && answered.runs[0].error_summary.includes('TEN'))
+  }
+
   // market page: no summary made with the wrong units
   {
     const row = (symbol, summary) => ({ symbol, analysis_date: day(-3), error: null, user_id: 'u1', portfolio_id: 'p1', result: { summary, analysedAt: new Date(now - 72 * HOUR).toISOString() } })

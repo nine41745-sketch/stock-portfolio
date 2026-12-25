@@ -5,7 +5,7 @@ import type { SplitEvent } from '@/lib/performance'
 import { toHistorySymbol } from '@/lib/provider-symbol'
 import type { DetailedAnalysisResult } from '@/types'
 import { getResultTimestamp } from '@/lib/latest-analysis'
-import { findPendingSplits, isSplitSizedJump, splitPause, type PendingSplit, type RecordedSplit, type SplitHolding, type SplitLedgerRow } from '@/lib/stock-splits'
+import { PRICE_BASELINE_MAX_MS, findPendingSplits, isSplitSizedJump, splitPause, type PendingSplit, type RecordedSplit, type SplitHolding, type SplitLedgerRow } from '@/lib/stock-splits'
 
 const yahooFinance = new YahooFinance()
 const PROVIDER_DEADLINE_MS = 4_000
@@ -129,6 +129,7 @@ export async function loadPriceJumps(
   const jumps = new Map<string, PriceJump>()
   if (!symbols.length) return { jumps, withoutBase: [] }
   let query = service.from('daily_analyses').select('symbol, result, analysis_date').eq('user_id', scope.userId).in('symbol', [...symbols])
+    .gte('analysis_date', new Date(Date.now() - PRICE_BASELINE_MAX_MS).toISOString().slice(0, 10))
     .is('error', null).order('analysis_date', { ascending: false }).limit(500)
   if (scope.portfolioId) query = query.eq('portfolio_id', scope.portfolioId)
   const { data, error } = await query

@@ -15,7 +15,7 @@ import { applyRecentTradeExecutionGuard } from '@/lib/analysis-execution-guard'
 import { applyPortfolioAiClaimGuard } from '@/lib/portfolio-ai-claim-guard'
 import { loadLatestSyncedTrades } from '@/lib/synced-trade-context'
 import { resolveBuyingPower } from '@/lib/buying-power'
-import { isSplitSizedJump, keepsNewerResult, splitPause, unknownShareSymbols, withPendingSplits } from '@/lib/stock-splits'
+import { PRICE_BASELINE_MAX_MS, isSplitSizedJump, keepsNewerResult, splitPause, unknownShareSymbols, withPendingSplits } from '@/lib/stock-splits'
 import { loadLatestStoredAnalyses, loadSplitState, savePriceJump } from '@/lib/stock-splits-server'
 import { buildCronRunRow, recordCronRuns, thaiDateString } from '@/lib/cron-run-status'
 import { DetailedAnalysisResult, HoldingWithPrice, NewsItem } from '@/types'
@@ -193,7 +193,8 @@ export async function GET(request: NextRequest) {
       // หุ้นที่รู้อยู่แล้วว่าแตกพาร์ (splitPause) จำนวนหุ้นถูกแปลงแล้ว จึงยังนับมูลค่าได้
       const priceJumps = new Map<string, { before: number; after: number }>()
       for (const symbol of symbols) {
-        const before = baselineBySymbol.get(symbol)?.technical.lastClose ?? premarket[symbol]?.regularMarketPrice
+        const recent = (baselineTime.get(symbol) ?? 0) >= Date.now() - PRICE_BASELINE_MAX_MS
+        const before = (recent ? baselineBySymbol.get(symbol)?.technical.lastClose : null) ?? premarket[symbol]?.regularMarketPrice
         const after = priceMap.get(symbol)
         if (before == null || after == null || !isSplitSizedJump(after, before)) continue
         if (splitPause(symbol, baselineTime.get(symbol) ?? 0, splitState.recorded, splitState.pending)) continue

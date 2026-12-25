@@ -173,6 +173,9 @@ export async function GET(request: NextRequest) {
       const unknownValue = new Set([...unknownShareSymbols(splitState.pending), ...jumps.keys()])
       const noBase = withoutBase.filter(symbol => splitState.unchecked.includes(symbol))
       if (noBase.length) errors.push(`stock split check unavailable and no earlier price to compare: ${noBase.join(', ')}`)
+      // Yahoo ตอบได้แต่ราคาเปลี่ยนแรง: บันทึกชื่อไว้ให้รู้ว่าทำไมหุ้นอื่นอาจไม่ได้คำแนะนำซื้อ
+      const notWeighed = [...jumps.keys()].filter(symbol => !uncheckedJumps.has(symbol))
+      if (notWeighed.length) errors.push(`price moved like a split; value not counted for weights: ${notWeighed.join(', ')}`)
 
       const holdings: HoldingWithPrice[] = rawHoldings.map((h: any) => {
         const q = quotes[h.symbol]
