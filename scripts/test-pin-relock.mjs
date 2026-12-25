@@ -306,10 +306,17 @@ const settle = () => new Promise(r => setImmediate(r))
 // --- 5. the lock component: what it really does ---
 async function mount({ resumed = true, idleMinutes = 0, lockStatus = 200, activityStatus = 200 } = {}) {
   const calls = [], routes = [], listeners = {}, timers = []
-  let activity = clock - idleMinutes * 60_000, recorded = 0, forgotten = 0, effect
+  let activity = clock - idleMinutes * 60_000, recorded = 0, forgotten = 0, effect, tick
+  const state = [] // [verified, warn] in the order the component declares them
   const target = { addEventListener: (type, fn) => { listeners[type] = fn }, removeEventListener: type => { delete listeners[type] } }
   const component = load('components/auth/InactivityPinLock.tsx', {
-    react: { useState: initial => [typeof initial === 'function' ? initial() : initial, () => {}], useEffect: fn => { effect = fn } },
+    react: {
+      useState: initial => {
+        const i = state.push(typeof initial === 'function' ? initial() : initial) - 1
+        return [state[i], value => { state[i] = value }]
+      },
+      useEffect: fn => { effect = fn },
+    },
     'react/jsx-runtime': { jsx: () => null, jsxs: () => null },
     'next/navigation': { useRouter: () => ({ replace: url => routes.push(url), refresh: () => {} }) },
     '@/lib/pin-presence': presence,
@@ -320,12 +327,15 @@ async function mount({ resumed = true, idleMinutes = 0, lockStatus = 200, activi
   }, {
     window: target, document: target, console: { error: () => {} },
     fetch: async url => { calls.push(url); const status = url === '/api/pin/lock' ? lockStatus : activityStatus; return { status, ok: status < 300 } },
-    setTimeout: (fn, ms) => timers.push({ fn, ms }), clearTimeout: () => {}, setInterval: () => 0, clearInterval: () => {},
+    setTimeout: (fn, ms) => timers.push({ fn, ms }), clearTimeout: () => {}, setInterval: fn => { tick = fn; return 1 }, clearInterval: () => { tick = undefined },
   })
   component.default()
-  effect()
+  const unmount = effect()
   await settle()
-  return { calls, routes, listeners, timers, recorded: () => recorded, forgotten: () => forgotten, idle: m => { activity = clock - m * 60_000 } }
+  return {
+    calls, routes, listeners, timers, unmount, tick: () => tick?.(), covered: () => state[0] === false, warned: () => state[1] === true,
+    recorded: () => recorded, forgotten: () => forgotten, idle: m => { activity = clock - m * 60_000 },
+  }
 }
 {
   const reopened = await mount({ resumed: false })
@@ -333,18 +343,37 @@ async function mount({ resumed = true, idleMinutes = 0, lockStatus = 200, activi
   assert.deepEqual(reopened.routes, ['/pin'])
   assert.equal(reopened.forgotten(), 1)
   assert.equal(reopened.listeners.keydown, undefined, 'no activity is counted on a tab that is locking')
+  assert.equal(reopened.covered(), true, 'nothing is shown to a reopened app')
 
   const stale = await mount({ idleMinutes: 16 })
   assert.deepEqual(stale.calls, ['/api/pin/lock'], 'already idle too long when the page starts')
 
   const back = await mount()
   assert.deepEqual(back.calls, [])
+  assert.equal(back.covered(), false, 'an accepted tab is uncovered')
+  back.idle(14)
+  back.tick()
+  assert.equal(back.warned(), true, 'the periodic check warns at 14 minutes')
   back.idle(16)
   back.listeners.touchstart()
   await settle()
+  assert.equal(back.covered(), true, 'covered as soon as it locks')
   assert.deepEqual(back.calls, ['/api/pin/lock'], 'the first touch after a long pause locks instead of renewing')
   assert.equal(back.recorded(), 0)
   assert.equal(back.timers.length, 0)
+
+  // a tab left alone, and a phone coming back, lock without any touch
+  for (const [name, fire] of [['periodic check', t => t.tick()], ['return to the tab', t => t.listeners.visibilitychange()]]) {
+    const idle = await mount()
+    idle.idle(16)
+    fire(idle)
+    await settle()
+    assert.deepEqual(idle.calls, ['/api/pin/lock'], name)
+  }
+
+  const left = await mount()
+  left.unmount()
+  assert.deepEqual(Object.keys(left.listeners), [], 'leaving the page removes every listener')
 
   const active = await mount()
   active.listeners.keydown()
@@ -361,7 +390,8 @@ async function mount({ resumed = true, idleMinutes = 0, lockStatus = 200, activi
   assert.deepEqual(refused.calls, ['/api/pin/activity', '/api/pin/lock'], 'the server says locked → the screen follows')
 
   const offline = await mount({ resumed: false, lockStatus: 500 })
-  assert.deepEqual(offline.routes, [], 'stays covered while the lock request fails')
+  assert.deepEqual(offline.routes, [])
+  assert.equal(offline.covered(), true, 'stays covered while the lock request fails')
   assert.equal(offline.timers[0].ms, 5000, 'and tries again')
 }
 
