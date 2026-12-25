@@ -15,7 +15,7 @@ import { applyRecentTradeExecutionGuard } from '@/lib/analysis-execution-guard'
 import { applyPortfolioAiClaimGuard } from '@/lib/portfolio-ai-claim-guard'
 import { loadLatestSyncedTrades } from '@/lib/synced-trade-context'
 import { resolveBuyingPower } from '@/lib/buying-power'
-import { isSplitSizedJump, splitPause, unknownShareSymbols, withPendingSplits } from '@/lib/stock-splits'
+import { isSplitSizedJump, keepsNewerResult, splitPause, unknownShareSymbols, withPendingSplits } from '@/lib/stock-splits'
 import { loadLatestStoredAnalyses, loadSplitState, savePriceJump } from '@/lib/stock-splits-server'
 import { buildCronRunRow, recordCronRuns, thaiDateString } from '@/lib/cron-run-status'
 import { DetailedAnalysisResult, HoldingWithPrice, NewsItem } from '@/types'
@@ -200,10 +200,12 @@ export async function GET(request: NextRequest) {
         priceJumps.set(symbol, { before, after })
         priceMap.set(symbol, null)
       }
-      for (const symbol of unknownShareSymbols(splitState.pending)) priceMap.set(symbol, null)
+      // ยังเก็บราคาไว้วิเคราะห์ตัวมันเอง (อัตราไม่ปกติไม่พักคำแนะนำ) แต่ไม่นับมูลค่า
+      const unvalued = new Set(unknownShareSymbols(splitState.pending))
+      const valueOf = (symbol: string) => unvalued.has(symbol) ? null : priceMap.get(symbol) ?? null
       const latestStored = await loadLatestStoredAnalyses(supabase, { userId, portfolioId }, [...priceJumps.keys()])
-      const knownPortfolioValue: number = rawHoldings.reduce((sum: number, h: any) => sum + (priceMap.get(String(h.symbol).toUpperCase()) ?? 0) * Number(h.shares), 0)
-      const totalPortfolioValue = symbols.every(s => priceMap.get(s) != null) ? knownPortfolioValue : null
+      const knownPortfolioValue: number = rawHoldings.reduce((sum: number, h: any) => sum + (valueOf(String(h.symbol).toUpperCase()) ?? 0) * Number(h.shares), 0)
+      const totalPortfolioValue = symbols.every(s => valueOf(s) != null) ? knownPortfolioValue : null
       const investablePortfolioValue = totalPortfolioValue === null ? null : totalPortfolioValue + Math.max(0, buyingPower)
 
       const inputs: PortfolioBatchHoldingInput[] = []
@@ -220,9 +222,7 @@ export async function GET(request: NextRequest) {
         const jump = priceJumps.get(symbol)
         if (jump) {
           // เจ้าของวิเคราะห์เองหลังรอบล่าสุดด้วยราคาที่ใกล้ราคานี้แล้ว = ผลนั้นยังใช้ได้ ไม่ทับด้วยป้าย
-          const latest = latestStored.get(symbol)
-          if (latest && !latest.result.priceJump && latest.analysedAtMs > (baselineTime.get(symbol) ?? 0)
-            && latest.result.usedPrice != null && !isSplitSizedJump(jump.after, latest.result.usedPrice)) {
+          if (keepsNewerResult(latestStored.get(symbol), baselineTime.get(symbol) ?? 0, jump.after)) {
             errors.push(`${symbol}: price moved like a stock split; kept the newer result`)
             continue
           }
@@ -250,7 +250,7 @@ export async function GET(request: NextRequest) {
         }
         const shares = Number(raw.shares)
         const cost = raw.cost_basis != null ? Number(raw.cost_basis) : null
-        const mv = price != null ? price * shares : null
+        const mv = price != null && !unvalued.has(symbol) ? price * shares : null
         const tc = cost != null ? cost * shares : null
         const pnl = mv != null && tc != null ? mv - tc : null
         const holding: HoldingWithPrice = {

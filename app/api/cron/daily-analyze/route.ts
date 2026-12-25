@@ -14,8 +14,8 @@ import { applyPortfolioAiClaimGuard } from '@/lib/portfolio-ai-claim-guard'
 import { loadLatestSyncedTrades } from '@/lib/synced-trade-context'
 import { barFreshnessItem, hoursSinceLastSessionClose, isPostCloseRunWindow, lastCompletedSessionDate, summarizeStaleBars } from '@/lib/market-status'
 import { resolveBuyingPower } from '@/lib/buying-power'
-import { unknownShareSymbols, withPendingSplits } from '@/lib/stock-splits'
-import { loadSplitState, loadUncheckedJumps, savePriceJump } from '@/lib/stock-splits-server'
+import { keepsNewerResult, unknownShareSymbols, withPendingSplits } from '@/lib/stock-splits'
+import { loadLatestStoredAnalyses, loadPriceJumps, loadSplitState, savePriceJump } from '@/lib/stock-splits-server'
 import { buildCronRunRow, recordCronRuns } from '@/lib/cron-run-status'
 
 export const dynamic = 'force-dynamic'
@@ -166,16 +166,20 @@ export async function GET(request: NextRequest) {
       ])
       if (settingsResponse.error) throw new Error(`load user settings: ${settingsResponse.error.message}`)
       const buyingPower = resolveBuyingPower(settingsResponse.data?.dime_balance)
-      // v1.46.0: จำนวนหุ้นไม่แน่ชัด หรือ Yahoo ตรวจไม่ได้แล้วราคาเปลี่ยนขนาดการแตกพาร์ = ไม่รู้มูลค่า ไม่อย่างนั้นน้ำหนักของหุ้นตัวอื่นเพี้ยน
-      const uncheckedJumps = await loadUncheckedJumps(supabase, scope, splitState, symbol => quotes[symbol]?.price)
-      const unknownValue = new Set([...unknownShareSymbols(splitState.pending), ...uncheckedJumps.keys()])
+      // v1.46.0: จำนวนหุ้นไม่แน่ชัด หรือราคาเปลี่ยนขนาดการแตกพาร์ = ไม่รู้มูลค่า ไม่อย่างนั้นน้ำหนักของหุ้นตัวอื่นเพี้ยน
+      const { jumps, withoutBase } = await loadPriceJumps(supabase, scope, splitState.recorded, symbols.filter(symbol => !splitPaused.has(symbol.toUpperCase())), symbol => quotes[symbol]?.price)
+      // Yahoo ตรวจไม่ได้ด้วย: ไม่วิเคราะห์และซ่อนผลเดิม (ถ้า Yahoo ตอบได้ ยังวิเคราะห์ตามปกติ ราคาตกจริงก็ยังได้คำแนะนำ)
+      const uncheckedJumps = new Map([...jumps].filter(([symbol]) => splitState.unchecked.includes(symbol)))
+      const unknownValue = new Set([...unknownShareSymbols(splitState.pending), ...jumps.keys()])
+      const noBase = withoutBase.filter(symbol => splitState.unchecked.includes(symbol))
+      if (noBase.length) errors.push(`stock split check unavailable and no earlier price to compare: ${noBase.join(', ')}`)
 
       const holdings: HoldingWithPrice[] = rawHoldings.map((h: any) => {
         const q = quotes[h.symbol]
-        const price = unknownValue.has(String(h.symbol).toUpperCase()) ? null : q?.price ?? null
+        const price = q?.price ?? null
         const shares = Number(h.shares)
         const costBasis = h.cost_basis != null ? Number(h.cost_basis) : null
-        const marketValue = price != null ? price * shares : null
+        const marketValue = price != null && !unknownValue.has(String(h.symbol).toUpperCase()) ? price * shares : null
         const totalCost = costBasis != null ? costBasis * shares : null
         const pnl = marketValue != null && totalCost != null ? marketValue - totalCost : null
         const pnlPct = pnl != null && totalCost ? (pnl / totalCost) * 100 : null
@@ -212,7 +216,12 @@ export async function GET(request: NextRequest) {
 
       const pendingHoldings = holdings.filter(h => !alreadyAnalyzedSymbols.has(h.symbol) && !splitPaused.has(h.symbol.toUpperCase()) && !uncheckedJumps.has(h.symbol.toUpperCase()))
       skipped = holdings.length - pendingHoldings.length
-      for (const [symbol, { jump, baseline }] of uncheckedJumps) {
+      const latestStored = await loadLatestStoredAnalyses(supabase, scope, [...uncheckedJumps.keys()])
+      for (const [symbol, { jump, baseline, baselineAtMs }] of uncheckedJumps) {
+        if (keepsNewerResult(latestStored.get(symbol), baselineAtMs, jump.after)) {
+          errors.push(`${symbol}: stock split check unavailable and price moved like a split; kept the newer result`)
+          continue
+        }
         errors.push(`${symbol}: stock split check unavailable and price moved like a split; previous result hidden`)
         const { error } = await savePriceJump(supabase, scope, symbol, baseline, jump)
         if (error) { failed++; errors.push(`${symbol}: ${error.message}`) }

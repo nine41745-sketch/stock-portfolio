@@ -113,36 +113,42 @@ export async function loadLatestStoredAnalyses(service: SupabaseClient, scope: S
   }))
 }
 
-export interface UncheckedJump { jump: { before: number; after: number }; baseline: DetailedAnalysisResult }
+export interface PriceJump { jump: { before: number; after: number }; baseline: DetailedAnalysisResult; baselineAtMs: number }
 
-/** หุ้นที่ถาม Yahoo ไม่สำเร็จและราคาห่างจากรอบหลังตลาดปิดล่าสุดขนาดการแตกพาร์: จำนวนหุ้นกับราคาอาจคนละหน่วย จึงถือว่าไม่รู้มูลค่า */
-export async function loadUncheckedJumps(
+/**
+ * หุ้นที่ราคาห่างจากรอบหลังตลาดปิดล่าสุดขนาดการแตกพาร์ โดยไม่มีการแตกพาร์ที่บันทึกไว้อธิบาย: จำนวนหุ้นกับราคาอาจคนละหน่วย
+ * withoutBase = หุ้นที่ไม่มีราคาเดิมให้เทียบ
+ */
+export async function loadPriceJumps(
   service: SupabaseClient,
   scope: SplitScope,
-  state: Pick<SplitState, 'recorded' | 'unchecked'>,
+  recorded: readonly RecordedSplit[],
+  symbols: readonly string[],
   priceOf: (symbol: string) => number | null | undefined,
-): Promise<Map<string, UncheckedJump>> {
-  const jumps = new Map<string, UncheckedJump>()
-  if (!state.unchecked.length) return jumps
-  let query = service.from('daily_analyses').select('symbol, result, analysis_date').eq('user_id', scope.userId).in('symbol', state.unchecked)
+): Promise<{ jumps: Map<string, PriceJump>; withoutBase: string[] }> {
+  const jumps = new Map<string, PriceJump>()
+  if (!symbols.length) return { jumps, withoutBase: [] }
+  let query = service.from('daily_analyses').select('symbol, result, analysis_date').eq('user_id', scope.userId).in('symbol', [...symbols])
     .is('error', null).order('analysis_date', { ascending: false }).limit(500)
   if (scope.portfolioId) query = query.eq('portfolio_id', scope.portfolioId)
   const { data, error } = await query
-  if (error) throw new Error(`load previous analyses for unchecked splits: ${error.message}`)
+  if (error) throw new Error(`load previous analyses for price jumps: ${error.message}`)
   const seen = new Set<string>()
   for (const row of data ?? []) {
     const symbol = String(row.symbol).toUpperCase()
     const baseline = row.result as DetailedAnalysisResult | null
-    if (seen.has(symbol) || !baseline?.technical) continue
+    const before = baseline?.technical?.lastClose
+    // แถวที่ไม่มีราคาปิดเทียบไม่ได้ ย้อนไปใช้แถวก่อนหน้า
+    if (seen.has(symbol) || !baseline || typeof before !== 'number') continue
     seen.add(symbol)
-    const before = baseline.technical.lastClose
     const after = priceOf(symbol)
+    if (after == null || !isSplitSizedJump(after, before)) continue
     // ราคาเปลี่ยนเพราะการแตกพาร์ที่บันทึกแล้ว = จำนวนหุ้นถูกปรับแล้ว
-    if (before == null || after == null || !isSplitSizedJump(after, before)) continue
-    if (splitPause(symbol, getResultTimestamp(baseline, `${row.analysis_date}T00:00:00+07:00`), state.recorded, [])) continue
-    jumps.set(symbol, { jump: { before, after }, baseline })
+    const baselineAtMs = getResultTimestamp(baseline, `${row.analysis_date}T00:00:00+07:00`)
+    if (splitPause(symbol, baselineAtMs, recorded, [])) continue
+    jumps.set(symbol, { jump: { before, after }, baseline, baselineAtMs })
   }
-  return jumps
+  return { jumps, withoutBase: symbols.filter(symbol => !seen.has(symbol.toUpperCase())) }
 }
 
 // v1.46.0: ผลเดิมใช้กับราคาใหม่ไม่ได้ จึงทับด้วยเครื่องหมาย priceJump ให้หน้าจอซ่อนและขึ้นป้าย (วิเคราะห์ใหม่รอบถัดไปหรือกดเองจะมาแทน)

@@ -149,6 +149,12 @@ assert.deepEqual([[10, 1], [1, 10], [3, 2], [21, 20], [1323, 1000], [1.5, 1], [2
   const bought = trade('BUY', 'TEN', 10, 1000, '2026-01-05')
   assert.deepEqual([adjusted(100, []), adjusted(51, [trade('BUY', 'TEN', 1, 100, '2026-06-12')]), adjusted(30, [bought]), adjusted(15, [bought, trade('BUY', 'TEN', 5, 100, '2026-06-10')]), adjusted(10, [bought])].map(([item]) => [item.blocking, item.adjusted_shares]),
     [[true, null], [true, null], [true, null], [true, null], [true, 100]])
+  // undated trades on the split day: the converted number depends on which came first, so it is not known
+  const day10 = '2026-06-10'
+  assert.deepEqual(adjusted(16, [trade('BUY', 'TEN', 16, 100, '2026-01-05'), trade('BUY', 'TEN', 14, 100, day10), trade('SELL', 'TEN', 14, 100, day10)]).map(item => item.adjusted_shares), [null])
+  // bought and sold on that day, nothing else before it: held before the split only if the buy came first
+  assert.equal(adjusted(5, [trade('BUY', 'TEN', 14, 100, day10), trade('SELL', 'TEN', 14, 100, day10), trade('BUY', 'TEN', 5, 100, '2026-06-12')]).length, 1)
+  assert.deepEqual(splits.unknownShareSymbols([{ symbol: 'ODD', unusual: true, blocking: false, adjusted_shares: 5 }]), ['ODD'])
   assert.deepEqual([splits.withPendingSplits([{ symbol: 'TEN', shares: 100, cost_basis: 7 }], adjusted(100, [])), splits.unknownShareSymbols(adjusted(100, [])), splits.unknownShareSymbols(mixed)], [[{ symbol: 'TEN', shares: 100, cost_basis: 7 }], ['TEN'], []])
   // before the open the quote may still be yesterday's close; the morning's notice stays until live prices arrive
   const marked = Date.parse('2026-06-10T12:35:00Z'), stale = (price, at, jump = { after: 100 }) => splits.isPriceFromBeforeJump(jump, marked, price, Date.parse(at))
@@ -183,12 +189,12 @@ assert.deepEqual([[10, 1], [1, 10], [3, 2], [21, 20], [1323, 1000], [1.5, 1], [2
 const HOUR = 3600_000
 const now = Date.now()
 const day = offset => new Date(now + offset * 24 * HOUR).toISOString().slice(0, 10)
-function world({ holdings, recorded = [], ledger = [], yahoo = {}, tableError = null, baselines = {}, prices = {}, rpc = {}, times = [], stored = {} }) {
+function world({ holdings, recorded = [], ledger = [], yahoo = {}, tableError = null, baselines = {}, prices = {}, rpc = {}, times = [], stored = {}, history = [], storedError = null, advice = 'HOLD' }) {
   const w = { saved: {}, prompts: [], runs: [], calls: [] }
   const tables = {
     holdings: holdings.map(row => ({ user_id: 'u1', portfolio_id: 'p1', created_at: '2020-01-01T00:00:00Z', ...row })),
     user_settings: [{ user_id: 'u1', portfolio_id: 'p1', dime_balance: 1000, monthly_topup_budget: 0 }],
-    daily_analyses: Object.entries(baselines).map(([symbol, value]) => [symbol, typeof value === 'number' ? { lastClose: value, action: 'HOLD' } : value]).map(([symbol, { lastClose, action }]) => ({ user_id: 'u1', portfolio_id: 'p1', symbol, analysis_date: day(-1), error: null, result: { symbol, technical: { ...technical, lastClose }, recommendation: { action, buyConditions: '', sellConditions: '' }, summary: '', analysedAt: new Date(now - 24 * HOUR).toISOString() } })),
+    daily_analyses: Object.entries(baselines).map(([symbol, value]) => [symbol, typeof value === 'number' ? { lastClose: value, action: 'HOLD' } : value]).map(([symbol, { lastClose, action }]) => ({ user_id: 'u1', portfolio_id: 'p1', symbol, analysis_date: day(-1), error: null, result: { symbol, technical: { ...technical, lastClose }, recommendation: { action, buyConditions: '', sellConditions: '' }, summary: '', analysedAt: new Date(now - 24 * HOUR).toISOString() } })).concat(history.map(row => ({ user_id: 'u1', portfolio_id: 'p1', error: null, ...row }))),
     manual_latest_analyses: Object.entries(stored).map(([symbol, result]) => ({ user_id: 'u1', portfolio_id: 'p1', symbol, result, analysed_at: result.analysedAt })),
     portfolio_stock_splits: recorded.map(row => ({ user_id: 'u1', portfolio_id: 'p1', ...row })),
     portfolio_transaction_times: times.map(row => ({ user_id: 'u1', portfolio_id: 'p1', ...row })),
@@ -198,7 +204,7 @@ function world({ holdings, recorded = [], ledger = [], yahoo = {}, tableError = 
   const from = table => {
     let rows = [...(tables[table] ?? [])]
     const keep = test => { rows = rows.filter(test); return query }
-    const error = table === 'portfolio_stock_splits' ? tableError : null
+    const error = table === 'portfolio_stock_splits' ? tableError : table === 'manual_latest_analyses' ? storedError : null
     const query = {
       select: () => query, order: () => query, limit: () => query, match: values => keep(row => Object.entries(values).every(([key, value]) => row[key] === value)),
       eq: (key, value) => keep(row => row[key] === value), in: (key, values) => keep(row => values.includes(row[key])), is: (key, value) => keep(row => row[key] === value),
@@ -229,8 +235,8 @@ function world({ holdings, recorded = [], ledger = [], yahoo = {}, tableError = 
       w.prompts.push(prompt)
       const batch = prompt.match(/\nINPUT=(\[.*\])$/s)
       return json({ choices: [{ message: { content: batch
-        ? JSON.parse(batch[1]).map(item => JSON.stringify({ s: item.s, a: 'HOLD', tb: false, et: [], ev: [], sm: 'x', bc: '', sc: '', hr: '', ni: [], c: '', o: '', r: [], n: [] })).join('\n')
-        : JSON.stringify({ action: 'HOLD', thesisBroken: false, sellAllEvidenceTypes: [], sellAllEvidence: [], technicalSummary: '', summary: 'x', buyConditions: '', sellConditions: '', holdReason: '', newsImpact: [] }) } }] })
+        ? JSON.parse(batch[1]).map(item => JSON.stringify({ s: item.s, a: advice, tb: false, et: [], ev: [], sm: 'x', bc: '', sc: '', hr: '', ni: [], c: '', o: '', r: [], n: [] })).join('\n')
+        : JSON.stringify({ action: advice, thesisBroken: false, sellAllEvidenceTypes: [], sellAllEvidence: [], technicalSummary: 'x', summary: 'x', buyConditions: '', sellConditions: '', holdReason: '', newsImpact: [] }) } }] })
     }
     assert.equal(url.hostname, 'finnhub.io')
     const price = prices[url.searchParams.get('symbol')] ?? 100
@@ -313,12 +319,24 @@ try {
     const blind = reverse()
     await calls(blind, DAILY, 'GET', request())
     assert.deepEqual([inputOf(blind).map(item => [item.s, item.w ?? null]), blind.saved.REV.priceJump, blind.saved.REV.recommendation.action, blind.runs[0].error_summary.includes('REV')], [[['FINE', null]], { before: 2, after: 20 }, 'HOLD', true])
-    // the same price change is fine when Yahoo answered, and when a recorded split explains it
-    for (const more of [{ yahoo: {} }, { recorded: [split('REV', day(-1), 1, 10, { created_at: new Date(now - HOUR).toISOString() })] }]) {
-      const fine = reverse(more)
-      await calls(fine, DAILY, 'GET', request())
-      assert.deepEqual([inputOf(fine).find(item => item.s === 'FINE').w, fine.saved.REV.priceJump], [18.4, undefined])
-    }
+    // Yahoo answers but does not list it yet: REV is still analysed, the others are just not weighed against it
+    const late = reverse({ yahoo: {} })
+    await calls(late, DAILY, 'GET', request())
+    assert.deepEqual([inputOf(late).map(item => [item.s, item.w ?? null]), late.saved.REV.priceJump], [[['FINE', null], ['REV', null]], undefined])
+    // a recorded split explains the price change
+    const explained = reverse({ recorded: [split('REV', day(-1), 1, 10, { created_at: new Date(now - HOUR).toISOString() })] })
+    await calls(explained, DAILY, 'GET', request())
+    assert.deepEqual([inputOf(explained).find(item => item.s === 'FINE').w, explained.saved.REV.priceJump], [18.4, undefined])
+    // a newer result made at the new price survives the run; an older one is replaced by the notice
+    const run = async more => { const w = reverse(more); await calls(w, DAILY, 'GET', request()); return w }
+    assert.equal((await run({ stored: { REV: ago(2, { usedPrice: 20 }) } })).saved.REV, undefined)
+    assert.ok((await run({ stored: { REV: ago(48, { usedPrice: 20 }) } })).saved.REV.priceJump)
+    // the latest result has no close: compare with the one before it
+    const gap = await run({ baselines: { FINE: 100, REV: { lastClose: null, action: 'BUY' } }, history: [{ symbol: 'REV', analysis_date: day(-2), result: { symbol: 'REV', technical: { ...technical, lastClose: 2 }, recommendation: { action: 'BUY', buyConditions: '', sellConditions: '' }, summary: '', analysedAt: new Date(now - 48 * HOUR).toISOString() } }] })
+    assert.deepEqual(gap.saved.REV.priceJump, { before: 2, after: 20 })
+    // nothing to compare with: say so
+    const none = await run({ baselines: { FINE: 100 } })
+    assert.ok(none.runs[0].error_summary.includes('no earlier price') && none.runs[0].error_summary.includes('REV'))
     // another portfolio's history is not this one's
     const other = reverse()
     const from = other.db.from
@@ -373,7 +391,7 @@ try {
     assert.deepEqual([await press(1000, morning), await press(100, morning), await press(1000, morning + HOUR)], [[409, false], [200, true], [200, true]])
     // the weight of this stock is unknown while another one may be counted in the wrong unit
     const weight = async more => { const w = world({ holdings: [{ symbol: 'FINE', shares: 45 }, { symbol: 'REV', shares: 1000 }], baselines: { REV: 2 }, prices: { FINE: 100, REV: 20 }, ...more }); await calls(w, 'app/api/analyze/route.ts', 'POST', request({ symbol: 'FINE' })); return /18\.4\d*%/.test(w.prompts.join('')) }
-    assert.deepEqual([await weight({}), await weight({ yahoo: { REV: 'fail' } }), await weight({ yahoo: { REV: [[day(-2), 1, 10]] } })], [true, false, false])
+    assert.deepEqual([await weight({}), await weight({ yahoo: { REV: 'fail' } }), await weight({ yahoo: { REV: [[day(-2), 1, 10]] } }), await weight({ recorded: [split('REV', day(-1), 1, 10, { created_at: new Date(now - HOUR).toISOString() })] })], [false, false, false, true])
   }
 
   // saving, undoing and error messages
@@ -442,6 +460,38 @@ try {
     assert.deepEqual([(await compare([{ transaction_id: 'night', executed_at: `${day(-3)}T18:00:00Z` }])).is_match, (await compare([])).ledger_shares], [true, 105])
   }
 
+  // a spin-off ratio: the stock itself is still analysed, but its value is not counted until the owner answers
+  {
+    const spin = more => world({ holdings: [{ symbol: 'FINE', shares: 45 }, { symbol: 'HON', shares: 10 }], yahoo: { HON: [[day(-2), 1907, 2000]] }, ledger: [trade('BUY', 'HON', 10, 100, day(-30))], baselines: { FINE: 100, HON: 100 }, prices: { FINE: 100, HON: 100 }, ...more })
+    for (const route of [DAILY, PREMARKET]) {
+      const w = spin()
+      await calls(w, route, 'GET', request())
+      const seen = inputOf(w)
+      assert.deepEqual([seen.map(item => item.s).sort(), seen.find(item => item.s === 'FINE').w ?? null, w.saved.HON.usedPrice], [['FINE', 'HON'], null, 100], route)
+    }
+    const answered = spin({ recorded: [split('HON', day(-2), 1907, 2000, { mode: 'DISMISSED' })] })
+    await calls(answered, DAILY, 'GET', request())
+    assert.ok(inputOf(answered).find(item => item.s === 'FINE').w > 80)
+    const manual = async more => { const w = spin(more); await calls(w, 'app/api/analyze/route.ts', 'POST', request({ symbol: 'FINE' })); return /81\.8/.test(w.prompts.join('')) }
+    assert.deepEqual([await manual({}), await manual({ recorded: [split('HON', day(-2), 1907, 2000, { mode: 'DISMISSED' })] })], [false, true])
+    // and the 30% limit does not use it either: with the cash, FINE is 44% of what is known and 14% if HON were counted
+    const dismissed = [split('HON', day(-2), 1907, 2000, { mode: 'DISMISSED' })]
+    const three = [{ symbol: 'FINE', shares: 20 }, { symbol: 'OTH', shares: 15 }, { symbol: 'HON', shares: 100 }]
+    const action = async (route, symbol, holdings, more) => {
+      const w = spin({ holdings, advice: 'BUY', baselines: { FINE: 100, OTH: 100, HON: 100 }, ...more })
+      const [, body] = await calls(w, route, route === DAILY || route === PREMARKET ? 'GET' : 'POST', request({ symbol }))
+      return (route === DAILY || route === PREMARKET ? w.saved[symbol] : body).recommendation.action
+    }
+    for (const route of [DAILY, PREMARKET, 'app/api/analyze/route.ts']) {
+      assert.deepEqual([await action(route, 'FINE', three, {}), await action(route, 'FINE', three, { recorded: dismissed })], ['HOLD', 'BUY'], route)
+    }
+    // the value of the spun-off stock itself is unknown too, so it gets no BUY before the answer
+    const small = [{ symbol: 'FINE', shares: 400 }, { symbol: 'HON', shares: 10 }]
+    for (const route of [DAILY, PREMARKET, 'app/api/analyze/route.ts']) {
+      assert.deepEqual([await action(route, 'HON', small, {}), await action(route, 'HON', small, { recorded: dismissed })], ['HOLD', 'BUY'], route)
+    }
+  }
+
   // market page: no summary made with the wrong units
   {
     const row = (symbol, summary) => ({ symbol, analysis_date: day(-3), error: null, user_id: 'u1', portfolio_id: 'p1', result: { summary, analysedAt: new Date(now - 72 * HOUR).toISOString() } })
@@ -457,6 +507,9 @@ try {
     assert.deepEqual(await page({ tableError: MISSING }), [['FINE', 'TEN'], 0])
     const notice = hours => ({ stored: { TEN: ago(hours, { priceJump: { before: 1000, after: 100 } }), FINE: ago(1, { usedPrice: 100 }) } })
     assert.deepEqual([await page(notice(1)), await page(notice(90))], [[['FINE'], 0], [['FINE', 'TEN'], 0]], 'the summary behind a price notice is left out until a newer one exists')
+    // one failing source does not switch the other off
+    assert.deepEqual(await page({ ...notice(1), tableError: { code: '57014', message: 'x' } }), [['FINE'], 1])
+    assert.deepEqual(await page({ yahoo, storedError: { code: '57014', message: 'x' } }), [['FINE'], 1])
     assert.deepEqual(await page({ tableError: { code: '57014', message: 'x' } }), [['FINE', 'TEN'], 1], 'the page still opens and says the check failed')
   }
 } finally {

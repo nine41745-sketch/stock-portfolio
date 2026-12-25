@@ -225,7 +225,7 @@ export default function StockSplitPanel() {
       {pending.filter(split => split.unusual).map(split => (
         <div key={`${split.symbol}-${split.effective_date}`} className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4" data-testid={`stock-split-unusual-${split.symbol}`}>
           <p className="font-semibold text-amber-300">⚠️ {split.symbol} มีการปรับหุ้นในอัตราที่ไม่ปกติ ({split.numerator.toLocaleString('en-US')}:{split.denominator.toLocaleString('en-US')}) มีผล {split.effective_date}</p>
-          <p className="mt-1 text-sm text-gray-300">มักเป็นการแยกบริษัทลูก หรือรวมพาร์พร้อมแยกบริษัท ระบบจึงบอกไม่ได้ว่าจำนวนหุ้นเปลี่ยนไหม และยังให้คำแนะนำตามปกติ กรุณาเทียบจำนวนหุ้นกับแอปโบรกเกอร์</p>
+          <p className="mt-1 text-sm text-gray-300">มักเป็นการแยกบริษัทลูก หรือรวมพาร์พร้อมแยกบริษัท ระบบจึงบอกไม่ได้ว่าจำนวนหุ้นเปลี่ยนไหม ระหว่างยังไม่ตอบ ระบบถือว่าไม่รู้มูลค่าของหุ้นนี้ จึงอาจไม่แนะนำซื้อเพิ่มทั้งตัวนี้และตัวอื่น กรุณาเทียบจำนวนหุ้นกับแอปโบรกเกอร์</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" disabled={busy} onClick={() => { setDraft(current => ({ ...current, symbol: split.symbol, effective_date: split.effective_date })); setFormOpen(true) }} className={small}>จำนวนหุ้นเปลี่ยน กรอกอัตราจริง</button>
             <button type="button" disabled={busy} onClick={() => void check(request(split, 'DISMISSED'))} className={small}>จำนวนหุ้นไม่เปลี่ยน</button>

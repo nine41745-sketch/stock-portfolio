@@ -17,7 +17,7 @@ import { applyPortfolioAiClaimGuard } from '@/lib/portfolio-ai-claim-guard'
 import { loadLatestSyncedTrades } from '@/lib/synced-trade-context'
 import { resolveBuyingPower } from '@/lib/buying-power'
 import { isPriceFromBeforeJump, unknownShareSymbols, withPendingSplits } from '@/lib/stock-splits'
-import { loadLatestStoredAnalyses, loadSplitState, loadUncheckedJumps } from '@/lib/stock-splits-server'
+import { loadLatestStoredAnalyses, loadPriceJumps, loadSplitState } from '@/lib/stock-splits-server'
 import { loadTopupBudget } from '@/lib/topup-budget'
 
 interface RawNewsItem {
@@ -240,7 +240,8 @@ export async function POST(request: NextRequest) {
     if (marker?.result.priceJump && isPriceFromBeforeJump(marker.result.priceJump, marker.analysedAtMs, cp, Date.now())) {
       return NextResponse.json({ error: `ราคาของ ${symbol} ที่ได้ตอนนี้ยังเป็นราคาก่อนเปลี่ยนแรง ผลวิเคราะห์จะผิด กรุณาวิเคราะห์ใหม่หลังตลาดเปิด` }, { status: 409 })
     }
-    const marketValue = cp !== null ? cp * own.shares : null
+    const unvalued = unknownShareSymbols(splitState.pending)
+    const marketValue = cp !== null && !unvalued.includes(symbol) ? cp * own.shares : null
     const totalCost = own.cost_basis !== null ? own.cost_basis * own.shares : null
     const pnl = marketValue !== null && totalCost !== null ? marketValue - totalCost : null
     const pnlPct = pnl !== null && totalCost !== null && totalCost > 0 ? (pnl / totalCost) * 100 : null
@@ -275,11 +276,12 @@ export async function POST(request: NextRequest) {
     ])
 
     const earnings: EarningsStatus = earningsBySymbol[symbol] ?? { status: 'unknown', earnings: null }
-    // v1.46.0: หุ้นตัวอื่นที่จำนวนหรือราคาอาจคนละหน่วย = ไม่รู้มูลค่า
-    const otherJumps = await loadUncheckedJumps(serviceClient, splitScope, splitState, other => otherPrices[other])
-    for (const other of [...unknownShareSymbols(splitState.pending), ...otherJumps.keys()]) delete otherPrices[other]
+    // v1.46.0: หุ้นตัวอื่นที่จำนวนหรือราคาอาจคนละหน่วย = ไม่รู้มูลค่า (รวมถึงราคาเปลี่ยนแรงที่ Yahoo ยังไม่แจ้ง)
+    const paused = new Set(splitState.pending.filter(split => split.blocking).map(split => split.symbol))
+    const { jumps } = await loadPriceJumps(serviceClient, splitScope, splitState.recorded, otherSymbols.filter(other => !paused.has(other)), other => otherPrices[other])
+    for (const other of [...unvalued, ...jumps.keys()]) delete otherPrices[other]
     const missingOtherPrices = otherSymbols.filter((s: string) => otherPrices[s] === undefined)
-    const portfolioValueComplete = cp !== null && missingOtherPrices.length === 0
+    const portfolioValueComplete = marketValue !== null && missingOtherPrices.length === 0
     // v1.45.3: เฉพาะหุ้นที่รู้ราคา — ใช้ตรวจเพดานสัดส่วนเมื่อราคาบางตัวหาย
     let knownPortfolioValue = marketValue ?? 0
     for (const h of (allHoldings ?? []) as Array<{ symbol: string; shares: number }>) {

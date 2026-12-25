@@ -128,13 +128,15 @@ export function findPendingSplits(input: {
   const createdMs = Date.parse(input.holding.created_at ?? '')
   // รายการของวันแตกพาร์ที่ยังไม่มีเวลาอาจอยู่ฝั่งไหนก็ได้ จึงตรวจทั้งสองแบบ
   const everyId = ledger.map(row => row.id)
+  // และแบบนับเฉพาะรายการซื้อไว้ก่อน ซึ่งเป็นกรณีที่มีหุ้นก่อนแตกพาร์มากที่สุด
+  const buyIds = ledger.filter(row => row.transaction_type !== 'SELL').map(row => row.id)
 
   const missing: Array<SplitEvent & { unusual: boolean }> = []
   for (const split of own(input.providerSplits)) {
     if (!(splitEffectiveMs(split) <= input.nowMs)) continue
     if (recorded.some(row => daysApart(row.effective_date, split.effective_date) <= SPLIT_DATE_TOLERANCE_DAYS)) continue
     const earlier = applied.filter(row => row.effective_date < split.effective_date)
-    const heldInLedger = [[], everyId].some(trades_before =>
+    const heldInLedger = [[], everyId, buyIds].some(trades_before =>
       total(ledger.filter(row => tradedBeforeSplit(row, { ...split, trades_before })), earlier) > LEDGER_MATCH_TOLERANCE)
     const heldOutsideLedger = unexplained > LEDGER_MATCH_TOLERANCE && createdMs < splitEffectiveMs(split)
     if (!heldInLedger && !heldOutsideLedger) continue
@@ -149,8 +151,9 @@ export function findPendingSplits(input: {
   const after = (trades_before: string[]) => total(ledger, [...applied, ...real.map(split => ({ ...split, trades_before }))])
   const matches = (value: number) => Math.abs(input.holding.shares - value) <= LEDGER_MATCH_TOLERANCE
   const alreadyAdjusted = ledger.length > 0 && !matches(before) && (matches(after([])) || matches(after(everyId)))
-  // รู้จำนวนหลังแตกพาร์แน่ชัดเมื่อธุรกรรมตรงกับพอร์ต และรายการวันแตกพาร์ที่ไม่มีเวลาไม่ทำให้ผลต่างกัน
-  const certain = ledger.length > 0 && matches(before) && Math.abs(after([]) - after(everyId)) <= LEDGER_MATCH_TOLERANCE
+  // รู้จำนวนหลังแตกพาร์แน่ชัดเมื่อธุรกรรมตรงกับพอร์ต และไม่มีรายการวันแตกพาร์ที่ยังไม่รู้ว่าเกิดก่อนหรือหลัง
+  const undated = ledger.some(row => !row.executed_at && real.some(split => split.effective_date === row.trade_date))
+  const certain = ledger.length > 0 && matches(before) && !undated
   const adjusted_shares = alreadyAdjusted || !real.length ? input.holding.shares : certain ? after([]) : null
   return missing
     .map(split => ({ ...split, blocking: !split.unusual && !alreadyAdjusted, adjusted_shares }))
@@ -221,9 +224,19 @@ export function withPendingSplits<T extends { symbol: string; shares: number | s
   })
 }
 
-/** หุ้นที่รอยืนยันและไม่รู้จำนวนที่แท้จริง: ต้องถือว่าไม่รู้มูลค่า เพื่อให้เพดานสัดส่วนของหุ้นตัวอื่นตรวจแบบระวังไว้ก่อน */
+/** หุ้นที่ไม่รู้จำนวนที่แท้จริง (รอยืนยันแบบประมาณไม่ได้ หรืออัตราไม่ปกติ): ไม่นับมูลค่า เพื่อให้เพดานสัดส่วนตรวจแบบระวังไว้ก่อน */
 export function unknownShareSymbols(pending: readonly PendingSplit[]): string[] {
-  return [...new Set(pending.filter(split => split.blocking && split.adjusted_shares === null).map(split => split.symbol))]
+  return [...new Set(pending.filter(split => split.unusual || (split.blocking && split.adjusted_shares === null)).map(split => split.symbol))]
+}
+
+/** ผลที่วิเคราะห์ไว้หลังรอบหลังตลาดปิดล่าสุดด้วยราคาใกล้ราคาใหม่แล้ว = ยังใช้ได้ ไม่ทับด้วยป้ายราคาเปลี่ยนแรง */
+export function keepsNewerResult(
+  latest: { result: { priceJump?: unknown; usedPrice?: number | null }; analysedAtMs: number } | undefined,
+  baselineAtMs: number,
+  price: number,
+): boolean {
+  return Boolean(latest && !latest.result.priceJump && latest.analysedAtMs > baselineAtMs
+    && latest.result.usedPrice != null && !isSplitSizedJump(price, latest.result.usedPrice))
 }
 
 /** ราคาและจำนวนของไม้ล่าสุดในหน่วยหุ้นปัจจุบัน (ด่านกันซื้อซ้ำเทียบกับราคาวันนี้) */

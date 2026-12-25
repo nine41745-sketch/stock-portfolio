@@ -28,7 +28,7 @@ export default function StockSplitNotice({ pauses, checkFailed = false, unchecke
       )}
       {unusual.length > 0 && (
         <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-300" role="status" data-testid="stock-split-unusual">
-          ⚠️ {unusual.join(', ')} มีการปรับหุ้นในอัตราที่ไม่ปกติ (อาจแยกบริษัท) กรุณาเทียบจำนวนหุ้นกับแอปโบรกเกอร์{' '}
+          ⚠️ {unusual.join(', ')} มีการปรับหุ้นในอัตราที่ไม่ปกติ (อาจแยกบริษัท) กรุณาเทียบจำนวนหุ้นกับแอปโบรกเกอร์ ระหว่างยังไม่ตอบ ระบบถือว่าไม่รู้มูลค่าของหุ้นนี้ จึงอาจไม่แนะนำซื้อเพิ่ม{' '}
           <Link href="/transactions#stock-splits" className="font-semibold underline">ดูที่หน้าธุรกรรม</Link>
         </p>
       )}

@@ -73,24 +73,34 @@ async function loadAuthorized(): Promise<{ data: Authorized | null; status: numb
       const service = await createServiceClient()
       const held = (holdings ?? []).map(row => ({ symbol: String(row.symbol), shares: Number(row.shares), created_at: row.created_at as string | null }))
       const scope = { userId: user.id, portfolioId: portfolio.portfolioId }
-      const [state, stored] = await Promise.all([loadSplitState(service, scope, held), loadLatestStoredAnalyses(service, scope, symbols)])
+      // โหลดแยกกัน: ส่วนใดพังยังกรองด้วยอีกส่วน
+      const [state, stored] = await Promise.all([
+        loadSplitState(service, scope, held).catch(error => { console.error('[market-intelligence] stock split check failed', error); return null }),
+        loadLatestStoredAnalyses(service, scope, symbols).catch(error => { console.error('[market-intelligence] price notices unavailable', error); return null }),
+      ])
+      const recorded = state?.recorded ?? [], pending = state?.pending ?? [], unchecked = state?.unchecked ?? []
       const jumped = new Set<string>()
       const newest = new Map<string, number>()
       insightRows = rows.filter(row => {
         const symbol = String(row.symbol).toUpperCase()
         const analysedAt = getResultTimestamp(row.result as { analysedAt?: string }, `${row.analysis_date}T00:00:00+07:00`)
         newest.set(symbol, Math.max(newest.get(symbol) ?? 0, analysedAt))
-        if (splitPause(symbol, analysedAt, state.recorded, state.pending)) return false
+        if (splitPause(symbol, analysedAt, recorded, pending)) return false
         // ป้ายราคาเปลี่ยนแรงใหม่กว่าสรุปนี้ = สรุปใช้ราคาเดิม
-        const marker = stored.get(symbol)
+        const marker = stored?.get(symbol)
         return !(marker?.result.priceJump && marker.analysedAtMs > analysedAt)
       })
-      for (const [symbol, analysedAt] of newest) if (stored.get(symbol)?.result.priceJump && stored.get(symbol)!.analysedAtMs > analysedAt) jumped.add(symbol)
-      const waiting = [...new Set(state.pending.filter(split => split.blocking).map(split => split.symbol))]
+      for (const [symbol, analysedAt] of newest) {
+        const marker = stored?.get(symbol)
+        if (marker?.result.priceJump && marker.analysedAtMs > analysedAt) jumped.add(symbol)
+      }
+      const waiting = [...new Set(pending.filter(split => split.blocking).map(split => split.symbol))]
       const warnings = [
+        ...(state ? [] : ['ตรวจการแตกพาร์ไม่สำเร็จในรอบนี้ สรุปของหุ้นที่เพิ่งแตกพาร์อาจยังเป็นข้อมูลเดิม']),
+        ...(stored ? [] : ['ตรวจป้ายราคาเปลี่ยนแรงไม่สำเร็จในรอบนี้']),
         ...(waiting.length ? [`${waiting.join(', ')} แตกพาร์หรือรวมพาร์แล้วแต่ยังไม่ได้ยืนยันที่หน้าธุรกรรม จึงไม่แสดงสรุปของหุ้นนี้`] : []),
         ...(jumped.size ? [`ราคา ${[...jumped].join(', ')} เปลี่ยนแรงผิดปกติ จึงไม่แสดงสรุปเดิมจนกว่าจะวิเคราะห์ใหม่`] : []),
-        ...(state.unchecked.length ? [`ยังตรวจการแตกพาร์ของ ${state.unchecked.join(', ')} ไม่ได้ในรอบนี้`] : []),
+        ...(unchecked.length ? [`ยังตรวจการแตกพาร์ของ ${unchecked.join(', ')} ไม่ได้ในรอบนี้`] : []),
       ]
       if (warnings.length) splitWarning = warnings.join(' · ')
     } catch (error) {
