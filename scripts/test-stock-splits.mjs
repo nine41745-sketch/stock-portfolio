@@ -144,6 +144,15 @@ assert.deepEqual([[10, 1], [1, 10], [3, 2], [21, 20], [1323, 1000], [1.5, 1], [2
   const [row] = splits.withPendingSplits([{ symbol: 'TEN', shares: 15, cost_basis: 700 }], mixed)
   assert.equal(row.shares, 105)
   near(row.cost_basis * row.shares, 10500, 'money put in')
+  // the ledger does not explain the holding: it may already be 100 new shares, so never multiply again
+  const adjusted = (shares, ledger) => splits.findPendingSplits({ holding: { symbol: 'TEN', shares, created_at: '2025-01-05T00:00:00Z' }, providerSplits: [{ symbol: 'TEN', effective_date: '2026-06-10', numerator: 10, denominator: 1 }], recorded: [], ledger, nowMs: YEAR })
+  const bought = trade('BUY', 'TEN', 10, 1000, '2026-01-05')
+  assert.deepEqual([adjusted(100, []), adjusted(51, [trade('BUY', 'TEN', 1, 100, '2026-06-12')]), adjusted(30, [bought]), adjusted(15, [bought, trade('BUY', 'TEN', 5, 100, '2026-06-10')]), adjusted(10, [bought])].map(([item]) => [item.blocking, item.adjusted_shares]),
+    [[true, null], [true, null], [true, null], [true, null], [true, 100]])
+  assert.deepEqual([splits.withPendingSplits([{ symbol: 'TEN', shares: 100, cost_basis: 7 }], adjusted(100, [])), splits.unknownShareSymbols(adjusted(100, [])), splits.unknownShareSymbols(mixed)], [[{ symbol: 'TEN', shares: 100, cost_basis: 7 }], ['TEN'], []])
+  // before the open the quote may still be yesterday's close; the morning's notice stays until live prices arrive
+  const marked = Date.parse('2026-06-10T12:35:00Z'), stale = (price, at, jump = { after: 100 }) => splits.isPriceFromBeforeJump(jump, marked, price, Date.parse(at))
+  assert.deepEqual([stale(1000, '2026-06-10T13:00:00Z'), stale(null, '2026-06-10T13:00:00Z'), stale(104, '2026-06-10T13:00:00Z'), stale(1000, '2026-06-10T13:34:00Z'), stale(1000, '2026-06-10T13:35:00Z'), stale(1000, '2026-06-11T12:00:00Z')], [true, true, false, true, false, false])
   assert.deepEqual([[10, 100], [55, 100], [56, 100], [179, 100], [180, 100], [null, 100], [10, null], [10, 0]].map(([price, close]) => splits.isSplitSizedJump(price, close)), [true, true, false, false, true, false, false, false])
 }
 
@@ -174,12 +183,13 @@ assert.deepEqual([[10, 1], [1, 10], [3, 2], [21, 20], [1323, 1000], [1.5, 1], [2
 const HOUR = 3600_000
 const now = Date.now()
 const day = offset => new Date(now + offset * 24 * HOUR).toISOString().slice(0, 10)
-function world({ holdings, recorded = [], ledger = [], yahoo = {}, tableError = null, baselines = {}, prices = {}, rpc = {}, times = [] }) {
+function world({ holdings, recorded = [], ledger = [], yahoo = {}, tableError = null, baselines = {}, prices = {}, rpc = {}, times = [], stored = {} }) {
   const w = { saved: {}, prompts: [], runs: [], calls: [] }
   const tables = {
     holdings: holdings.map(row => ({ user_id: 'u1', portfolio_id: 'p1', created_at: '2020-01-01T00:00:00Z', ...row })),
     user_settings: [{ user_id: 'u1', portfolio_id: 'p1', dime_balance: 1000, monthly_topup_budget: 0 }],
     daily_analyses: Object.entries(baselines).map(([symbol, value]) => [symbol, typeof value === 'number' ? { lastClose: value, action: 'HOLD' } : value]).map(([symbol, { lastClose, action }]) => ({ user_id: 'u1', portfolio_id: 'p1', symbol, analysis_date: day(-1), error: null, result: { symbol, technical: { ...technical, lastClose }, recommendation: { action, buyConditions: '', sellConditions: '' }, summary: '', analysedAt: new Date(now - 24 * HOUR).toISOString() } })),
+    manual_latest_analyses: Object.entries(stored).map(([symbol, result]) => ({ user_id: 'u1', portfolio_id: 'p1', symbol, result, analysed_at: result.analysedAt })),
     portfolio_stock_splits: recorded.map(row => ({ user_id: 'u1', portfolio_id: 'p1', ...row })),
     portfolio_transaction_times: times.map(row => ({ user_id: 'u1', portfolio_id: 'p1', ...row })),
     portfolios: [{ id: 'p1', user_id: 'u1', name: 'A', is_default: true }],
@@ -255,6 +265,9 @@ try {
   const MISSING = { code: 'PGRST205', message: 'not found' }
   const held = [{ symbol: 'TEN', shares: 10 }, { symbol: 'FINE', shares: 100 }]
   const yahoo = { TEN: [[day(-2), 10, 1]] }
+  const known10 = [trade('BUY', 'TEN', 10, 100, day(-30))]
+  const inputOf = w => JSON.parse(w.prompts.find(prompt => /\nINPUT=/.test(prompt)).match(/\nINPUT=(\[.*\])$/s)[1])
+  const ago = (hours, more) => ({ analysedAt: new Date(now - hours * HOUR).toISOString(), ...more })
   const calls = async (w, file, method, req) => { globalThis.fetch = w.fetch; const response = await load(file, w.overrides)[method](req); return [response.status, await response.json()] }
   const DAILY = 'app/api/cron/daily-analyze/route.ts', PREMARKET = 'app/api/cron/premarket-analyze/route.ts', SPLITS = 'app/api/stock-splits/route.ts'
 
@@ -278,7 +291,7 @@ try {
 
   // scheduled run after the close
   {
-    const w = world({ holdings: held, yahoo, prices: { TEN: 100, FINE: 100 } })
+    const w = world({ holdings: held, yahoo, prices: { TEN: 100, FINE: 100 }, ledger: known10 })
     assert.equal((await calls(w, DAILY, 'GET', request()))[0], 200)
     assert.deepEqual(Object.keys(w.saved), ['FINE'], 'the unconfirmed stock gets no advice')
     assert.ok(!w.prompts.some(prompt => prompt.match(/\nINPUT=(\[.*\])$/s)?.[1].includes('"TEN"')), 'and is not sent to the AI')
@@ -291,6 +304,27 @@ try {
     const down = world({ holdings: held, yahoo: { TEN: 'fail', FINE: 'fail' } })
     await calls(down, DAILY, 'GET', request())
     assert.deepEqual(Object.keys(down.saved).sort(), ['FINE', 'TEN'], 'Yahoo being down does not stop the advice')
+    // the owner already typed 100 shares, but no ledger row proves it: neither 100 nor 1,000 may be assumed
+    const typed = world({ holdings: [{ symbol: 'TEN', shares: 100 }, { symbol: 'FINE', shares: 100 }], yahoo })
+    await calls(typed, DAILY, 'GET', request())
+    assert.deepEqual(inputOf(typed).map(item => [item.s, item.w ?? null]), [['FINE', null]])
+    // Yahoo is down and REV went from 2 to 20: name it, hide its old result, and do not weigh the others against it
+    const reverse = more => world({ holdings: [{ symbol: 'FINE', shares: 45 }, { symbol: 'REV', shares: 1000 }], yahoo: { REV: 'fail' }, baselines: { FINE: 100, REV: { lastClose: 2, action: 'BUY' } }, prices: { FINE: 100, REV: 20 }, ...more })
+    const blind = reverse()
+    await calls(blind, DAILY, 'GET', request())
+    assert.deepEqual([inputOf(blind).map(item => [item.s, item.w ?? null]), blind.saved.REV.priceJump, blind.saved.REV.recommendation.action, blind.runs[0].error_summary.includes('REV')], [[['FINE', null]], { before: 2, after: 20 }, 'HOLD', true])
+    // the same price change is fine when Yahoo answered, and when a recorded split explains it
+    for (const more of [{ yahoo: {} }, { recorded: [split('REV', day(-1), 1, 10, { created_at: new Date(now - HOUR).toISOString() })] }]) {
+      const fine = reverse(more)
+      await calls(fine, DAILY, 'GET', request())
+      assert.deepEqual([inputOf(fine).find(item => item.s === 'FINE').w, fine.saved.REV.priceJump], [18.4, undefined])
+    }
+    // another portfolio's history is not this one's
+    const other = reverse()
+    const from = other.db.from
+    other.db.from = table => { const query = from(table); if (table === 'daily_analyses') { const eq = query.eq; query.eq = (key, value) => eq(key, key === 'portfolio_id' ? 'p2' : value) } return query }
+    await calls(other, DAILY, 'GET', request())
+    assert.equal(other.saved.REV.priceJump, undefined)
   }
 
   // scheduled run before the open
@@ -312,10 +346,16 @@ try {
     const [item] = JSON.parse(w.prompts[0].match(/\nINPUT=(\[.*\])$/s)[1])
     assert.deepEqual([item.s, item.w ?? null], ['BIG', null], 'the weight is unknown, not 18%')
     // a split that Yahoo did report: its shares are already converted (10 -> 100 at 100), so the weight stays known
-    const known = world({ holdings: [{ symbol: 'BIG', shares: 45 }, { symbol: 'TEN', shares: 10 }], yahoo, baselines: { BIG: 100, TEN: 1000 }, prices: { BIG: 100, TEN: 100 } })
+    const known = world({ holdings: [{ symbol: 'BIG', shares: 45 }, { symbol: 'TEN', shares: 10 }], yahoo, baselines: { BIG: 100, TEN: 1000 }, prices: { BIG: 100, TEN: 100 }, ledger: known10 })
     await calls(known, PREMARKET, 'GET', request())
     const [weighed] = JSON.parse(known.prompts[0].match(/\nINPUT=(\[.*\])$/s)[1])
     assert.deepEqual([weighed.s, weighed.w], ['BIG', 31])
+    const typed = world({ holdings: [{ symbol: 'BIG', shares: 45 }, { symbol: 'TEN', shares: 100 }], yahoo, baselines: { BIG: 100, TEN: 1000 }, prices: { BIG: 100, TEN: 100 } })
+    await calls(typed, PREMARKET, 'GET', request())
+    assert.deepEqual(inputOf(typed).map(item => [item.s, item.w ?? null]), [['BIG', null]], 'typed by hand and not confirmed: unknown')
+    // a result the owner made at the new price is newer and valid; one made at the old price, an older one and an old notice are not
+    const kept = async result => Boolean((await (async () => { const w = world({ holdings: [{ symbol: 'LATE', shares: 10 }], baselines: { LATE: 1000 }, prices: { LATE: 390 }, stored: { LATE: result } }); await calls(w, PREMARKET, 'GET', request()); return w })()).saved.LATE?.priceJump)
+    assert.deepEqual([await kept(ago(2, { usedPrice: 400 })), await kept(ago(2, { usedPrice: 1000 })), await kept(ago(48, { usedPrice: 400 })), await kept(ago(2, { usedPrice: 400, priceJump: { before: 1000, after: 400 } })), await kept(ago(2, { usedPrice: null }))], [false, true, true, true, true])
   }
 
   // manual analysis
@@ -323,6 +363,17 @@ try {
     const [status, body] = await calls(world({ holdings: held, yahoo }), 'app/api/analyze/route.ts', 'POST', request({ symbol: 'TEN' }))
     assert.ok(status === 409 && body.error.includes('แตกพาร์แล้วแต่ยังไม่ได้ยืนยัน'))
     assert.equal((await calls(world({ holdings: held, yahoo }), 'app/api/analyze/route.ts', 'POST', request({ symbol: 'FINE' })))[0], 200)
+    // the notice of this morning is not replaced by a result made with yesterday's close
+    const real = Date.now, morning = Date.parse('2026-06-10T13:00:00Z')
+    const press = async (price, at) => {
+      const w = world({ holdings: [{ symbol: 'FINE', shares: 10 }], prices: { FINE: price }, stored: { FINE: { analysedAt: '2026-06-10T12:35:00Z', usedPrice: 100, priceJump: { before: 1000, after: 100 } } } })
+      Date.now = () => at
+      try { return [(await calls(w, 'app/api/analyze/route.ts', 'POST', request({ symbol: 'FINE' })))[0], w.prompts.length > 0] } finally { Date.now = real }
+    }
+    assert.deepEqual([await press(1000, morning), await press(100, morning), await press(1000, morning + HOUR)], [[409, false], [200, true], [200, true]])
+    // the weight of this stock is unknown while another one may be counted in the wrong unit
+    const weight = async more => { const w = world({ holdings: [{ symbol: 'FINE', shares: 45 }, { symbol: 'REV', shares: 1000 }], baselines: { REV: 2 }, prices: { FINE: 100, REV: 20 }, ...more }); await calls(w, 'app/api/analyze/route.ts', 'POST', request({ symbol: 'FINE' })); return /18\.4\d*%/.test(w.prompts.join('')) }
+    assert.deepEqual([await weight({}), await weight({ yahoo: { REV: 'fail' } }), await weight({ yahoo: { REV: [[day(-2), 1, 10]] } })], [true, false, false])
   }
 
   // saving, undoing and error messages
@@ -404,6 +455,8 @@ try {
     assert.deepEqual(await page({ yahoo }), [['FINE'], 1], 'waiting for confirmation')
     assert.deepEqual(await page({ recorded: [split('TEN', day(-2), 10, 1)] }), [['FINE'], 0], 'summary older than the split')
     assert.deepEqual(await page({ tableError: MISSING }), [['FINE', 'TEN'], 0])
+    const notice = hours => ({ stored: { TEN: ago(hours, { priceJump: { before: 1000, after: 100 } }), FINE: ago(1, { usedPrice: 100 }) } })
+    assert.deepEqual([await page(notice(1)), await page(notice(90))], [[['FINE'], 0], [['FINE', 'TEN'], 0]], 'the summary behind a price notice is left out until a newer one exists')
     assert.deepEqual(await page({ tableError: { code: '57014', message: 'x' } }), [['FINE', 'TEN'], 1], 'the page still opens and says the check failed')
   }
 } finally {

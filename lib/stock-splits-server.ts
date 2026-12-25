@@ -4,7 +4,8 @@ import { cacheGet, cacheSet } from '@/lib/cache'
 import type { SplitEvent } from '@/lib/performance'
 import { toHistorySymbol } from '@/lib/provider-symbol'
 import type { DetailedAnalysisResult } from '@/types'
-import { findPendingSplits, type PendingSplit, type RecordedSplit, type SplitHolding, type SplitLedgerRow } from '@/lib/stock-splits'
+import { getResultTimestamp } from '@/lib/latest-analysis'
+import { findPendingSplits, isSplitSizedJump, splitPause, type PendingSplit, type RecordedSplit, type SplitHolding, type SplitLedgerRow } from '@/lib/stock-splits'
 
 const yahooFinance = new YahooFinance()
 const PROVIDER_DEADLINE_MS = 4_000
@@ -97,11 +98,58 @@ export async function loadUndatedTrades(service: SupabaseClient, scope: SplitSco
   return rows.filter(row => !row.executed_at).map(({ id, transaction_type, shares, created_at }) => ({ id, transaction_type, shares, created_at }))
 }
 
+export interface StoredAnalysis { result: DetailedAnalysisResult; analysedAtMs: number }
+
+/** ผลล่าสุดนอกรอบหลังตลาดปิด (เจ้าของกดวิเคราะห์เอง รอบก่อนตลาดเปิด หรือป้ายราคาเปลี่ยนแรง) */
+export async function loadLatestStoredAnalyses(service: SupabaseClient, scope: SplitScope, symbols: readonly string[]): Promise<Map<string, StoredAnalysis>> {
+  if (!symbols.length) return new Map()
+  let query = service.from('manual_latest_analyses').select('symbol, result, analysed_at').eq('user_id', scope.userId).in('symbol', [...symbols])
+  if (scope.portfolioId) query = query.eq('portfolio_id', scope.portfolioId)
+  const { data, error } = await query
+  if (error) throw new Error(`load latest stored analyses: ${error.message}`)
+  return new Map((data ?? []).filter(row => row.result).map(row => {
+    const result = row.result as DetailedAnalysisResult
+    return [String(row.symbol).toUpperCase(), { result, analysedAtMs: getResultTimestamp(result, String(row.analysed_at)) }]
+  }))
+}
+
+export interface UncheckedJump { jump: { before: number; after: number }; baseline: DetailedAnalysisResult }
+
+/** หุ้นที่ถาม Yahoo ไม่สำเร็จและราคาห่างจากรอบหลังตลาดปิดล่าสุดขนาดการแตกพาร์: จำนวนหุ้นกับราคาอาจคนละหน่วย จึงถือว่าไม่รู้มูลค่า */
+export async function loadUncheckedJumps(
+  service: SupabaseClient,
+  scope: SplitScope,
+  state: Pick<SplitState, 'recorded' | 'unchecked'>,
+  priceOf: (symbol: string) => number | null | undefined,
+): Promise<Map<string, UncheckedJump>> {
+  const jumps = new Map<string, UncheckedJump>()
+  if (!state.unchecked.length) return jumps
+  let query = service.from('daily_analyses').select('symbol, result, analysis_date').eq('user_id', scope.userId).in('symbol', state.unchecked)
+    .is('error', null).order('analysis_date', { ascending: false }).limit(500)
+  if (scope.portfolioId) query = query.eq('portfolio_id', scope.portfolioId)
+  const { data, error } = await query
+  if (error) throw new Error(`load previous analyses for unchecked splits: ${error.message}`)
+  const seen = new Set<string>()
+  for (const row of data ?? []) {
+    const symbol = String(row.symbol).toUpperCase()
+    const baseline = row.result as DetailedAnalysisResult | null
+    if (seen.has(symbol) || !baseline?.technical) continue
+    seen.add(symbol)
+    const before = baseline.technical.lastClose
+    const after = priceOf(symbol)
+    // ราคาเปลี่ยนเพราะการแตกพาร์ที่บันทึกแล้ว = จำนวนหุ้นถูกปรับแล้ว
+    if (before == null || after == null || !isSplitSizedJump(after, before)) continue
+    if (splitPause(symbol, getResultTimestamp(baseline, `${row.analysis_date}T00:00:00+07:00`), state.recorded, [])) continue
+    jumps.set(symbol, { jump: { before, after }, baseline })
+  }
+  return jumps
+}
+
 // v1.46.0: ผลเดิมใช้กับราคาใหม่ไม่ได้ จึงทับด้วยเครื่องหมาย priceJump ให้หน้าจอซ่อนและขึ้นป้าย (วิเคราะห์ใหม่รอบถัดไปหรือกดเองจะมาแทน)
 // ข้อความทั้งหมดเป็นข้อความคงที่ของระบบ ไม่มีข้อความจาก AI
 // เก็บเป็น "ถือต่อ" และไม่มีตัวเลขซื้อขาย เพื่อให้แอปรุ่นก่อนที่ไม่รู้จักเครื่องหมายนี้ไม่แสดงคำสั่งซื้อขายเดิม
 export async function savePriceJump(service: SupabaseClient, scope: SplitScope, symbol: string, baseline: DetailedAnalysisResult, jump: { before: number; after: number }) {
-  const text = `ราคาเปลี่ยนจาก $${jump.before} เป็น $${jump.after} อาจเป็นการแตกพาร์/รวมพาร์หรือข่าวสำคัญ ผลวิเคราะห์เดิมจึงใช้ไม่ได้ กรุณาตรวจกับแอปโบรกเกอร์แล้ววิเคราะห์ใหม่`
+  const text = `ราคาเปลี่ยนจาก $${jump.before} เป็น $${jump.after} อาจเป็นการแตกพาร์/รวมพาร์หรือข่าวสำคัญ ผลวิเคราะห์เดิมจึงใช้ไม่ได้ กรุณาตรวจกับแอปโบรกเกอร์แล้ววิเคราะห์ใหม่หลังตลาดเปิด`
   const analysedAt = new Date().toISOString()
   const marker: DetailedAnalysisResult = {
     symbol,

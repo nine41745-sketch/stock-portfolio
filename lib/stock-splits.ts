@@ -36,7 +36,8 @@ export interface PendingSplit extends SplitEvent {
   // true = อัตราไม่ปกติ (แยกบริษัทลูก หรือรวมพาร์พร้อมแยกบริษัท) ระบบไม่รู้ว่าจำนวนหุ้นเปลี่ยนไหม แจ้งให้ตรวจกับโบรกเกอร์เท่านั้น
   unusual: boolean
   // จำนวนหุ้นที่ควรเป็นหลังแตกพาร์ทุกครั้งที่รออยู่ ใช้นับน้ำหนักในพอร์ตระหว่างรอยืนยัน
-  adjusted_shares: number
+  // null = ธุรกรรมอธิบายหุ้นในพอร์ตไม่ครบ เจ้าของอาจแก้จำนวนไปแล้วหรือยังก็ได้ จึงไม่คูณอัตราให้และถือว่าไม่รู้มูลค่า
+  adjusted_shares: number | null
 }
 
 // PRICE_JUMP = รอบก่อนตลาดเปิดพบราคาเปลี่ยนแรงผิดปกติ ผลเดิมใช้ไม่ได้จนกว่าจะวิเคราะห์ใหม่
@@ -148,9 +149,9 @@ export function findPendingSplits(input: {
   const after = (trades_before: string[]) => total(ledger, [...applied, ...real.map(split => ({ ...split, trades_before }))])
   const matches = (value: number) => Math.abs(input.holding.shares - value) <= LEDGER_MATCH_TOLERANCE
   const alreadyAdjusted = ledger.length > 0 && !matches(before) && (matches(after([])) || matches(after(everyId)))
-  const ratio = real.reduce((value, split) => value * split.numerator / split.denominator, 1)
-  const estimate = after([]) + unexplained * ratio
-  const adjusted_shares = alreadyAdjusted || !real.length ? input.holding.shares : estimate > 0 ? estimate : input.holding.shares * ratio
+  // รู้จำนวนหลังแตกพาร์แน่ชัดเมื่อธุรกรรมตรงกับพอร์ต และรายการวันแตกพาร์ที่ไม่มีเวลาไม่ทำให้ผลต่างกัน
+  const certain = ledger.length > 0 && matches(before) && Math.abs(after([]) - after(everyId)) <= LEDGER_MATCH_TOLERANCE
+  const adjusted_shares = alreadyAdjusted || !real.length ? input.holding.shares : certain ? after([]) : null
   return missing
     .map(split => ({ ...split, blocking: !split.unusual && !alreadyAdjusted, adjusted_shares }))
     .sort((a, b) => a.effective_date.localeCompare(b.effective_date))
@@ -214,10 +215,15 @@ export function withPendingSplits<T extends { symbol: string; shares: number | s
 ): T[] {
   return rows.map(row => {
     const adjusted = pending.find(split => split.blocking && split.symbol === String(row.symbol).toUpperCase())?.adjusted_shares
-    if (adjusted === undefined) return row
+    if (adjusted == null) return row // null: จำนวนหุ้นไม่แน่ชัด ผู้เรียกต้องไม่นับมูลค่า (ดู unknownShareSymbols)
     const cost = row.cost_basis == null ? row.cost_basis : Number(row.cost_basis) * Number(row.shares) / adjusted
     return { ...row, shares: adjusted, cost_basis: cost }
   })
+}
+
+/** หุ้นที่รอยืนยันและไม่รู้จำนวนที่แท้จริง: ต้องถือว่าไม่รู้มูลค่า เพื่อให้เพดานสัดส่วนของหุ้นตัวอื่นตรวจแบบระวังไว้ก่อน */
+export function unknownShareSymbols(pending: readonly PendingSplit[]): string[] {
+  return [...new Set(pending.filter(split => split.blocking && split.adjusted_shares === null).map(split => split.symbol))]
 }
 
 /** ราคาและจำนวนของไม้ล่าสุดในหน่วยหุ้นปัจจุบัน (ด่านกันซื้อซ้ำเทียบกับราคาวันนี้) */
@@ -311,6 +317,18 @@ export function isSplitSizedJump(price: number | null | undefined, previousClose
   if (!(typeof price === 'number' && price > 0) || !(typeof previousClose === 'number' && previousClose > 0)) return false
   const ratio = price / previousClose
   return ratio <= 0.55 || ratio >= 1.8
+}
+
+const US_TIME = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+// เผื่อให้ราคาแรกของวันมาถึงผู้ให้บริการราคา
+const LIVE_PRICE_FROM = '09:35'
+
+/**
+ * ก่อนตลาดเปิด ราคาสดอาจยังเป็นราคาปิดของวันก่อน (ราคาก่อนแตกพาร์) ผลที่ใช้ราคานั้นต้องไม่มาแทนป้ายราคาเปลี่ยนแรงของเช้าวันเดียวกัน
+ */
+export function isPriceFromBeforeJump(jump: { after: number }, markedAtMs: number, price: number | null, nowMs: number): boolean {
+  if (US_DATE.format(markedAtMs) !== US_DATE.format(nowMs) || US_TIME.format(nowMs) >= LIVE_PRICE_FROM) return false
+  return price === null || isSplitSizedJump(price, jump.after)
 }
 
 export class SplitValidationError extends Error {}

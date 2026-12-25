@@ -43,7 +43,7 @@ const NEEDS = { select: ['SELECT'], insert: ['INSERT'], update: ['SELECT', 'UPDA
 // Database functions the signed-in role may call; every other one is for the server client.
 const USER_RPC = ['get_track_record']
 // Helpers that receive the server client as a parameter; their callers must pass one.
-const SERVER_HELPERS = ['recordCronRuns', 'loadLatestSyncedTrades', 'loadRecordedSplits', 'loadSplitState', 'withTradeTimes', 'loadUndatedTrades', 'savePriceJump']
+const SERVER_HELPERS = ['recordCronRuns', 'loadLatestSyncedTrades', 'loadRecordedSplits', 'loadSplitState', 'withTradeTimes', 'loadUndatedTrades', 'savePriceJump', 'loadLatestStoredAnalyses', 'loadUncheckedJumps']
 const SERVER_PARAMS = { 'lib/cron-run-status.ts': ['client'], 'lib/synced-trade-context.ts': ['serviceClient'], 'lib/stock-splits-server.ts': ['service'] }
 
 const BUILT_IN = /^(?:Array|Buffer|Object|\w+Array)$/

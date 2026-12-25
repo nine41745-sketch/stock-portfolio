@@ -23,7 +23,7 @@ export default function StockSplitNotice({ pauses, checkFailed = false, unchecke
       )}
       {priceJump && (
         <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-300" role="status" data-testid="stock-split-price-jump">
-          ⚠️ ราคา {priceJump} เปลี่ยนแรงผิดปกติจากวันก่อน อาจเป็นการแตกพาร์/รวมพาร์หรือข่าวสำคัญ จึงซ่อนผลวิเคราะห์เดิมไว้ กรุณาตรวจกับแอปโบรกเกอร์แล้ววิเคราะห์ใหม่
+          ⚠️ ราคา {priceJump} เปลี่ยนแรงผิดปกติจากวันก่อน อาจเป็นการแตกพาร์/รวมพาร์หรือข่าวสำคัญ จึงซ่อนผลวิเคราะห์เดิมไว้ กรุณาตรวจกับแอปโบรกเกอร์แล้ววิเคราะห์ใหม่หลังตลาดเปิด
         </p>
       )}
       {unusual.length > 0 && (

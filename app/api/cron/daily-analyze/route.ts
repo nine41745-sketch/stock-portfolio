@@ -14,8 +14,8 @@ import { applyPortfolioAiClaimGuard } from '@/lib/portfolio-ai-claim-guard'
 import { loadLatestSyncedTrades } from '@/lib/synced-trade-context'
 import { barFreshnessItem, hoursSinceLastSessionClose, isPostCloseRunWindow, lastCompletedSessionDate, summarizeStaleBars } from '@/lib/market-status'
 import { resolveBuyingPower } from '@/lib/buying-power'
-import { withPendingSplits } from '@/lib/stock-splits'
-import { loadSplitState } from '@/lib/stock-splits-server'
+import { unknownShareSymbols, withPendingSplits } from '@/lib/stock-splits'
+import { loadSplitState, loadUncheckedJumps, savePriceJump } from '@/lib/stock-splits-server'
 import { buildCronRunRow, recordCronRuns } from '@/lib/cron-run-status'
 
 export const dynamic = 'force-dynamic'
@@ -166,10 +166,13 @@ export async function GET(request: NextRequest) {
       ])
       if (settingsResponse.error) throw new Error(`load user settings: ${settingsResponse.error.message}`)
       const buyingPower = resolveBuyingPower(settingsResponse.data?.dime_balance)
+      // v1.46.0: จำนวนหุ้นไม่แน่ชัด หรือ Yahoo ตรวจไม่ได้แล้วราคาเปลี่ยนขนาดการแตกพาร์ = ไม่รู้มูลค่า ไม่อย่างนั้นน้ำหนักของหุ้นตัวอื่นเพี้ยน
+      const uncheckedJumps = await loadUncheckedJumps(supabase, scope, splitState, symbol => quotes[symbol]?.price)
+      const unknownValue = new Set([...unknownShareSymbols(splitState.pending), ...uncheckedJumps.keys()])
 
       const holdings: HoldingWithPrice[] = rawHoldings.map((h: any) => {
         const q = quotes[h.symbol]
-        const price = q?.price ?? null
+        const price = unknownValue.has(String(h.symbol).toUpperCase()) ? null : q?.price ?? null
         const shares = Number(h.shares)
         const costBasis = h.cost_basis != null ? Number(h.cost_basis) : null
         const marketValue = price != null ? price * shares : null
@@ -207,8 +210,13 @@ export async function GET(request: NextRequest) {
         ? null
         : totalPortfolioValue + Math.max(0, buyingPower)
 
-      const pendingHoldings = holdings.filter(h => !alreadyAnalyzedSymbols.has(h.symbol) && !splitPaused.has(h.symbol.toUpperCase()))
+      const pendingHoldings = holdings.filter(h => !alreadyAnalyzedSymbols.has(h.symbol) && !splitPaused.has(h.symbol.toUpperCase()) && !uncheckedJumps.has(h.symbol.toUpperCase()))
       skipped = holdings.length - pendingHoldings.length
+      for (const [symbol, { jump, baseline }] of uncheckedJumps) {
+        errors.push(`${symbol}: stock split check unavailable and price moved like a split; previous result hidden`)
+        const { error } = await savePriceJump(supabase, scope, symbol, baseline, jump)
+        if (error) { failed++; errors.push(`${symbol}: ${error.message}`) }
+      }
       // v1.45.2: ถามราคาไม่ทันเวลาของรอบ = ไม่วิเคราะห์และไม่บันทึกผล (คำแนะนำที่ไม่มีราคาไม่ผ่านการตรวจเงินสด/เพดาน) นับเป็นไม่สำเร็จ
       const notReached = pendingHoldings.filter(h => !quotes[h.symbol.trim().toUpperCase()])
       if (notReached.length) {

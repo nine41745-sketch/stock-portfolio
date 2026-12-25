@@ -15,8 +15,8 @@ import { applyRecentTradeExecutionGuard } from '@/lib/analysis-execution-guard'
 import { applyPortfolioAiClaimGuard } from '@/lib/portfolio-ai-claim-guard'
 import { loadLatestSyncedTrades } from '@/lib/synced-trade-context'
 import { resolveBuyingPower } from '@/lib/buying-power'
-import { isSplitSizedJump, splitPause, withPendingSplits } from '@/lib/stock-splits'
-import { loadSplitState, savePriceJump } from '@/lib/stock-splits-server'
+import { isSplitSizedJump, splitPause, unknownShareSymbols, withPendingSplits } from '@/lib/stock-splits'
+import { loadLatestStoredAnalyses, loadSplitState, savePriceJump } from '@/lib/stock-splits-server'
 import { buildCronRunRow, recordCronRuns, thaiDateString } from '@/lib/cron-run-status'
 import { DetailedAnalysisResult, HoldingWithPrice, NewsItem } from '@/types'
 
@@ -200,6 +200,8 @@ export async function GET(request: NextRequest) {
         priceJumps.set(symbol, { before, after })
         priceMap.set(symbol, null)
       }
+      for (const symbol of unknownShareSymbols(splitState.pending)) priceMap.set(symbol, null)
+      const latestStored = await loadLatestStoredAnalyses(supabase, { userId, portfolioId }, [...priceJumps.keys()])
       const knownPortfolioValue: number = rawHoldings.reduce((sum: number, h: any) => sum + (priceMap.get(String(h.symbol).toUpperCase()) ?? 0) * Number(h.shares), 0)
       const totalPortfolioValue = symbols.every(s => priceMap.get(s) != null) ? knownPortfolioValue : null
       const investablePortfolioValue = totalPortfolioValue === null ? null : totalPortfolioValue + Math.max(0, buyingPower)
@@ -217,6 +219,13 @@ export async function GET(request: NextRequest) {
         }
         const jump = priceJumps.get(symbol)
         if (jump) {
+          // เจ้าของวิเคราะห์เองหลังรอบล่าสุดด้วยราคาที่ใกล้ราคานี้แล้ว = ผลนั้นยังใช้ได้ ไม่ทับด้วยป้าย
+          const latest = latestStored.get(symbol)
+          if (latest && !latest.result.priceJump && latest.analysedAtMs > (baselineTime.get(symbol) ?? 0)
+            && latest.result.usedPrice != null && !isSplitSizedJump(jump.after, latest.result.usedPrice)) {
+            errors.push(`${symbol}: price moved like a stock split; kept the newer result`)
+            continue
+          }
           errors.push(`${symbol}: price moved like a stock split; previous result hidden`)
           const { error } = await savePriceJump(supabase, { userId, portfolioId }, symbol, baseline, jump)
           if (error) { failed++; errors.push(`${symbol}: ${error.message}`) }
