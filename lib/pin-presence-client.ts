@@ -81,9 +81,11 @@ export function markTabUnlocked() {
 }
 
 // เรียกเมื่อแท็บนี้ถูกล็อก
+// ลบเครื่องหมายของแท็บด้วย ไม่อย่างนั้นกด F5 ระหว่างคำสั่งล็อกยังไม่สำเร็จจะใช้การปลดล็อกเดิมต่อได้
 export function forgetTabUnlock() {
   unlocked = false
   dropTabLock()
+  try { sessionStorage.removeItem(MARKER_KEY) } catch { /* storage ปิดอยู่: ไม่มีเครื่องหมายให้ลบ */ }
 }
 
 // เรียกตอนหน้าที่ต้องใช้ PIN เริ่มทำงาน: true = ใช้การปลดล็อกเดิมต่อได้

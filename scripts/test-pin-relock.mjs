@@ -10,7 +10,7 @@ const { NextRequest, NextResponse } = require('next/server')
 const read = file => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n')
 
 function load(file, mocks = {}, globals = {}) {
-  const js = ts.transpileModule(read(file), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText
+  const js = ts.transpileModule(read(file), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true, jsx: ts.JsxEmit.ReactJSX } }).outputText
   const mod = { exports: {} }
   const need = name => {
     if (name in mocks) return mocks[name]
@@ -151,8 +151,17 @@ const activityRoute = signedIn => load('app/api/pin/activity/route.ts', {
   assert.equal(right.status, 200)
   assert.ok(right.cookies.get(SESSION)?.value && right.cookies.get(ACTIVITY)?.value, 'a right PIN issues both cookies')
   assert.deepEqual(attempts, [['record_pin_attempt', false], ['record_pin_attempt', true]], 'attempt counting is unchanged')
-  const setup = read('app/api/pin/setup/route.ts')
-  assert.ok(setup.includes('await setPinUnlockCookies(response.cookies, user.id,'), 'first-time setup issues both cookies too')
+  const setup = load('app/api/pin/setup/route.ts', {
+    '@/lib/supabase/server': {
+      createClient: async () => ({ auth: auth(user) }),
+      createServiceClient: async () => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }), insert: async () => ({ error: null }) }) }),
+    },
+    '@/lib/pin': { isValidPinFormat: pin => /^\d{6}$/.test(pin), hashPin: async () => ({ hash: 'h', salt: 's' }) },
+    '@/lib/pin-session': pinSession,
+  })
+  const created = await setup.POST(new NextRequest('http://localhost/api/pin/setup', { method: 'POST', body: JSON.stringify({ pin: '111111', confirmPin: '111111' }) }))
+  assert.equal(created.status, 200)
+  assert.ok(created.cookies.get(SESSION)?.value && created.cookies.get(ACTIVITY)?.value, 'first-time setup issues both cookies too')
 }
 {
   const { proxy } = load('proxy.ts', {
@@ -268,6 +277,17 @@ const settle = () => new Promise(r => setImmediate(r))
 }
 {
   held.length = 0
+  const session = storage()
+  const first = tab({ session })
+  first.client.markTabUnlocked(); await settle(); await first.close()
+  const reopened = tab({ session, navigationType: 'back_forward' })
+  assert.equal(await reopened.client.resumeTabUnlock(), false)
+  reopened.client.forgetTabUnlock()
+  await reopened.close()
+  assert.equal(await tab({ session, navigationType: 'reload' }).client.resumeTabUnlock(), false, 'refresh while the lock request is pending or failing')
+}
+{
+  held.length = 0
   const old = tab({ locks: false })
   old.client.markTabUnlocked(); await settle()
   assert.equal(await tab({ locks: false }).client.resumeTabUnlock(), false, 'no Web Locks → ask for the PIN')
@@ -283,7 +303,69 @@ const settle = () => new Promise(r => setImmediate(r))
   assert.equal(presence.idlePhase(a.client.lastActivity(), Date.now()), 'expired')
 }
 
-// --- 5. wiring ---
+// --- 5. the lock component: what it really does ---
+async function mount({ resumed = true, idleMinutes = 0, lockStatus = 200, activityStatus = 200 } = {}) {
+  const calls = [], routes = [], listeners = {}, timers = []
+  let activity = clock - idleMinutes * 60_000, recorded = 0, forgotten = 0, effect
+  const target = { addEventListener: (type, fn) => { listeners[type] = fn }, removeEventListener: type => { delete listeners[type] } }
+  const component = load('components/auth/InactivityPinLock.tsx', {
+    react: { useState: initial => [typeof initial === 'function' ? initial() : initial, () => {}], useEffect: fn => { effect = fn } },
+    'react/jsx-runtime': { jsx: () => null, jsxs: () => null },
+    'next/navigation': { useRouter: () => ({ replace: url => routes.push(url), refresh: () => {} }) },
+    '@/lib/pin-presence': presence,
+    '@/lib/pin-presence-client': {
+      isTabUnlocked: () => false, lastActivity: () => activity, forgetTabUnlock: () => { forgotten++ },
+      recordActivity: () => { recorded++; activity = clock }, resumeTabUnlock: async () => resumed,
+    },
+  }, {
+    window: target, document: target, console: { error: () => {} },
+    fetch: async url => { calls.push(url); const status = url === '/api/pin/lock' ? lockStatus : activityStatus; return { status, ok: status < 300 } },
+    setTimeout: (fn, ms) => timers.push({ fn, ms }), clearTimeout: () => {}, setInterval: () => 0, clearInterval: () => {},
+  })
+  component.default()
+  effect()
+  await settle()
+  return { calls, routes, listeners, timers, recorded: () => recorded, forgotten: () => forgotten, idle: m => { activity = clock - m * 60_000 } }
+}
+{
+  const reopened = await mount({ resumed: false })
+  assert.deepEqual(reopened.calls, ['/api/pin/lock'], 'a reopened app tells the server to lock')
+  assert.deepEqual(reopened.routes, ['/pin'])
+  assert.equal(reopened.forgotten(), 1)
+  assert.equal(reopened.listeners.keydown, undefined, 'no activity is counted on a tab that is locking')
+
+  const stale = await mount({ idleMinutes: 16 })
+  assert.deepEqual(stale.calls, ['/api/pin/lock'], 'already idle too long when the page starts')
+
+  const back = await mount()
+  assert.deepEqual(back.calls, [])
+  back.idle(16)
+  back.listeners.touchstart()
+  await settle()
+  assert.deepEqual(back.calls, ['/api/pin/lock'], 'the first touch after a long pause locks instead of renewing')
+  assert.equal(back.recorded(), 0)
+  assert.equal(back.timers.length, 0)
+
+  const active = await mount()
+  active.listeners.keydown()
+  assert.equal(active.recorded(), 1)
+  active.timers[0].fn()
+  await settle()
+  assert.deepEqual(active.calls, ['/api/pin/activity'], 'real use renews the server time')
+  assert.deepEqual(active.routes, [])
+
+  const refused = await mount({ activityStatus: 401 })
+  refused.listeners.keydown()
+  refused.timers[0].fn()
+  await settle()
+  assert.deepEqual(refused.calls, ['/api/pin/activity', '/api/pin/lock'], 'the server says locked → the screen follows')
+
+  const offline = await mount({ resumed: false, lockStatus: 500 })
+  assert.deepEqual(offline.routes, [], 'stays covered while the lock request fails')
+  assert.equal(offline.timers[0].ms, 5000, 'and tries again')
+}
+
+// --- 6. wiring ---
 const OPEN_PAGES = new Set(['app/page.tsx', 'app/login/page.tsx', 'app/pin/page.tsx', 'app/imports/page.tsx'])
 const pages = fs.readdirSync('app', { recursive: true }).map(file => path.posix.join('app', String(file).replace(/\\/g, '/'))).filter(file => file.endsWith('/page.tsx'))
 assert.ok(pages.length >= 16)
