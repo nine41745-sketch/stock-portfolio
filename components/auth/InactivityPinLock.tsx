@@ -1,59 +1,110 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { AUTO_PIN_LOCK_MS, AUTO_PIN_LOCK_WARN_MS } from '@/lib/constants'
+import { idlePhase } from '@/lib/pin-presence'
+import { forgetTabUnlock, isTabUnlocked, lastActivity, recordActivity, resumeTabUnlock } from '@/lib/pin-presence-client'
 
-// ล็อกเฉพาะชั้น PIN เมื่อไม่มีการใช้งาน โดยคง Supabase/Gmail session เดิมไว้
-// ผู้ใช้จึงกลับเข้า Portfolio ได้ด้วย PIN อย่างเดียว ไม่ต้องกรอกอีเมลใหม่
+// ล็อกเฉพาะชั้น PIN โดยคง Supabase/Gmail session เดิมไว้ — ผู้ใช้กลับเข้า Portfolio ได้ด้วย PIN อย่างเดียว
+// ล็อกเมื่อ (1) ไม่มีการใช้งาน 15 นาที (นับรวมทุกแท็บ; เซิร์ฟเวอร์บังคับเองอีกชั้นใน lib/pin-session.ts)
+// หรือ (2) เปิดแอปใหม่หลังปิดแท็บของแอปครบทุกแท็บ (เซิร์ฟเวอร์รู้เองไม่ได้ หน้านี้จึงเป็นคนสั่งล็อก)
+const HEARTBEAT_MS = 30_000
+let lastSent = 0
+
 export default function InactivityPinLock() {
   const router = useRouter()
+  // false ตอนโหลดหน้าใหม่ = บังหน้าจอไว้จนกว่าจะรู้ว่าใช้การปลดล็อกเดิมต่อได้; เปลี่ยนหน้าในแอปเป็น true อยู่แล้ว
+  const [verified, setVerified] = useState(isTabUnlocked)
   const [warn, setWarn] = useState(false)
-  const lockingRef = useRef(false)
 
   useEffect(() => {
-    let lockTimer: ReturnType<typeof setTimeout>
-    let warnTimer: ReturnType<typeof setTimeout>
+    let stopped = false
+    let ready = false
+    let locking = false
+    let checkTimer: ReturnType<typeof setInterval> | undefined
     let retryTimer: ReturnType<typeof setTimeout> | undefined
+    let beatTimer: ReturnType<typeof setTimeout> | undefined
 
     async function lockPortfolio() {
-      if (lockingRef.current) return
-      lockingRef.current = true
+      locking = true
+      forgetTabUnlock()
+      setVerified(false)
       try {
         const res = await fetch('/api/pin/lock', { method: 'POST', cache: 'no-store' })
-        if (!res.ok) throw new Error(`PIN lock failed: ${res.status}`)
+        // 401 = หมด login แล้ว ไม่มีอะไรให้ล็อก ไปหน้า /pin แล้ว proxy จะพาไป /login
+        if (!res.ok && res.status !== 401) throw new Error(`PIN lock failed: ${res.status}`)
         router.replace('/pin')
         router.refresh()
       } catch (error) {
-        // ถ้า network สะดุด ห้าม signOut Gmail เป็น fallback — retry การล็อก PIN อีกครั้งแทน
+        // ถ้า network สะดุด ห้าม signOut Gmail เป็น fallback — บังหน้าจอไว้แล้ว retry การล็อก PIN อีกครั้ง
         console.error('[inactivity-pin-lock] lock failed, retrying:', error)
-        lockingRef.current = false
-        setWarn(true)
-        retryTimer = setTimeout(lockPortfolio, 5_000)
+        if (!stopped) retryTimer = setTimeout(lockPortfolio, 5_000)
       }
     }
 
-    function resetActivity() {
-      if (lockingRef.current) return
-      setWarn(false)
-      clearTimeout(lockTimer)
-      clearTimeout(warnTimer)
-      if (retryTimer) clearTimeout(retryTimer)
-      warnTimer = setTimeout(() => setWarn(true), AUTO_PIN_LOCK_WARN_MS)
-      lockTimer = setTimeout(lockPortfolio, AUTO_PIN_LOCK_MS)
+    async function sendHeartbeat() {
+      beatTimer = undefined
+      lastSent = Date.now()
+      try {
+        const res = await fetch('/api/pin/activity', { method: 'POST', cache: 'no-store', keepalive: true })
+        if (res.status === 401 && !stopped && !locking) void lockPortfolio()
+      } catch { /* ออฟไลน์: เซิร์ฟเวอร์จะล็อกเองเมื่อครบเวลา */ }
     }
 
-    const events: Array<keyof WindowEventMap> = ['mousemove', 'keydown', 'mousedown', 'touchstart', 'scroll']
-    events.forEach(event => window.addEventListener(event, resetActivity, { passive: true }))
-    resetActivity()
+    function check(): boolean {
+      if (!ready || locking) return false
+      const phase = idlePhase(lastActivity(), Date.now())
+      if (phase === 'expired') { void lockPortfolio(); return false }
+      setWarn(phase === 'warn')
+      return true
+    }
+
+    function onActivity() {
+      // เช็คหมดเวลาก่อนเสมอ: มือถือที่พับไว้นานต้องล็อก ไม่ใช่ให้การแตะครั้งแรกต่ออายุ
+      if (!check()) return
+      recordActivity()
+      setWarn(false)
+      if (beatTimer) return
+      beatTimer = setTimeout(sendHeartbeat, Math.max(0, lastSent + HEARTBEAT_MS - Date.now()))
+    }
+
+    const onReturn = () => { check() }
+    const events = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'touchmove', 'wheel'] as const
+    const listenerOptions = { passive: true, capture: true }
+
+    void resumeTabUnlock().then(resumed => {
+      if (stopped) return
+      if (!resumed) { void lockPortfolio(); return }
+      ready = true
+      setVerified(true)
+      if (!check()) return
+      events.forEach(event => window.addEventListener(event, onActivity, listenerOptions))
+      document.addEventListener('visibilitychange', onReturn)
+      window.addEventListener('focus', onReturn)
+      window.addEventListener('pageshow', onReturn)
+      checkTimer = setInterval(check, 5_000)
+    })
 
     return () => {
-      clearTimeout(lockTimer)
-      clearTimeout(warnTimer)
-      if (retryTimer) clearTimeout(retryTimer)
-      events.forEach(event => window.removeEventListener(event, resetActivity))
+      stopped = true
+      clearInterval(checkTimer)
+      clearTimeout(retryTimer)
+      // การใช้งานครั้งสุดท้ายก่อนเปลี่ยนหน้ายังต้องถึงเซิร์ฟเวอร์
+      if (beatTimer) { clearTimeout(beatTimer); if (!locking) void sendHeartbeat() }
+      events.forEach(event => window.removeEventListener(event, onActivity, listenerOptions))
+      document.removeEventListener('visibilitychange', onReturn)
+      window.removeEventListener('focus', onReturn)
+      window.removeEventListener('pageshow', onReturn)
     }
   }, [router])
+
+  if (!verified) {
+    return (
+      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-gray-950 text-sm text-gray-400" role="status" data-testid="pin-resume-check">
+        กำลังตรวจสอบการล็อก...
+      </div>
+    )
+  }
 
   if (!warn) return null
 

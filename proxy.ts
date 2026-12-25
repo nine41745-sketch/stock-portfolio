@@ -1,6 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
-import { PIN_SESSION_COOKIE_NAME, verifyPinSessionValue, getSupabaseSessionId } from '@/lib/pin-session'
+import { verifyPinUnlock, getSupabaseSessionId } from '@/lib/pin-session'
 import { assertSupabaseTargetIsSafeForServer } from '@/lib/supabase/runtime-safety.mjs'
 
 // Network boundary for Auth + PIN defense-in-depth. Next.js 16 renamed middleware.ts to proxy.ts;
@@ -68,8 +68,7 @@ export async function proxy(request: NextRequest) {
     // Bind the PIN-unlocked cookie to the current Supabase login session.
     const { data: { session } } = await supabase.auth.getSession()
     const supaSessionId = getSupabaseSessionId(session?.access_token)
-    const pinCookie = request.cookies.get(PIN_SESSION_COOKIE_NAME)?.value
-    const pinUnlocked = await verifyPinSessionValue(pinCookie, user.id, supaSessionId)
+    const pinUnlocked = await verifyPinUnlock(name => request.cookies.get(name)?.value, user.id, supaSessionId)
 
     if (pathname === '/login') {
       return NextResponse.redirect(new URL(pinUnlocked ? '/dashboard' : '/pin', request.url))

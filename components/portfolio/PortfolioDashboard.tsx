@@ -8,6 +8,7 @@ import StockSplitNotice from './StockSplitNotice'
 import { fetchRecordedSplits, fetchSplitState, NO_SPLIT_STATE } from './useRecordedSplits'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import HoldingModal from './HoldingModal'
 import CapitalHistoryPanel from './CapitalHistoryPanel'
 import Skeleton from './Skeleton'
@@ -799,9 +800,9 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
             <button onClick={() => setExpandedAnalysisSymbol(null)} className="text-xs opacity-60 hover:opacity-100">ยุบ</button>
           </div>
           <p className="text-xs leading-relaxed opacity-90">{analysis.summary}</p>
-          <a href="/daily-actions" className="mt-3 inline-block rounded-md bg-amber-500/20 px-3 py-1.5 text-xs font-medium hover:bg-amber-500/30">
+          <Link href="/daily-actions" className="mt-3 inline-block rounded-md bg-amber-500/20 px-3 py-1.5 text-xs font-medium hover:bg-amber-500/30">
             ไปหน้า คำแนะนำวันนี้ เพื่อวิเคราะห์ใหม่
-          </a>
+          </Link>
         </div>
       )
     }
@@ -1083,13 +1084,13 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
           {latestDailyCronRun && ['failed', 'partial', 'rate_limited'].includes(latestDailyCronRun.status) && (
             <p className="mt-1 text-xs text-amber-300" data-testid="analysis-cron-run-banner">
               ⚠️ รอบวิเคราะห์รายวัน {latestDailyCronRun.run_date} วิเคราะห์ไม่สำเร็จ {Number(latestDailyCronRun.failed) + Number(latestDailyCronRun.rate_limited)} ตัว (สำเร็จ {Number(latestDailyCronRun.processed)} ตัว)
-              {Number(latestDailyCronRun.rate_limited) > 0 ? ' เพราะโควตา AI เต็มบางส่วน' : ''} ผลของตัวที่ไม่สำเร็จยังเป็นของรอบก่อน วิเคราะห์ใหม่ได้ที่หน้า <a href="/daily-actions" className="underline">คำแนะนำวันนี้</a>
+              {Number(latestDailyCronRun.rate_limited) > 0 ? ' เพราะโควตา AI เต็มบางส่วน' : ''} ผลของตัวที่ไม่สำเร็จยังเป็นของรอบก่อน วิเคราะห์ใหม่ได้ที่หน้า <Link href="/daily-actions" className="underline">คำแนะนำวันนี้</Link>
             </p>
           )}
           <StockSplitNotice pauses={splitPauses} checkFailed={splitCheckFailed} unchecked={splitInfo.unchecked} unusual={splitInfo.unusual} />
           {missingAnalysisSymbols.length > 0 && (
             <p className="mt-1 text-xs text-amber-300" data-testid="analysis-missing-banner">
-              ⚠️ {missingAnalysisSymbols.join(', ')} ยังไม่มีผลวิเคราะห์ (เพิ่งเพิ่มเข้าพอร์ต หรือรอบวิเคราะห์รายวันยังไม่ได้วิเคราะห์ตัวนี้) วิเคราะห์ใหม่ได้ที่หน้า <a href="/daily-actions" className="underline">คำแนะนำวันนี้</a>
+              ⚠️ {missingAnalysisSymbols.join(', ')} ยังไม่มีผลวิเคราะห์ (เพิ่งเพิ่มเข้าพอร์ต หรือรอบวิเคราะห์รายวันยังไม่ได้วิเคราะห์ตัวนี้) วิเคราะห์ใหม่ได้ที่หน้า <Link href="/daily-actions" className="underline">คำแนะนำวันนี้</Link>
             </p>
           )}
         </div>
@@ -1266,7 +1267,7 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
                 <>
                   <p className={`text-lg font-bold ${pos ? 'text-green-400' : 'text-red-400'}`}><NumberTicker value={realPnl} format={n => `${n >= 0 ? '+' : ''}${fmtAmt(n)}`} /></p>
                   <p className={`text-sm font-medium ${pos ? 'text-green-400' : 'text-red-400'}`}>{pos ? '+' : ''}{realPct.toFixed(2)}%</p>
-                  <p className="mt-1 text-xs text-gray-500" data-testid="capital-return-basis">หุ้น + เงินสด Dime เทียบเงินลงทุนสะสม · เป็นคนละตัวกับ “P/L รวม” ใน<a href="/performance" className="underline hover:text-gray-300">หน้าผลงาน</a> ซึ่งนับเฉพาะรายการที่บันทึกในแอป</p>
+                  <p className="mt-1 text-xs text-gray-500" data-testid="capital-return-basis">หุ้น + เงินสด Dime เทียบเงินลงทุนสะสม · เป็นคนละตัวกับ “P/L รวม” ใน<Link href="/performance" className="underline hover:text-gray-300">หน้าผลงาน</Link> ซึ่งนับเฉพาะรายการที่บันทึกในแอป</p>
                 </>
               )}
             </div>

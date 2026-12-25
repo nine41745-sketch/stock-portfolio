@@ -56,7 +56,7 @@ assert.ok(route.includes('selectPortfolioMineSymbols'), 'mine must union only se
 assert.ok(route.includes('phaseAErrorResponse(error)'), 'Auth/PIN/portfolio failures must preserve their HTTP status')
 
 const context = fs.readFileSync('lib/phase-a-context.ts', 'utf8')
-assert.ok(context.includes('verifyPinSessionValue'), 'selected portfolio context must verify PIN server-side')
+assert.ok(context.includes('await verifyPinUnlock(') && context.includes("if (!unlocked) throw new PhaseAError('PIN required', 401)"), 'selected portfolio context must verify PIN server-side')
 assert.ok(context.includes('portfolios.find(p => p.id === requested)'), 'selected cookie must match a portfolio owned by the authenticated user')
 
 const proxy = fs.readFileSync('proxy.ts', 'utf8')

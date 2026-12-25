@@ -54,7 +54,7 @@ export function fixture({ mode = 'production', host = stagedHost, browserHost = 
     '@supabase/supabase-js': { createClient: sdk('service') },
     '@/lib/supabase/runtime-safety.mjs': fixtureSafety,
     '@/lib/discovery-deadline': { createDeadlineFetch: forbidden('deadline fetch') },
-    '@/lib/pin-session': { PIN_SESSION_COOKIE_NAME: 'synthetic-pin', getSupabaseSessionId: forbidden('session'), verifyPinSessionValue: forbidden('pin') },
+    '@/lib/pin-session': { getSupabaseSessionId: forbidden('session'), verifyPinUnlock: forbidden('pin') },
     '@/lib/market-status': { getUsMarketClock: () => ({ isTradingDay: false, date: '2026-10-25' }), isPremarketCronWindow: () => false, PREMARKET_CRON_WINDOW: {} },
   }
   const deniedModules = new Set([

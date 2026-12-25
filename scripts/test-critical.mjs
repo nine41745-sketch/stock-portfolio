@@ -357,15 +357,19 @@ assert.match(lightModeCss, /color-scheme: light/, 'Light mode must render native
 
 // Release metadata must match the verified deployment and the owner's scoped gate approval.
 const packageJson = JSON.parse(fs.readFileSync('package.json', 'utf8'))
-assert.equal(packageJson.version, '1.46.0', 'Package version must match the v1.46.0 candidate')
+assert.equal(packageJson.version, '1.46.1', 'Package version must match the v1.46.1 candidate')
 assert.equal(packageJson.overrides?.['cross-spawn'], '^7.1.0', 'cross-spawn must stay on the patched 7.1 line (GHSA-ghv9-86vm-4v8m)')
 const releasePackageLock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'))
 assert.equal(releasePackageLock.version, packageJson.version, 'Lockfile version must match package.json')
 assert.equal(releasePackageLock.packages?.['']?.version, packageJson.version, 'Lockfile root package version must match package.json')
 const releaseTsconfig = JSON.parse(fs.readFileSync('tsconfig.json', 'utf8'))
-assert.deepEqual(releaseTsconfig.compilerOptions?.paths?.['@/config/changelog'], ['./config/changelog-v1460'], 'Version badge must resolve to the v1.46.0 changelog')
+assert.deepEqual(releaseTsconfig.compilerOptions?.paths?.['@/config/changelog'], ['./config/changelog-v1461'], 'Version badge must resolve to the v1.46.1 changelog')
+const currentVersionChangelog1461 = fs.readFileSync('config/changelog-v1461.ts', 'utf8')
+assert.match(currentVersionChangelog1461, /version: 'v1.46.1'/, 'The changelog must document the current version')
+assert.match(currentVersionChangelog1461, /from '\.\/changelog-v1460'/, 'The v1.46.1 changelog must chain from v1.46.0')
+assert.ok(currentVersionChangelog1461.includes('ไม่มี SQL') && currentVersionChangelog1461.includes('15 นาที'), 'The v1.46.1 changelog must say that it has no SQL and name the 15-minute lock')
 const currentVersionChangelog1460 = fs.readFileSync('config/changelog-v1460.ts', 'utf8')
-assert.match(currentVersionChangelog1460, /version: 'v1.46.0'/, 'The changelog must document the current version')
+assert.match(currentVersionChangelog1460, /version: 'v1.46.0'/, 'The changelog must document the previous version')
 assert.match(currentVersionChangelog1460, /from '\.\/changelog-v1454'/, 'The v1.46.0 changelog must chain from v1.45.4')
 assert.ok(currentVersionChangelog1460.includes('มี SQL') && currentVersionChangelog1460.includes('ไม่เปลี่ยนกฎซื้อขาย'), 'The v1.46.0 changelog must say that it needs SQL and does not change trading rules')
 const currentVersionChangelog1454 = fs.readFileSync('config/changelog-v1454.ts', 'utf8')
@@ -919,7 +923,7 @@ assert.equal(fs.existsSync('proxy.ts'), true, 'Next.js 16 network guard must use
 assert.equal(fs.existsSync('middleware.ts'), false, 'Deprecated middleware.ts must not return')
 const proxySource = fs.readFileSync('proxy.ts', 'utf8')
 assert.match(proxySource, /export async function proxy\(/, 'Proxy must export the Next.js 16 proxy function')
-assert.match(proxySource, /PIN_SESSION_COOKIE_NAME/, 'Proxy must preserve the PIN session gate')
+assert.match(proxySource, /const pinUnlocked = await verifyPinUnlock\(name => request\.cookies\.get\(name\)\?\.value, user\.id, supaSessionId\)/, 'Proxy must preserve the PIN session gate')
 
 const tsconfig = JSON.parse(fs.readFileSync('tsconfig.json', 'utf8'))
 const changelogReleaseTimes = [
@@ -960,7 +964,7 @@ for (const [file, expectedTime] of changelogReleaseTimes) {
   assert.ok(source.includes(`date: '${expectedTime}'`), `${file} must include release time in YYYY-MM-DD HH:MM ICT format`)
 }
 
-assert.deepEqual(tsconfig.compilerOptions?.paths?.['@/config/changelog'], ['./config/changelog-v1460'], 'Current candidate must use the v1.46.0 version badge')
+assert.deepEqual(tsconfig.compilerOptions?.paths?.['@/config/changelog'], ['./config/changelog-v1461'], 'Current candidate must use the v1.46.1 version badge')
 assert.match(releaseChangelog, /date: 'เวลาเดิมใน Changelog — 2026-10-14 03:05 ICT \(ยังไม่มีหลักฐานยืนยันว่าเป็นเวลา Production\)'/, 'v1.34.0 must preserve its stored timestamp and disclose that Production timing is unverified')
 assert.match(latestReleaseChangelog, /date: '\d{4}-\d{2}-\d{2} \d{2}:\d{2} ICT'/, 'v1.35.0 changelog must contain a timestamp in the repository format')
 

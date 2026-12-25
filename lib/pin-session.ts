@@ -27,8 +27,18 @@
 // default จาก 12 ชม. เหลือ 4 ชม. เพื่อลดช่วงเวลาเสี่ยงจากเดิม (ปรับได้ผ่าน env var
 // PIN_SESSION_MAX_AGE_SEC หากต้องการค่าอื่น ไม่ต้องแก้โค้ด)
 // ============================================================
+// v1.46.1: เพิ่มการล็อกเมื่อไม่ใช้งาน 15 นาทีฝั่งเซิร์ฟเวอร์ (คุกกี้ pin_activity) และหน้าจอถาม PIN เมื่อกู้แท็บที่ปิดไป
+// (lib/pin-presence.ts) ข้อจำกัดด้านบนจึงเหลือเฉพาะภายใน 15 นาที
 
+import { AUTO_PIN_LOCK_MS } from '@/lib/constants'
+
+// v1.46.1: ปลดล็อกต้องมีคุกกี้สองใบ — pin_session (ออกตอนใส่ PIN ถูกเท่านั้น, เพดาน 4 ชม.) และ pin_activity
+// (เวลาใช้งานล่าสุด ต่ออายุเมื่อผู้ใช้ใช้งานจริง ห่างเกิน 15 นาที = ล็อก) แยกกันเพื่อให้คำตอบ "ต่ออายุ" ที่มาช้า
+// หลังกดล็อกไม่สามารถปลดล็อกกลับได้ เพราะไม่เคยออก pin_session ใหม่
 export const PIN_SESSION_COOKIE_NAME = 'pin_session'
+export const PIN_ACTIVITY_COOKIE_NAME = 'pin_activity'
+export const PIN_IDLE_TIMEOUT_SEC = AUTO_PIN_LOCK_MS / 1000
+const ACTIVITY_CLOCK_SKEW_SEC = 60 // คนละ instance เวลาอาจเหลื่อมกันเล็กน้อย
 const DEFAULT_PIN_SESSION_MAX_AGE_SEC = 4 * 60 * 60 // 4 ชม. — ดู LIMITATION ด้านบน
 const PIN_SESSION_MAX_AGE_SEC = (() => {
   const raw = process.env.PIN_SESSION_MAX_AGE_SEC
@@ -98,8 +108,8 @@ async function importHmacKey(): Promise<CryptoKey> {
 // (structural fix ระดับ server แทนที่จะพึ่ง best-effort client cleanup อย่างเดียว)
 // sid เป็น null ได้ (เช่น Supabase เวอร์ชัน/การตั้งค่าที่ไม่มี claim นี้ใน JWT) — ถ้า null ทั้งตอนสร้างและ
 // ตอน verify จะ fallback เป็นพฤติกรรมเดิม (ผูกแค่ uid) ไม่ถือเป็นความเสี่ยงเพิ่มจากเดิม
-export async function createPinSessionValue(userId: string, supaSessionId: string | null): Promise<string> {
-  const payload = JSON.stringify({ uid: userId, sid: supaSessionId, iat: Math.floor(Date.now() / 1000) })
+async function signPayload(data: Record<string, unknown>): Promise<string> {
+  const payload = JSON.stringify(data)
   const payloadB64 = toBase64Url(new TextEncoder().encode(payload))
   const key = await importHmacKey()
   const sigBuf = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payloadB64))
@@ -107,17 +117,22 @@ export async function createPinSessionValue(userId: string, supaSessionId: strin
   return `${payloadB64}.${sigB64}`
 }
 
-// ตรวจ cookie value: signature ต้องตรง (crypto.subtle.verify เป็น constant-time โดยธรรมชาติของ HMAC),
-// uid ในนั้นต้องตรงกับ Supabase-authenticated user ปัจจุบัน (กัน session ผูกผิดคน/replay ข้าม user),
-// และไม่เกิน absolute ceiling
-export async function verifyPinSessionValue(
+const nowSec = () => Math.floor(Date.now() / 1000)
+const createPinSessionValue = (userId: string, supaSessionId: string | null) =>
+  signPayload({ uid: userId, sid: supaSessionId, iat: nowSec() })
+const createPinActivityValue = (userId: string, supaSessionId: string | null) =>
+  signPayload({ t: 'activity', uid: userId, sid: supaSessionId, seen: nowSec() })
+
+// ตรวจ signature ของ cookie value (crypto.subtle.verify เป็น constant-time โดยธรรมชาติของ HMAC) และว่าเป็นของ
+// Supabase-authenticated user + login session ปัจจุบัน (กัน session ผูกผิดคน/replay ข้าม user)
+async function readPayload(
   value: string | undefined | null,
   expectedUserId: string,
   expectedSupaSessionId: string | null
-): Promise<boolean> {
-  if (!value) return false
+): Promise<{ t?: string; iat?: number; seen?: number } | null> {
+  if (!value) return null
   const parts = value.split('.')
-  if (parts.length !== 2) return false
+  if (parts.length !== 2) return null
   const [payloadB64, sigB64] = parts
 
   try {
@@ -128,23 +143,58 @@ export async function verifyPinSessionValue(
     // ล้วนๆ ระหว่าง Node types กับ DOM types คนละเวอร์ชัน ไม่ใช่ปัญหา runtime จริง — Uint8Array ใช้กับ
     // SubtleCrypto ได้ปกติเสมอ) cast เป็น BufferSource ตรงๆ (type จริงของ DOM ไม่ใช่ any)
     const valid = await crypto.subtle.verify('HMAC', key, sig as BufferSource, new TextEncoder().encode(payloadB64))
-    if (!valid) return false
+    if (!valid) return null
 
     const payloadJson = new TextDecoder().decode(fromBase64Url(payloadB64))
-    const payload = JSON.parse(payloadJson) as { uid?: string; sid?: string | null; iat?: number }
-    if (typeof payload.uid !== 'string' || payload.uid !== expectedUserId) return false
+    const payload = JSON.parse(payloadJson) as { t?: string; uid?: string; sid?: string | null; iat?: number; seen?: number }
+    if (typeof payload.uid !== 'string' || payload.uid !== expectedUserId) return null
     // v1.10.10 hotfix (session binding): sid ต้องตรงกับ Supabase session ปัจจุบันเป๊ะ (ทั้งคู่เป็น string
     // ต้องเท่ากัน หรือทั้งคู่เป็น null พร้อมกัน — กรณี login ใหม่แล้ว session_id เปลี่ยน cookie เก่าจะตกที่
     // เงื่อนไขนี้ทันที ไม่ผ่าน แม้ uid จะตรงกันก็ตาม)
     const payloadSid = payload.sid ?? null
-    if (payloadSid !== expectedSupaSessionId) return false
-    if (typeof payload.iat !== 'number') return false
+    if (payloadSid !== expectedSupaSessionId) return null
 
-    const ageSec = Math.floor(Date.now() / 1000) - payload.iat
-    if (ageSec < 0 || ageSec > PIN_SESSION_MAX_AGE_SEC) return false
-
-    return true
+    return payload
   } catch {
-    return false
+    return null
   }
+}
+
+type ReadCookie = (name: string) => string | undefined
+
+// ด่านเดียวที่ฝั่งเซิร์ฟเวอร์ใช้ตัดสินว่า "ปลดล็อกอยู่": ใส่ PIN ถูกไม่เกินเพดาน และมีการใช้งานภายใน 15 นาที
+export async function verifyPinUnlock(
+  readCookie: ReadCookie,
+  expectedUserId: string,
+  expectedSupaSessionId: string | null
+): Promise<boolean> {
+  const unlock = await readPayload(readCookie(PIN_SESSION_COOKIE_NAME), expectedUserId, expectedSupaSessionId)
+  if (!unlock || typeof unlock.iat !== 'number') return false
+  const ageSec = nowSec() - unlock.iat
+  if (ageSec < 0 || ageSec > PIN_SESSION_MAX_AGE_SEC) return false
+
+  const activity = await readPayload(readCookie(PIN_ACTIVITY_COOKIE_NAME), expectedUserId, expectedSupaSessionId)
+  if (!activity || activity.t !== 'activity' || typeof activity.seen !== 'number') return false
+  const idleSec = nowSec() - activity.seen
+  return idleSec >= -ACTIVITY_CLOCK_SKEW_SEC && idleSec <= PIN_IDLE_TIMEOUT_SEC
+}
+
+type CookieWriter = {
+  set(name: string, value: string, options: { httpOnly: boolean; secure: boolean; sameSite: 'lax'; path: string; maxAge?: number }): unknown
+}
+
+// ไม่ตั้ง maxAge/expires โดยตั้งใจ — session cookie แท้ ปิด browser แล้วต้องใส่ PIN ใหม่
+const cookieOptions = () => ({ httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax' as const, path: '/' })
+
+export async function setPinActivityCookie(cookies: CookieWriter, userId: string, supaSessionId: string | null) {
+  cookies.set(PIN_ACTIVITY_COOKIE_NAME, await createPinActivityValue(userId, supaSessionId), cookieOptions())
+}
+
+export async function setPinUnlockCookies(cookies: CookieWriter, userId: string, supaSessionId: string | null) {
+  cookies.set(PIN_SESSION_COOKIE_NAME, await createPinSessionValue(userId, supaSessionId), cookieOptions())
+  await setPinActivityCookie(cookies, userId, supaSessionId)
+}
+
+export function clearPinCookies(cookies: CookieWriter) {
+  for (const name of [PIN_SESSION_COOKIE_NAME, PIN_ACTIVITY_COOKIE_NAME]) cookies.set(name, '', { ...cookieOptions(), maxAge: 0 })
 }

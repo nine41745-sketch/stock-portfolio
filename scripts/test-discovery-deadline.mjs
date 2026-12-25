@@ -200,7 +200,7 @@ for (const stage of ['auth','auth-invalid','portfolio']) test(`Actual Supabase S
  let active=0,authCalls=0,restCalls=0,pinChecks=0
  const cache=new Map(),overrides={
   'next/headers':{cookies:async()=>cookieStore,headers:async()=>new Headers({host:'127.0.0.1:54321'})},
-  '@/lib/pin-session':{PIN_SESSION_COOKIE_NAME:'pin-session',getSupabaseSessionId:()=> 'synthetic-session',verifyPinSessionValue:async()=>{pinChecks++;return true}},
+  '@/lib/pin-session':{getSupabaseSessionId:()=> 'synthetic-session',verifyPinUnlock:async()=>{pinChecks++;return true}},
   '@/lib/portfolio-context':{ACTIVE_PORTFOLIO_COOKIE:'active-portfolio'},
  }
  globalThis.fetch=async(input,init)=>{

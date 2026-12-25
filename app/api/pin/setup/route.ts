@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { hashPin, isValidPinFormat } from '@/lib/pin'
-import { createPinSessionValue, PIN_SESSION_COOKIE_NAME, getSupabaseSessionId } from '@/lib/pin-session'
+import { setPinUnlockCookies, getSupabaseSessionId } from '@/lib/pin-session'
 
 // POST /api/pin/setup — ตั้ง PIN ครั้งแรก (ยังไม่เคยมี PIN มาก่อนเท่านั้น)
 // route นี้ต้อง "ยกเว้น" จาก PIN-gate ใน middleware เช่นกัน (chicken-and-egg: ยังไม่มี PIN จะ unlock
@@ -50,14 +50,7 @@ export async function POST(request: NextRequest) {
   // v1.10.10 hotfix (session binding): เหมือนกับ /api/pin/verify — ผูก session_id ตั้งแต่ตอนตั้ง PIN
   // ครั้งแรกด้วยเช่นกัน
   const { data: { session } } = await supabase.auth.getSession()
-  const sessionValue = await createPinSessionValue(user.id, getSupabaseSessionId(session?.access_token))
   const response = NextResponse.json({ ok: true })
-  response.cookies.set(PIN_SESSION_COOKIE_NAME, sessionValue, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    path: '/',
-    // ไม่ตั้ง maxAge/expires โดยตั้งใจ — session cookie แท้ ปิด browser แล้วต้องใส่ PIN ใหม่
-  })
+  await setPinUnlockCookies(response.cookies, user.id, getSupabaseSessionId(session?.access_token))
   return response
 }

@@ -226,7 +226,7 @@ function accessHarness({ signedIn = true, pin = true, selected, expected, portfo
     '@/lib/supabase/server': { createClient: async () => supabase },
     'next/headers': { cookies: async () => ({ get: key => ({ value: key === 'portfolio-cookie' ? selected : 'synthetic-pin' }) }) },
     '@/lib/portfolio-context': { ACTIVE_PORTFOLIO_COOKIE: 'portfolio-cookie' },
-    '@/lib/pin-session': { PIN_SESSION_COOKIE_NAME: 'pin-cookie', getSupabaseSessionId: () => 'session', verifyPinSessionValue: async (_cookie, uid, sid) => { assert.equal(uid, 'u1'); assert.equal(sid, 'session'); return pin } },
+    '@/lib/pin-session': { getSupabaseSessionId: () => 'session', verifyPinUnlock: async (_read, uid, sid) => { assert.equal(uid, 'u1'); assert.equal(sid, 'session'); return pin } },
   })
   return { module: accessModule, reads: () => reads, resolve: () => accessModule.requirePhaseAPortfolio(expected) }
 }
@@ -285,8 +285,8 @@ function scannerApiHarness({
     '@/lib/supabase/server': { createClient: async () => supabase },
     '@/lib/portfolio-context': { ACTIVE_PORTFOLIO_COOKIE: 'portfolio-cookie' },
     '@/lib/pin-session': {
-      PIN_SESSION_COOKIE_NAME: 'pin-cookie', getSupabaseSessionId: () => 'session',
-      verifyPinSessionValue: async (cookie, userId, sessionId) => { assert.equal(cookie, 'synthetic-pin'); assert.equal(userId, 'u1'); assert.equal(sessionId, 'session'); return pinValid },
+      getSupabaseSessionId: () => 'session',
+      verifyPinUnlock: async (readCookie, userId, sessionId) => { assert.equal(readCookie('pin_session'), 'synthetic-pin'); assert.equal(userId, 'u1'); assert.equal(sessionId, 'session'); return pinValid },
     },
   })
   const PhaseAError = phaseA.PhaseAError
