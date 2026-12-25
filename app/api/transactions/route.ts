@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { noPortfolioResponse, resolveActivePortfolio } from '@/lib/portfolio-context'
 import { loadTransactionMutationFlags } from '@/lib/transaction-metadata'
+import { replayLedgerShares, type PerformanceTransactionType, type SplitEvent } from '@/lib/performance'
+import { appliedSplits, markTradesBeforeSplit, splitTradeMessage, splitTradeProblem, type RecordedSplit } from '@/lib/stock-splits'
+import { loadRecordedSplits, withTradeTimes } from '@/lib/stock-splits-server'
 import {
   parseTransactionId,
   parseTransactionInput,
@@ -83,17 +86,9 @@ function buildSummary(items: TransactionRow[]) {
   return summary
 }
 
-function buildReconciliation(items: TransactionRow[], holdings: Array<{ symbol: string; shares: number }>) {
-  const ledger = new Map<string, number>()
-  for (const item of items) {
-    if (!item.symbol || item.shares === null) continue
-    const current = ledger.get(item.symbol) ?? 0
-    if (item.transaction_type === 'BUY' || item.transaction_type === 'OPENING_POSITION') {
-      ledger.set(item.symbol, current + item.shares)
-    } else if (item.transaction_type === 'SELL') {
-      ledger.set(item.symbol, current - item.shares)
-    }
-  }
+function buildReconciliation(items: Array<TransactionRow & { before_split?: boolean }>, holdings: Array<{ symbol: string; shares: number }>, splits: SplitEvent[]) {
+  // v1.46.0: รายการก่อนวันแตกพาร์ถูกแปลงเป็นหุ้นปัจจุบันก่อนเทียบ
+  const ledger = replayLedgerShares(items.map(item => ({ ...item, transaction_type: item.transaction_type as PerformanceTransactionType })), splits)
 
   const holdingMap = new Map(holdings.map(row => [row.symbol.toUpperCase(), row.shares]))
   const symbols = [...new Set([...holdingMap.keys(), ...ledger.keys()])].sort()
@@ -200,10 +195,21 @@ export async function GET() {
     shares: Number(row.shares),
   }))
 
+  let splits: RecordedSplit[]
+  let ledgerRows: Array<TransactionRow & { before_split?: boolean }>
+  try {
+    const scope = { userId: user.id, portfolioId: portfolio.portfolioId }
+    splits = appliedSplits(await loadRecordedSplits(serviceClient, scope) ?? [])
+    ledgerRows = markTradesBeforeSplit(await withTradeTimes(serviceClient, scope, items, splits), splits)
+  } catch (error) {
+    console.error('[transactions:GET] stock splits failed:', error)
+    return NextResponse.json({ error: 'โหลดข้อมูลการแตกพาร์ไม่สำเร็จ จึงยังเทียบจำนวนหุ้นไม่ได้' }, { status: 500 })
+  }
+
   return NextResponse.json({
     items,
     summary: buildSummary(items),
-    reconciliation: buildReconciliation(items, holdings),
+    reconciliation: buildReconciliation(ledgerRows, holdings, splits),
     portfolio: portfolio.mode === 'portfolio'
       ? { id: portfolio.portfolioId, name: portfolio.portfolio.name }
       : null,
@@ -231,6 +237,17 @@ async function saveTransaction(request: NextRequest, id: string | null) {
   }
 
   const serviceClient = await createServiceClient()
+  // v1.46.0: รายการของวันแตกพาร์ต้องมีเวลา ไม่อย่างนั้นบอกไม่ได้ว่าเป็นหุ้นก่อนหรือหลังแตกพาร์
+  if (input.symbol && input.shares !== null) {
+    try {
+      const splits = await loadRecordedSplits(serviceClient, { userId: user.id, portfolioId: portfolio.portfolioId })
+      const problem = splitTradeProblem(input, splits ?? [])
+      if (problem?.kind === 'TIME_NEEDED') return NextResponse.json({ error: splitTradeMessage(problem) }, { status: 409 })
+    } catch (error) {
+      console.error('[transactions] stock splits load failed:', error)
+      return NextResponse.json({ error: 'ตรวจข้อมูลการแตกพาร์ไม่สำเร็จ จึงยังไม่บันทึก กรุณาลองใหม่' }, { status: 500 })
+    }
+  }
   const baseArgs = {
     p_user_id: user.id,
     p_id: id,

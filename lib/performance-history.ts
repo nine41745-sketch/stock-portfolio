@@ -10,6 +10,7 @@ import {
   type PeakPortfolioValue,
   type PerformanceCurvePoint,
   type PerformanceTransaction,
+  type SplitEvent,
 } from '@/lib/performance'
 import { toHistorySymbol } from '@/lib/provider-symbol'
 
@@ -60,7 +61,13 @@ function downsample<T>(items: T[], maxPoints: number): T[] {
   return sampled
 }
 
-async function fetchDailyCloses(symbol: string, startDate: string, signal: AbortSignal): Promise<HistoricalPricePoint[]> {
+interface DailyCloses {
+  points: HistoricalPricePoint[]
+  // v1.46.0: ราคาย้อนหลังของ Yahoo ถูกปรับตามรายการเหล่านี้แล้ว
+  adjustments: SplitEvent[]
+}
+
+async function fetchDailyCloses(symbol: string, startDate: string, signal: AbortSignal): Promise<DailyCloses> {
   try {
     const period1 = new Date(`${startDate}T00:00:00.000Z`)
     period1.setUTCDate(period1.getUTCDate() - 7)
@@ -73,13 +80,17 @@ async function fetchDailyCloses(symbol: string, startDate: string, signal: Abort
       interval: '1d',
     }, { fetchOptions: { signal } })
 
-    return (result.quotes ?? [])
+    const points = (result.quotes ?? [])
       .filter(q => q.date && typeof q.close === 'number' && Number.isFinite(q.close))
       .map(q => ({ date: dateKey(q.date as Date), close: Number(q.close) }))
       .sort((a, b) => a.date.localeCompare(b.date))
+    const adjustments = (result.events?.splits ?? [])
+      .filter(split => split.numerator > 0 && split.denominator > 0)
+      .map(split => ({ symbol, effective_date: dateKey(split.date), numerator: split.numerator, denominator: split.denominator }))
+    return { points, adjustments }
   } catch (error) {
     console.error(`[performance-history] yahoo-finance2 failed for ${symbol}:`, error)
-    return []
+    return { points: [], adjustments: [] }
   }
 }
 
@@ -96,6 +107,7 @@ export async function getPerformanceHistory(
   transactions: PerformanceTransaction[],
   requestSignal?: AbortSignal,
   cashContext?: PerformanceCashContext | null,
+  splits: readonly SplitEvent[] = [],
 ): Promise<PerformanceHistory> {
   const stockTransactions = transactions.filter(item =>
     item.symbol && ['BUY', 'SELL', 'OPENING_POSITION'].includes(item.transaction_type)
@@ -131,7 +143,7 @@ export async function getPerformanceHistory(
   const signal = requestSignal
     ? AbortSignal.any([requestSignal, deadline.signal])
     : deadline.signal
-  const entries: Array<readonly [string, HistoricalPricePoint[]]> = []
+  const entries: Array<readonly [string, DailyCloses]> = []
   let nextIndex = 0
   const worker = async () => {
     while (nextIndex < symbolsToFetch.length && !signal.aborted) {
@@ -146,11 +158,13 @@ export async function getPerformanceHistory(
     clearTimeout(timer)
   }
   const pricesBySymbol: Record<string, HistoricalPricePoint[]> = {}
+  const priceAdjustments: Record<string, SplitEvent[]> = {}
   const missingSymbols: string[] = [...unrequestedSymbols]
   for (const entry of entries) {
     if (!entry) continue
-    const [symbol, points] = entry
+    const [symbol, { points, adjustments }] = entry
     pricesBySymbol[symbol] = points
+    priceAdjustments[symbol] = adjustments
     if (symbol !== 'SPY' && points.length === 0) missingSymbols.push(symbol)
   }
   if (!pricesBySymbol.SPY?.length) missingSymbols.push('SPY')
@@ -179,7 +193,7 @@ export async function getPerformanceHistory(
   }
 
   // Keep pre-window transactions so opening lots/cost basis are established before the first plotted day.
-  const points = buildPerformanceCurve(transactions, pricesBySymbol, calendar)
+  const points = buildPerformanceCurve(transactions, pricesBySymbol, calendar, splits, priceAdjustments)
 
   return {
     points: complete ? downsample(points, MAX_CURVE_POINTS) : [],

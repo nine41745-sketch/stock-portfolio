@@ -15,6 +15,8 @@ import { applyRecentTradeExecutionGuard } from '@/lib/analysis-execution-guard'
 import { applyPortfolioAiClaimGuard } from '@/lib/portfolio-ai-claim-guard'
 import { loadLatestSyncedTrades } from '@/lib/synced-trade-context'
 import { resolveBuyingPower } from '@/lib/buying-power'
+import { PRICE_BASELINE_MAX_MS, isSplitSizedJump, keepsNewerResult, splitPause, unknownShareSymbols, withPendingSplits } from '@/lib/stock-splits'
+import { loadLatestStoredAnalyses, loadSplitState, savePriceJump } from '@/lib/stock-splits-server'
 import { buildCronRunRow, recordCronRuns, thaiDateString } from '@/lib/cron-run-status'
 import { DetailedAnalysisResult, HoldingWithPrice, NewsItem } from '@/types'
 
@@ -137,7 +139,10 @@ export async function GET(request: NextRequest) {
       if (settingsResponse.error) throw new Error(settingsResponse.error.message)
       if (baselineResponse.error) throw new Error(baselineResponse.error.message)
 
-      const rawHoldings = (holdingsResponse.data ?? []).filter((h: any) => Number(h.shares) > 0)
+      const heldRows = (holdingsResponse.data ?? []).filter((h: any) => Number(h.shares) > 0)
+      // v1.46.0: หุ้นที่รอยืนยันการแตกพาร์ยังนับน้ำหนักในพอร์ตให้ถูก แต่ไม่วิเคราะห์ (ดู splitPause ด้านล่าง)
+      const splitState = await loadSplitState(supabase, { userId, portfolioId }, heldRows)
+      const rawHoldings = withPendingSplits<any>(heldRows, splitState.pending)
       const symbols: string[] = rawHoldings.map((h: any) => String(h.symbol).toUpperCase())
       const baselineBySymbol = new Map<string, DetailedAnalysisResult>()
       const baselineTime = new Map<string, number>()
@@ -184,8 +189,24 @@ export async function GET(request: NextRequest) {
         }
       }
       // v1.45.3: เฉพาะหุ้นที่รู้ราคา — ใช้ตรวจเพดานสัดส่วนเมื่อราคาบางตัวหาย
-      const knownPortfolioValue: number = rawHoldings.reduce((sum: number, h: any) => sum + (priceMap.get(String(h.symbol).toUpperCase()) ?? 0) * Number(h.shares), 0)
-      const totalPortfolioValue = symbols.every(s => priceMap.get(s) != null) ? knownPortfolioValue : null
+      // v1.46.0: ราคาที่เปลี่ยนแรงจนอาจเป็นการแตกพาร์/รวมพาร์ที่ Yahoo ยังไม่รายงาน = ไม่รู้มูลค่า ไม่อย่างนั้นน้ำหนักของหุ้นตัวอื่นเพี้ยน
+      // หุ้นที่รู้อยู่แล้วว่าแตกพาร์ (splitPause) จำนวนหุ้นถูกแปลงแล้ว จึงยังนับมูลค่าได้
+      const priceJumps = new Map<string, { before: number; after: number }>()
+      for (const symbol of symbols) {
+        const recent = (baselineTime.get(symbol) ?? 0) >= Date.now() - PRICE_BASELINE_MAX_MS
+        const before = (recent ? baselineBySymbol.get(symbol)?.technical.lastClose : null) ?? premarket[symbol]?.regularMarketPrice
+        const after = priceMap.get(symbol)
+        if (before == null || after == null || !isSplitSizedJump(after, before)) continue
+        if (splitPause(symbol, baselineTime.get(symbol) ?? 0, splitState.recorded, splitState.pending)) continue
+        priceJumps.set(symbol, { before, after })
+        priceMap.set(symbol, null)
+      }
+      // ยังเก็บราคาไว้วิเคราะห์ตัวมันเอง (อัตราไม่ปกติไม่พักคำแนะนำ) แต่ไม่นับมูลค่า
+      const unvalued = new Set(unknownShareSymbols(splitState.pending))
+      const valueOf = (symbol: string) => unvalued.has(symbol) ? null : priceMap.get(symbol) ?? null
+      const latestStored = await loadLatestStoredAnalyses(supabase, { userId, portfolioId }, [...priceJumps.keys()])
+      const knownPortfolioValue: number = rawHoldings.reduce((sum: number, h: any) => sum + (valueOf(String(h.symbol).toUpperCase()) ?? 0) * Number(h.shares), 0)
+      const totalPortfolioValue = symbols.every(s => valueOf(s) != null) ? knownPortfolioValue : null
       const investablePortfolioValue = totalPortfolioValue === null ? null : totalPortfolioValue + Math.max(0, buyingPower)
 
       const inputs: PortfolioBatchHoldingInput[] = []
@@ -194,6 +215,23 @@ export async function GET(request: NextRequest) {
         const baseline = baselineBySymbol.get(symbol)
         if (!baseline) continue
         const pm = premarket[symbol]
+        // v1.46.0: ผลรอบก่อนกับราคาตอนนี้ต้องเป็นหุ้นหน่วยเดียวกัน ไม่อย่างนั้นคงผลเดิมไว้
+        if (splitPause(symbol, baselineTime.get(symbol) ?? 0, splitState.recorded, splitState.pending)) {
+          errors.push(`${symbol}: stock split waiting for confirmation or a new post-close result`)
+          continue
+        }
+        const jump = priceJumps.get(symbol)
+        if (jump) {
+          // เจ้าของวิเคราะห์เองหลังรอบล่าสุดด้วยราคาที่ใกล้ราคานี้แล้ว = ผลนั้นยังใช้ได้ ไม่ทับด้วยป้าย
+          if (keepsNewerResult(latestStored.get(symbol), baselineTime.get(symbol) ?? 0, jump.after)) {
+            errors.push(`${symbol}: price moved like a stock split; kept the newer result`)
+            continue
+          }
+          errors.push(`${symbol}: price moved like a stock split; previous result hidden`)
+          const { error } = await savePriceJump(supabase, { userId, portfolioId }, symbol, baseline, jump)
+          if (error) { failed++; errors.push(`${symbol}: ${error.message}`) }
+          continue
+        }
         const reasons = evaluatePremarketTriggers({
           price: pm?.preMarketPrice ?? null,
           changePct: pm?.changePct ?? null,
@@ -213,7 +251,7 @@ export async function GET(request: NextRequest) {
         }
         const shares = Number(raw.shares)
         const cost = raw.cost_basis != null ? Number(raw.cost_basis) : null
-        const mv = price != null ? price * shares : null
+        const mv = price != null && !unvalued.has(symbol) ? price * shares : null
         const tc = cost != null ? cost * shares : null
         const pnl = mv != null && tc != null ? mv - tc : null
         const holding: HoldingWithPrice = {

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import ConfirmPanel from '@/components/ui/ConfirmPanel'
+import { STOCK_SPLIT_CHANGED_EVENT } from './StockSplitPanel'
 import SyncedTradeCorrection from './SyncedTradeCorrection'
 import { useMoneyFormatter } from '@/lib/currency-store'
 import NumberTicker from '@/components/magicui/NumberTicker'
@@ -199,6 +200,13 @@ export default function TransactionLedger() {
     return () => {
       cancelled = true
     }
+  }, [])
+
+  // v1.46.0: บันทึก/ยกเลิกการแตกพาร์แล้ว ตารางเทียบหุ้นต้องคำนวณใหม่
+  useEffect(() => {
+    const refresh = () => { void load() }
+    window.addEventListener(STOCK_SPLIT_CHANGED_EVENT, refresh)
+    return () => window.removeEventListener(STOCK_SPLIT_CHANGED_EVENT, refresh)
   }, [])
 
   const symbols = useMemo(() => {

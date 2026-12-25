@@ -9,6 +9,9 @@ import { EARNINGS_BLOCK_DAYS } from '@/lib/buy-rule-checklist'
 import { daysUntilDate } from '@/lib/earnings-status'
 import { getImportantSupportState } from '@/lib/important-support'
 import type { DetailedAnalysisResult } from '@/types'
+import { withoutPausedAnalyses, type SplitPauseKind } from '@/lib/stock-splits'
+import StockSplitNotice from './StockSplitNotice'
+import { fetchSplitState, NO_SPLIT_STATE } from './useRecordedSplits'
 import { useMoneyFormatter } from '@/lib/currency-store'
 
 interface DailyAnalysesPayload {
@@ -17,6 +20,10 @@ interface DailyAnalysesPayload {
   staleSymbols?: string[]
   heldSymbols?: string[]
   heldShares?: Record<string, number>
+  splitPauses?: Record<string, SplitPauseKind>
+  splitCheckFailed?: boolean
+  splitUnchecked?: string[]
+  splitUnusual?: string[]
   latestDailyAnalysisDate?: string | null
   latestDailyCronRun?: { run_date: string; status: string; processed: number; failed: number; rate_limited: number } | null
 }
@@ -164,7 +171,7 @@ async function loadSupportBreaks(symbols: string[]): Promise<Record<string, Supp
   return next
 }
 
-function RowCard({ row, nowMs, weightPct, supportBreak }: { row: ActionPlanRow; nowMs: number; weightPct: number | null; supportBreak: SupportBreak | null }) {
+function RowCard({ row, nowMs, weightPct, supportBreak, splitPause }: { row: ActionPlanRow; nowMs: number; weightPct: number | null; supportBreak: SupportBreak | null; splitPause: SplitPauseKind | null }) {
   // v1.41.79: ยอดเงินแสดงตามสกุลที่เลือก (ราคาตอนวิเคราะห์ต่อหุ้นคง USD)
   const amount = useMoneyFormatter(fmtUsd)
   const hasNumbers = row.shares !== null
@@ -180,7 +187,11 @@ function RowCard({ row, nowMs, weightPct, supportBreak }: { row: ActionPlanRow; 
   // v1.45.4: การ์ดที่เข้าช่วงงดซื้อก่อนงบไม่มาถึงตรงนี้แล้ว (ดู pauseBeforeEarnings)
   const headline = buyCard
     ? 'ช้อนเพิ่มได้ · ขนาดแล้วแต่คุณ ดูระดับราคาด้านล่าง'
-    : row.group === 'NO_RESULT' ? 'ยังไม่มีผลวิเคราะห์ กด “วิเคราะห์ใหม่”' : null
+    : row.group !== 'NO_RESULT' ? null
+      // v1.46.0: พักเพราะแตกพาร์ ต้องยืนยันก่อน การกดวิเคราะห์ใหม่ช่วยไม่ได้
+      : splitPause === 'UNCONFIRMED' ? 'พักคำแนะนำไว้ก่อน · รอยืนยันการแตกพาร์ที่หน้าธุรกรรม'
+        : splitPause === 'PRICE_JUMP' ? 'ซ่อนคำแนะนำเดิมไว้ · ราคาเปลี่ยนแรงผิดปกติ ตรวจกับโบรกเกอร์ก่อน'
+          : 'ยังไม่มีผลวิเคราะห์ กด “วิเคราะห์ใหม่”'
   // v1.43.8: ระดับสังเกต — เฉพาะช้อนเพิ่ม/รอเงิน ซ่อนเมื่อผลวิเคราะห์เก่าเกิน 24 ชม. และขึ้นป้ายเหลืองเมื่อเกิน 6 ชม.
   // v1.43.9: บล็อกเดียวกันมีบรรทัดเตือนไล่ราคา (เฉพาะช้อนเพิ่ม) — ใช้กติกาอายุเดียวกัน
   // v1.44.0: บล็อกเดียวของการ์ดช้อนเพิ่ม = ระดับ 1/2/3 + ความเสี่ยง % (แทน "ระดับสังเกต"/เตือนไล่ราคา/ความเสี่ยงเป็น $ เดิม) — ใช้กติกาอายุเดิม
@@ -208,7 +219,7 @@ function RowCard({ row, nowMs, weightPct, supportBreak }: { row: ActionPlanRow; 
         {supportBreak && <SupportBreakBadge item={supportBreak} />}
       </div>
       <p className="mt-0.5 text-[11px] text-gray-500" data-testid="daily-action-time">
-        {row.analysedAt ? <>{fmtDateTime(row.analysedAt)} · {MODE_LABEL[row.mode ?? 'MANUAL'] ?? 'วิเคราะห์เอง'}</> : 'ยังไม่เคยวิเคราะห์'}
+        {row.analysedAt ? <>{fmtDateTime(row.analysedAt)} · {MODE_LABEL[row.mode ?? 'MANUAL'] ?? 'วิเคราะห์เอง'}</> : splitPause ? 'ซ่อนผลเดิมไว้' : 'ยังไม่เคยวิเคราะห์'}
       </p>
       {supportBreak && <SupportBreakNote item={supportBreak} />}
 
@@ -421,14 +432,22 @@ export default function DailyActionsWorkspace() {
   // โหลดผลวิเคราะห์ที่บันทึกไว้ (โหลดใหม่เมื่อ reloadKey เปลี่ยน เช่นหลังวิเคราะห์ใหม่เสร็จ)
   useEffect(() => {
     let cancelled = false
-    fetch('/api/daily-analyses/today', { cache: 'no-store' })
-      .then(response => {
-        if (!response.ok) throw new Error(`daily analyses ${response.status}`)
-        return response.json() as Promise<DailyAnalysesPayload>
-      })
-      .then(payload => {
+    // v1.46.0: รอผลตรวจการแตกพาร์ก่อนแสดงคำแนะนำ ตัวที่ยังไม่ยืนยันจะไม่ถูกแสดงแม้ชั่วครู่
+    Promise.all([
+      fetch('/api/daily-analyses/today', { cache: 'no-store' })
+        .then(response => {
+          if (!response.ok) throw new Error(`daily analyses ${response.status}`)
+          return response.json() as Promise<DailyAnalysesPayload>
+        }),
+      fetchSplitState(),
+    ])
+      .then(([payload, splits]) => {
         if (cancelled) return
-        setData(payload)
+        setData({
+          ...payload,
+          ...withoutPausedAnalyses(payload.analyses ?? {}, payload.analysisDates ?? {}, payload.heldSymbols ?? [], splits ?? NO_SPLIT_STATE),
+          splitCheckFailed: splits === null,
+        })
         setNowMs(Date.now())
         setLoadFailed(false)
       })
@@ -490,7 +509,8 @@ export default function DailyActionsWorkspace() {
 
   // วิเคราะห์ใหม่ทีละตัวผ่าน /api/analyze เดิม — เรียกจากปุ่ม "ยืนยัน" ในกล่องยืนยันเท่านั้น (guard/แคช/การบันทึกผลชุดเดียวกับเดิม) หยุดเมื่อโควตา AI เต็ม
   async function reanalyzeAll() {
-    const symbols = [...(data?.heldSymbols ?? [])]
+    // v1.46.0: ตัวที่รอยืนยันการแตกพาร์วิเคราะห์ไม่ได้ จึงไม่ส่งไปให้ล้ม
+    const symbols = (data?.heldSymbols ?? []).filter(symbol => data?.splitPauses?.[symbol.toUpperCase()] !== 'UNCONFIRMED')
     // v1.41.54: ปิดกล่องยืนยันก่อนเสมอ แม้ไม่มีหุ้นหรือกำลังวิเคราะห์อยู่ (ไม่ให้กล่องค้างหลังกด "ยืนยัน")
     setConfirming(false)
     if (symbols.length === 0 || runningRef.current) return
@@ -583,6 +603,8 @@ export default function DailyActionsWorkspace() {
         </p>
       )}
 
+      <StockSplitNotice pauses={data?.splitPauses ?? {}} checkFailed={data?.splitCheckFailed === true} unchecked={data?.splitUnchecked} unusual={data?.splitUnusual} />
+
       {loading ? (
         <p className="text-sm text-gray-500" role="status">กำลังโหลดผลวิเคราะห์...</p>
       ) : heldCount === 0 && !loadFailed ? (
@@ -625,7 +647,7 @@ export default function DailyActionsWorkspace() {
                   </div>
                 ) : (
                   <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                    {rows.map(row => <RowCard key={row.symbol} row={row} nowMs={nowMs} weightPct={weights[row.symbol.toUpperCase()] ?? null} supportBreak={supportBreaks[row.symbol.toUpperCase()] ?? null} />)}
+                    {rows.map(row => <RowCard key={row.symbol} row={row} nowMs={nowMs} weightPct={weights[row.symbol.toUpperCase()] ?? null} supportBreak={supportBreaks[row.symbol.toUpperCase()] ?? null} splitPause={data?.splitPauses?.[row.symbol.toUpperCase()] ?? null} />)}
                   </div>
                 )}
               </section>

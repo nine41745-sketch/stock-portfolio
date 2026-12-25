@@ -132,6 +132,8 @@ export interface DetailedAnalysisResult {
   sizing?: ActionSizing
   // v1.41.59: เช็กลิสต์เงื่อนไข BUY ตามกฎใน prompt ที่ระบบคำนวณเอง (ไม่ผ่าน AI และไม่เปลี่ยน action) — optional เพราะผลเก่าไม่มี
   buyRuleCheck?: BuyRuleCheck
+  // v1.46.0: ไม่ใช่ผลวิเคราะห์ — รอบก่อนตลาดเปิดพบราคาเปลี่ยนแรงผิดปกติ (อาจแตกพาร์หรือข่าวใหญ่) หน้าจอต้องซ่อนผลและขึ้นป้ายแทน
+  priceJump?: { before: number; after: number }
   // v1.41.59: เหตุผลที่ AI ไม่เลือก BUY เมื่อตอบ HOLD (ข้อความจาก AI ไม่ใช่ข้อเท็จจริงที่ระบบตรวจแล้ว)
   holdReason?: string
 }

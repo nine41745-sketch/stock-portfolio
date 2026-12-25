@@ -10,6 +10,8 @@ export interface PerformanceTransaction {
   amount: number | null
   trade_date: string
   created_at?: string | null
+  // v1.46.0: ลงวันที่เดียวกับวันแตกพาร์ แต่ซื้อขายก่อนแตกพาร์ (ตั้งโดย markTradesBeforeSplit ใน lib/stock-splits.ts)
+  before_split?: boolean
 }
 
 export interface PerformanceHolding {
@@ -92,6 +94,57 @@ export interface PerformanceCurvePoint {
   // v1.41.70: มูลค่าหุ้นที่ถืออยู่ ณ วันนั้น (จำนวน × ราคาปิด) ใช้คำนวณมูลค่าพอร์ตสูงสุด
   market_value: number
   return_on_gross_invested_pct: number | null
+}
+
+// v1.46.0: การแตกพาร์/รวมพาร์ที่เจ้าของยืนยัน (numerator:denominator เช่น 10:1 = 1 หุ้นเดิมเป็น 10 หุ้น)
+// รายการซื้อขายเดิมไม่ถูกแก้ — จำนวนหุ้นถูกแปลงตอนคำนวณ และเงินลงทุนรวมไม่เปลี่ยน
+export interface SplitEvent {
+  symbol: string
+  effective_date: string
+  numerator: number
+  denominator: number
+}
+
+const SHARE_UNITS = 100_000_000
+
+// ต้องให้ผลตรงกับ stock_split_internal.scale_shares ใน supabase/migration_stock_splits_v1.46.0.sql (ปัดครึ่งขึ้นที่ 8 ตำแหน่ง)
+export function scaleShares(shares: number, numerator: number, denominator: number): number {
+  const units = BigInt(Math.round(Math.abs(shares) * SHARE_UNITS))
+  const n = BigInt(numerator)
+  const d = BigInt(denominator)
+  const scaled = Number((BigInt(2) * units * n + d) / (BigInt(2) * d)) / SHARE_UNITS
+  return shares < 0 ? -scaled : scaled
+}
+
+// อัตรารวมของการแตกพาร์ที่มีผลหลังวันที่ระบุ (ใช้กับราคาตามปฏิทินสหรัฐ ราคาของวันที่มีผลเป็นราคาหลังแตกพาร์แล้ว)
+export function splitRatioAfter(splits: readonly SplitEvent[], date: string): number {
+  return splits.reduce((ratio, split) => split.effective_date > date ? ratio * split.numerator / split.denominator : ratio, 1)
+}
+
+// จำนวนหุ้นคงเหลือต่อหุ้นจากรายการทั้งหมด โดยแปลงตามการแตกพาร์ตามลำดับวันที่
+export function replayLedgerShares(
+  transactions: ReadonlyArray<Pick<PerformanceTransaction, 'transaction_type' | 'symbol' | 'shares' | 'trade_date' | 'before_split'>>,
+  splits: readonly SplitEvent[],
+): Map<string, number> {
+  const totals = new Map<string, number>()
+  const events = [
+    ...transactions.map(tx => ({ date: tx.trade_date, order: tx.before_split ? 0 : 2, tx, split: null as SplitEvent | null })),
+    ...splits.map(split => ({ date: split.effective_date, order: 1, tx: null, split })),
+  ].sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order)
+  for (const { tx, split } of events) {
+    if (split) {
+      const symbol = split.symbol.toUpperCase()
+      const total = totals.get(symbol)
+      if (total !== undefined) totals.set(symbol, scaleShares(total, split.numerator, split.denominator))
+      continue
+    }
+    if (!tx?.symbol || tx.shares === null) continue
+    const sign = tx.transaction_type === 'BUY' || tx.transaction_type === 'OPENING_POSITION' ? 1 : tx.transaction_type === 'SELL' ? -1 : 0
+    if (!sign) continue
+    const symbol = tx.symbol.toUpperCase()
+    totals.set(symbol, round((totals.get(symbol) ?? 0) + sign * tx.shares, SHARE_DECIMALS))
+  }
+  return totals
 }
 
 export interface PeakPnl {
@@ -288,6 +341,49 @@ function consumeLots(state: LedgerState, symbol: string, requestedShares: number
   return { cost, complete: remaining <= EPS }
 }
 
+// v1.46.0: แปลงทุก lot ที่เหลืออยู่ในวันที่แตกพาร์ ต้นทุนรวมเท่าเดิม และผลรวมหุ้นเท่ากับการแปลงยอดรวม (lot สุดท้ายรับเศษ)
+// รายการขายก่อนหน้านั้นจับคู่ไปแล้วด้วยจำนวนเดิม จึงไม่ถูกแตะ
+function applySplit(state: LedgerState, split: SplitEvent) {
+  const symbol = split.symbol.toUpperCase()
+  const lots = state.lots.get(symbol)
+  if (!lots?.length) return
+  let remaining = scaleShares(round(lots.reduce((sum, lot) => sum + lot.shares, 0), SHARE_DECIMALS), split.numerator, split.denominator)
+  let carriedCost = 0
+  const next: Lot[] = []
+  lots.forEach((lot, index) => {
+    const cost = lot.shares * lot.unit_cost + carriedCost
+    const shares = index === lots.length - 1
+      ? remaining
+      : Math.min(scaleShares(lot.shares, split.numerator, split.denominator), remaining)
+    if (shares <= EPS) {
+      carriedCost = cost
+      return
+    }
+    carriedCost = 0
+    remaining = round(remaining - shares, SHARE_DECIMALS)
+    next.push({ shares, unit_cost: cost / shares })
+  })
+  const last = next.at(-1)
+  if (carriedCost > 0 && last) last.unit_cost += carriedCost / last.shares
+  state.lots.set(symbol, next)
+}
+
+type LedgerEvent = { date: string; order: number } & ({ tx: PerformanceTransaction } | { split: SplitEvent })
+
+// วันเดียวกันเรียงเป็น: รายการก่อนแตกพาร์ → การแตกพาร์ → รายการอื่น (ลำดับเดียวกับ replayLedgerShares)
+function ledgerEvents(transactions: PerformanceTransaction[], splits: readonly SplitEvent[]): LedgerEvent[] {
+  const events: LedgerEvent[] = [
+    ...sortedTransactions(transactions).map(tx => ({ date: tx.trade_date, order: tx.before_split ? 0 : 2, tx })),
+    ...splits.map(split => ({ date: split.effective_date, order: 1, split })),
+  ]
+  return events.sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order)
+}
+
+function applyEvent(state: LedgerState, event: LedgerEvent) {
+  if ('split' in event) applySplit(state, event.split)
+  else applyTransaction(state, event.tx)
+}
+
 function applyTransaction(state: LedgerState, item: PerformanceTransaction) {
   const type = item.transaction_type
 
@@ -358,9 +454,10 @@ function ledgerOpenCost(state: LedgerState, symbol: string): number {
 export function calculatePerformance(
   transactions: PerformanceTransaction[],
   holdings: PerformanceHolding[],
+  splits: readonly SplitEvent[] = [],
 ): PerformanceResult {
   const state = createState()
-  for (const item of sortedTransactions(transactions)) applyTransaction(state, item)
+  for (const event of ledgerEvents(transactions, splits)) applyEvent(state, event)
 
   const holdingMap = new Map(holdings.map(row => [row.symbol.toUpperCase(), row]))
   const symbols = [...new Set([
@@ -477,8 +574,11 @@ export function buildPerformanceCurve(
   transactions: PerformanceTransaction[],
   pricesBySymbol: Record<string, HistoricalPricePoint[]>,
   tradingDates: string[],
+  splits: readonly SplitEvent[] = [],
+  // การแตกพาร์ที่ผู้ให้บริการราคาใช้ปรับราคาย้อนหลัง (รวมการแยกบริษัทลูก) ใช้แปลงกลับเป็นราคาจริงของวันนั้น
+  priceAdjustments: Record<string, SplitEvent[]> = {},
 ): PerformanceCurvePoint[] {
-  const txs = sortedTransactions(transactions)
+  const events = ledgerEvents(transactions, splits)
   const state = createState()
   const lookups = new Map<string, Map<string, number>>()
   const lastPrice = new Map<string, number>()
@@ -487,13 +587,13 @@ export function buildPerformanceCurve(
     lookups.set(symbol.toUpperCase(), new Map(points.map(point => [point.date, point.close])))
   }
 
-  let txIndex = 0
+  let eventIndex = 0
   const result: PerformanceCurvePoint[] = []
 
   for (const date of [...tradingDates].sort()) {
-    while (txIndex < txs.length && txs[txIndex].trade_date <= date) {
-      applyTransaction(state, txs[txIndex])
-      txIndex += 1
+    while (eventIndex < events.length && events[eventIndex].date <= date) {
+      applyEvent(state, events[eventIndex])
+      eventIndex += 1
     }
 
     for (const [symbol, lookup] of lookups.entries()) {
@@ -507,11 +607,12 @@ export function buildPerformanceCurve(
     for (const symbol of state.lots.keys()) {
       const shares = ledgerShares(state, symbol)
       if (shares <= EPS) continue
-      const price = lastPrice.get(symbol)
-      if (price === undefined) {
+      const adjustedPrice = lastPrice.get(symbol)
+      if (adjustedPrice === undefined) {
         hasOpenPositionWithoutPrice = true
         break
       }
+      const price = adjustedPrice * splitRatioAfter(priceAdjustments[symbol] ?? [], date)
       marketValue += shares * price
       unrealized += shares * price - ledgerOpenCost(state, symbol)
     }

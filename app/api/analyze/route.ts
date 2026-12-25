@@ -16,6 +16,8 @@ import { applyRecentTradeExecutionGuard, recentTradeFingerprint, type RecentSync
 import { applyPortfolioAiClaimGuard } from '@/lib/portfolio-ai-claim-guard'
 import { loadLatestSyncedTrades } from '@/lib/synced-trade-context'
 import { resolveBuyingPower } from '@/lib/buying-power'
+import { isPriceFromBeforeJump, unknownShareSymbols, withPendingSplits } from '@/lib/stock-splits'
+import { loadLatestStoredAnalyses, loadPriceJumps, loadSplitState } from '@/lib/stock-splits-server'
 import { loadTopupBudget } from '@/lib/topup-budget'
 
 interface RawNewsItem {
@@ -184,7 +186,7 @@ export async function POST(request: NextRequest) {
     })
 
     const [
-      { data: allHoldings, error: holdErr },
+      { data: rawHoldings, error: holdErr },
       { data: settings, error: settingsErr },
       recentTradeBySymbol,
       topup,
@@ -215,7 +217,15 @@ export async function POST(request: NextRequest) {
 
     const recentTrade: RecentSyncedTrade | null = recentTradeBySymbol.get(symbol) ?? null
 
-    const own = (allHoldings ?? []).find((h: { symbol: string }) => h.symbol === symbol) as
+    // v1.46.0: หุ้นที่แตกพาร์แล้วแต่ยังไม่ยืนยัน กำไร/ขาดทุนจะเพี้ยน จึงไม่วิเคราะห์; หุ้นตัวอื่นที่รอยืนยันยังนับน้ำหนักให้ถูก
+    const splitScope = { userId: user.id, portfolioId: portfolio.mode === 'portfolio' ? portfolio.portfolioId : null }
+    const splitState = await loadSplitState(serviceClient, splitScope, (rawHoldings ?? []) as Array<{ symbol: string; shares: number; created_at: string }>)
+    if (splitState.pending.some(split => split.blocking && split.symbol === symbol)) {
+      return NextResponse.json({ error: `${symbol} แตกพาร์แล้วแต่ยังไม่ได้ยืนยัน กำไร/ขาดทุนในพอร์ตจึงยังไม่ถูกต้อง กรุณายืนยันที่หน้าธุรกรรมก่อนวิเคราะห์` }, { status: 409 })
+    }
+    const allHoldings = withPendingSplits((rawHoldings ?? []) as Array<{ symbol: string; shares: number; cost_basis: number | null }>, splitState.pending)
+
+    const own = allHoldings.find(h => h.symbol === symbol) as
       { id: string; symbol: string; shares: number; cost_basis: number | null; notes: string | null; created_at: string; updated_at: string } | undefined
     if (!own) return NextResponse.json({ error: 'ไม่พบหุ้นนี้ในพอร์ตของคุณ' }, { status: 404 })
 
@@ -226,7 +236,27 @@ export async function POST(request: NextRequest) {
     const quoteData = await getMultipleQuotesWithMetrics([symbol])
     const q = quoteData[symbol]
     const cp = q?.price ?? null
-    const marketValue = cp !== null ? cp * own.shares : null
+    const marker = (await loadLatestStoredAnalyses(serviceClient, splitScope, [symbol])).get(symbol)
+    if (marker?.result.priceJump && isPriceFromBeforeJump(marker.result.priceJump, marker.analysedAtMs, cp, Date.now())) {
+      return NextResponse.json({ error: `ราคาของ ${symbol} ที่ได้ตอนนี้ยังเป็นราคาก่อนเปลี่ยนแรง ผลวิเคราะห์จะผิด กรุณาวิเคราะห์ใหม่หลังตลาดเปิด` }, { status: 409 })
+    }
+    const [technical, earningsBySymbol, rawNews, otherPrices] = await Promise.all([
+      getTechnicalIndicators(symbol),
+      getHoldingEarnings(supabase, { userId: user.id, portfolioId: portfolio.mode === 'portfolio' ? portfolio.portfolioId : null, symbols: [symbol] }),
+      fetchRawNewsForSymbol(symbol),
+      otherSymbols.length > 0
+        ? getOtherSymbolPricesChunked(otherSymbols)
+        : Promise.resolve({} as Record<string, number>),
+    ])
+
+    const earnings: EarningsStatus = earningsBySymbol[symbol] ?? { status: 'unknown', earnings: null }
+    // v1.46.0: หุ้นที่จำนวนหรือราคาอาจคนละหน่วย = ไม่รู้มูลค่า ทั้งตัวที่กดและตัวอื่น (รวมถึงราคาเปลี่ยนแรงที่ Yahoo ยังไม่แจ้ง)
+    const paused = new Set(splitState.pending.filter(split => split.blocking).map(split => split.symbol))
+    const { jumps } = await loadPriceJumps(serviceClient, splitScope, splitState.recorded, allSymbols.filter(s => !paused.has(s)), s => s === symbol ? cp : otherPrices[s])
+    const unknownValue = new Set([...unknownShareSymbols(splitState.pending), ...jumps.keys()])
+    for (const other of unknownValue) delete otherPrices[other]
+
+    const marketValue = cp !== null && !unknownValue.has(symbol) ? cp * own.shares : null
     const totalCost = own.cost_basis !== null ? own.cost_basis * own.shares : null
     const pnl = marketValue !== null && totalCost !== null ? marketValue - totalCost : null
     const pnlPct = pnl !== null && totalCost !== null && totalCost > 0 ? (pnl / totalCost) * 100 : null
@@ -251,18 +281,8 @@ export async function POST(request: NextRequest) {
       week52Low: q?.week52Low ?? null,
     }
 
-    const [technical, earningsBySymbol, rawNews, otherPrices] = await Promise.all([
-      getTechnicalIndicators(symbol),
-      getHoldingEarnings(supabase, { userId: user.id, portfolioId: portfolio.mode === 'portfolio' ? portfolio.portfolioId : null, symbols: [symbol] }),
-      fetchRawNewsForSymbol(symbol),
-      otherSymbols.length > 0
-        ? getOtherSymbolPricesChunked(otherSymbols)
-        : Promise.resolve({} as Record<string, number>),
-    ])
-
-    const earnings: EarningsStatus = earningsBySymbol[symbol] ?? { status: 'unknown', earnings: null }
     const missingOtherPrices = otherSymbols.filter((s: string) => otherPrices[s] === undefined)
-    const portfolioValueComplete = cp !== null && missingOtherPrices.length === 0
+    const portfolioValueComplete = marketValue !== null && missingOtherPrices.length === 0
     // v1.45.3: เฉพาะหุ้นที่รู้ราคา — ใช้ตรวจเพดานสัดส่วนเมื่อราคาบางตัวหาย
     let knownPortfolioValue = marketValue ?? 0
     for (const h of (allHoldings ?? []) as Array<{ symbol: string; shares: number }>) {

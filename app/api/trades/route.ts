@@ -5,6 +5,8 @@ import {
   parseTransactionInput,
   TransactionValidationError,
 } from '@/lib/transaction-validation'
+import { splitTradeMessage, splitTradeProblem } from '@/lib/stock-splits'
+import { loadRecordedSplits } from '@/lib/stock-splits-server'
 
 function migrationRequired() {
   return NextResponse.json({
@@ -77,6 +79,15 @@ export async function POST(request: NextRequest) {
   }
 
   const serviceClient = await createServiceClient()
+  // v1.46.0: พอร์ตถูกปรับเป็นหุ้นหลังแตกพาร์แล้ว รายการที่ลงวันที่ก่อนหน้านั้นเป็นหุ้นคนละหน่วย
+  try {
+    const splits = await loadRecordedSplits(serviceClient, { userId: user.id, portfolioId: portfolio.portfolioId })
+    const problem = splitTradeProblem(input, splits ?? [])
+    if (problem) return NextResponse.json({ error: splitTradeMessage(problem) }, { status: 409 })
+  } catch (error) {
+    console.error('[trades] stock splits load failed:', error)
+    return NextResponse.json({ error: 'ตรวจข้อมูลการแตกพาร์ไม่สำเร็จ จึงยังไม่บันทึก กรุณาลองใหม่' }, { status: 500 })
+  }
   const tradeArgs = {
     p_user_id: user.id,
     p_portfolio_id: portfolio.portfolioId,
