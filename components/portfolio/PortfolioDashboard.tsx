@@ -3,6 +3,9 @@
 
 import React, { useState, useCallback, useEffect, useMemo } from 'react'
 import { HoldingWithPrice, DetailedAnalysisResult, HoldingFormData, NewsItem } from '@/types'
+import { adjustTrackRecordSummary, withoutPausedAnalyses, type SplitPauseKind } from '@/lib/stock-splits'
+import StockSplitNotice from './StockSplitNotice'
+import { fetchRecordedSplits, fetchSplitState } from './useRecordedSplits'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import HoldingModal from './HoldingModal'
@@ -254,10 +257,14 @@ function TrackRecordCard() {
     let cancelled = false
     setLoading(true)
     setLoadError(false)
-    fetch(`/api/track-record?days=${days}`)
-      .then(r => requireOk(r, 'โหลด Track Record ไม่สำเร็จ'))
-      .then(r => r.json())
-      .then(d => { if (!cancelled) setData(d) })
+    // v1.46.0: ผลที่คร่อมวันแตกพาร์ต้องเทียบราคาในหน่วยเดียวกัน ไม่อย่างนั้น AI จะถูกนับว่าผิด
+    Promise.all([
+      fetch(`/api/track-record?days=${days}`)
+        .then(r => requireOk(r, 'โหลด Track Record ไม่สำเร็จ'))
+        .then(r => r.json()),
+      fetchRecordedSplits(),
+    ])
+      .then(([d, splits]) => { if (!cancelled) setData(adjustTrackRecordSummary(d, splits)) })
       .catch(() => {
         if (!cancelled) {
           setData(null)
@@ -397,6 +404,9 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
   const [analysisDates, setAnalysisDates] = useState<Record<string, string>>({})
   const [analysisLoadFailed, setAnalysisLoadFailed] = useState(false)
   const [latestDailyAnalysisDate, setLatestDailyAnalysisDate] = useState<string | null>(null)
+  // v1.46.0: หุ้นที่พักคำแนะนำไว้เพราะแตกพาร์
+  const [splitPauses, setSplitPauses] = useState<Record<string, SplitPauseKind>>({})
+  const [splitCheckFailed, setSplitCheckFailed] = useState(false)
   const [latestDailyCronRun, setLatestDailyCronRun] = useState<{ run_date: string; status: string; processed: number; failed: number; rate_limited: number } | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [modalHolding, setModalHolding] = useState<HoldingWithPrice | null | undefined>(undefined)
@@ -550,13 +560,17 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
 
   // โหลดผลล่าสุด: Post-close ~13:00–15:00 ICT (เลื่อนไปหลังเที่ยงคืน ET ใน v1.41.57) หรือ Pre-market trigger update ที่ใหม่กว่า — โชว์ทันทีไม่ต้องกดเอง
   useEffect(() => {
-    fetch('/api/daily-analyses/today').then(r => {
+    // v1.46.0: รอผลตรวจการแตกพาร์ก่อนแสดงคำแนะนำ ตัวที่ยังไม่ยืนยันจะไม่ถูกแสดงแม้ชั่วครู่
+    Promise.all([fetch('/api/daily-analyses/today').then(r => {
       if (!r.ok) throw new Error(`daily analyses ${r.status}`)
       return r.json()
-    }).then(d => {
+    }), fetchSplitState()]).then(([payload, splits]) => {
+      const d = splits ? { ...payload, ...withoutPausedAnalyses(payload.analyses ?? {}, payload.analysisDates ?? {}, payload.heldSymbols ?? [], splits) } : payload
       setAnalysisLoadFailed(false)
+      setSplitCheckFailed(splits === null)
       if (d.analysisDates && typeof d.analysisDates === 'object') setAnalysisDates(prev => ({ ...d.analysisDates, ...prev })) // วันที่ของผลที่กดวิเคราะห์เองระหว่าง session ทับเหมือน analyses
       if (typeof d.latestDailyAnalysisDate === 'string') setLatestDailyAnalysisDate(d.latestDailyAnalysisDate)
+      if (d.splitPauses && typeof d.splitPauses === 'object') setSplitPauses(d.splitPauses)
       if (d.latestDailyCronRun && typeof d.latestDailyCronRun === 'object' && typeof d.latestDailyCronRun.status === 'string') setLatestDailyCronRun(d.latestDailyCronRun)
       if (d.analyses && Object.keys(d.analyses).length) {
         setAnalyses(prev => ({ ...d.analyses, ...prev })) // ผลที่กดวิเคราะห์เองระหว่าง session สดกว่า ให้ทับ cron
@@ -574,7 +588,7 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
     ? Object.entries(analysisDates).filter(([symbol, date]) => heldAnalysisSymbols.has(symbol.toUpperCase()) && date && date < latestAnalysisDate).map(([symbol]) => symbol).sort()
     : []
   const missingAnalysisSymbols = latestAnalysisDate
-    ? [...heldAnalysisSymbols].filter(symbol => !Object.keys(analysisDates).some(s => s.toUpperCase() === symbol)).sort()
+    ? [...heldAnalysisSymbols].filter(symbol => !splitPauses[symbol] && !Object.keys(analysisDates).some(s => s.toUpperCase() === symbol)).sort()
     : []
 
   // sync cashInput เมื่อเปลี่ยน currency
@@ -1070,6 +1084,7 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
               {Number(latestDailyCronRun.rate_limited) > 0 ? ' เพราะโควตา AI เต็มบางส่วน' : ''} ผลของตัวที่ไม่สำเร็จยังเป็นของรอบก่อน วิเคราะห์ใหม่ได้ที่หน้า <a href="/daily-actions" className="underline">คำแนะนำวันนี้</a>
             </p>
           )}
+          <StockSplitNotice pauses={splitPauses} checkFailed={splitCheckFailed} />
           {missingAnalysisSymbols.length > 0 && (
             <p className="mt-1 text-xs text-amber-300" data-testid="analysis-missing-banner">
               ⚠️ {missingAnalysisSymbols.join(', ')} ยังไม่มีผลวิเคราะห์ (เพิ่งเพิ่มเข้าพอร์ต หรือรอบวิเคราะห์รายวันยังไม่ได้วิเคราะห์ตัวนี้) วิเคราะห์ใหม่ได้ที่หน้า <a href="/daily-actions" className="underline">คำแนะนำวันนี้</a>

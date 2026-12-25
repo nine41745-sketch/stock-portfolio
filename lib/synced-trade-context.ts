@@ -1,5 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { RecentSyncedTrade } from '@/lib/analysis-execution-guard'
+import { adjustPastTrade } from '@/lib/stock-splits'
+import { loadRecordedSplits } from '@/lib/stock-splits-server'
 
 interface SyncedTradeMetaRow {
   id: unknown
@@ -51,9 +53,11 @@ export async function loadLatestSyncedTrades(
   const [
     { data: metaRows, error: metaError },
     { data: decryptedRows, error: decryptedError },
+    splits,
   ] = await Promise.all([
     metaQuery,
     serviceClient.rpc('get_decrypted_portfolio_transactions', rpcArgs),
+    loadRecordedSplits(serviceClient, { userId: input.userId, portfolioId: input.portfolioId }),
   ])
 
   if (metaError) throw new Error(`load synced trade metadata: ${metaError.message}`)
@@ -72,13 +76,14 @@ export async function loadLatestSyncedTrades(
 
     const id = String(raw.id ?? '')
     const decrypted = decryptedById.get(id)
-    latest.set(symbol, {
+    // v1.46.0: ราคาไม้ก่อนแตกพาร์แปลงเป็นหน่วยเดียวกับราคาวันนี้ก่อนเข้าด่านกันซื้อซ้ำ
+    latest.set(symbol, adjustPastTrade({
       transaction_type: String(raw.transaction_type).toUpperCase() as 'BUY' | 'SELL',
       shares: asNumber(raw.shares),
       price: asNumber(decrypted?.price),
       trade_date: String(raw.trade_date),
       created_at: String(raw.created_at),
-    })
+    }, symbol, splits ?? []))
   }
 
   return latest

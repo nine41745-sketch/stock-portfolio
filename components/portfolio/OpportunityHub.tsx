@@ -1,6 +1,8 @@
 'use client'
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
+import { priceSetBeforeSplit } from '@/lib/stock-splits'
+import { useRecordedSplits } from './useRecordedSplits'
 
 type ScannerUniverse = 'ai' | 'semis' | 'growth' | 'quality' | 'mine'
 type ScannerSetup = 'BREAKOUT' | 'PULLBACK' | 'NEAR_SUPPORT' | 'MOMENTUM' | 'WAIT' | 'AVOID'
@@ -64,7 +66,7 @@ type WatchlistItem = {
 type WatchlistCollection = { id: string; name: string; sort_order: number }
 type LegacyWatchlistItem = { id: string; symbol: string; target_price: number | null; note: string | null; created_at: string }
 type RuleType = 'PRICE_AT_OR_BELOW' | 'PRICE_AT_OR_ABOVE' | 'DIME_AT_OR_BELOW' | 'CASH_AT_OR_BELOW' | 'ALLOCATION_AT_OR_BELOW' | 'POSITION_WEIGHT_AT_OR_ABOVE'
-type InvestmentRule = { id: string; name: string; rule_type: RuleType; symbol: string | null; threshold: number; enabled: boolean }
+type InvestmentRule = { id: string; name: string; rule_type: RuleType; symbol: string | null; threshold: number; enabled: boolean; updated_at?: string }
 type RuleEvaluation = { id: string; status: 'triggered' | 'not-triggered' | 'unavailable' | 'disabled'; reason: string; observedValue: number | null }
 type SupportLadder = { status: string; source: string | null; lastBarAt: string | null; freshness: string; levels: Array<{ kind: string; price: number }>; methodology: string }
 
@@ -199,6 +201,7 @@ export default function OpportunityHub({ holdingSymbols }: { holdingSymbols: str
   const [quoteRefreshing, setQuoteRefreshing] = useState(false)
   const [rules, setRules] = useState<InvestmentRule[]>([])
   const [rulesLoading, setRulesLoading] = useState(true)
+  const recordedSplits = useRecordedSplits()
   const [ruleName, setRuleName] = useState('')
   const [ruleType, setRuleType] = useState<RuleType>('PRICE_AT_OR_BELOW')
   const [ruleSymbol, setRuleSymbol] = useState('')
@@ -835,7 +838,8 @@ export default function OpportunityHub({ holdingSymbols }: { holdingSymbols: str
             {ruleEvaluatedAt && <p role="status" className="text-xs text-gray-400">ประเมินเมื่อ {new Date(ruleEvaluatedAt).toLocaleString('th-TH')}</p>}
             {rulesLoading ? <p role="status" className="text-sm text-gray-400">กำลังโหลดกฎ…</p> : rules.length === 0 ? <p className="text-sm text-gray-400">ยังไม่มีกฎในพอร์ตนี้</p> : <ul className="grid gap-2 md:grid-cols-2">{rules.map(rule => {
               const result = ruleResults.find(item => item.id === rule.id)
-              return <li key={rule.id} className="flex min-w-0 items-start gap-3 rounded-lg border border-gray-800 bg-gray-900/60 p-3"><div className="min-w-0 flex-1"><p className="break-words text-sm font-medium text-gray-200">{rule.name}</p><p className="text-xs text-gray-400">{rule.rule_type.replaceAll('_', ' ')}{rule.symbol ? ` · ${rule.symbol}` : ''} · {rule.threshold}{['ALLOCATION_AT_OR_BELOW', 'POSITION_WEIGHT_AT_OR_ABOVE'].includes(rule.rule_type) ? '%' : ''}</p>{result && <p className={`mt-1 text-xs ${result.status === 'triggered' ? 'text-green-400' : result.status === 'unavailable' ? 'text-amber-400' : 'text-gray-400'}`}>{result.status}: {result.reason}</p>}</div><button type="button" onClick={() => void deleteRule(rule.id)} disabled={ruleBusy} aria-label={`ลบกฎ ${rule.name}`} className="rounded border border-red-500/30 px-2 py-1 text-xs text-red-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500">ลบ</button></li>
+              const split = rule.rule_type.startsWith('PRICE_') && rule.updated_at ? priceSetBeforeSplit(rule.symbol, rule.updated_at, recordedSplits) : null
+              return <li key={rule.id} className="flex min-w-0 items-start gap-3 rounded-lg border border-gray-800 bg-gray-900/60 p-3"><div className="min-w-0 flex-1"><p className="break-words text-sm font-medium text-gray-200">{rule.name}</p><p className="text-xs text-gray-400">{rule.rule_type.replaceAll('_', ' ')}{rule.symbol ? ` · ${rule.symbol}` : ''} · {rule.threshold}{['ALLOCATION_AT_OR_BELOW', 'POSITION_WEIGHT_AT_OR_ABOVE'].includes(rule.rule_type) ? '%' : ''}</p>{result && <p className={`mt-1 text-xs ${result.status === 'triggered' ? 'text-green-400' : result.status === 'unavailable' ? 'text-amber-400' : 'text-gray-400'}`}>{result.status}: {result.reason}</p>}{split && <p className="mt-1 text-xs text-amber-400" data-testid="rule-split-warning">⚠️ ตั้งราคานี้ก่อน {rule.symbol} แตกพาร์หรือรวมพาร์เมื่อ {split.effective_date} กรุณาตรวจราคาแล้วตั้งใหม่ ระบบไม่ได้แก้ให้</p>}</div><button type="button" onClick={() => void deleteRule(rule.id)} disabled={ruleBusy} aria-label={`ลบกฎ ${rule.name}`} className="rounded border border-red-500/30 px-2 py-1 text-xs text-red-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500">ลบ</button></li>
             })}</ul>}
             <p className="text-[11px] text-gray-400">Rules ให้ข้อมูลประกอบการตัดสินใจเท่านั้น ไม่ส่งคำสั่ง BUY/SELL และไม่แจ้งเตือนพื้นหลัง</p>
           </section>

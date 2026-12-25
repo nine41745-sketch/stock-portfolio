@@ -14,6 +14,8 @@ import { applyPortfolioAiClaimGuard } from '@/lib/portfolio-ai-claim-guard'
 import { loadLatestSyncedTrades } from '@/lib/synced-trade-context'
 import { barFreshnessItem, hoursSinceLastSessionClose, isPostCloseRunWindow, lastCompletedSessionDate, summarizeStaleBars } from '@/lib/market-status'
 import { resolveBuyingPower } from '@/lib/buying-power'
+import { withPendingSplits } from '@/lib/stock-splits'
+import { loadSplitState } from '@/lib/stock-splits-server'
 import { buildCronRunRow, recordCronRuns } from '@/lib/cron-run-status'
 
 export const dynamic = 'force-dynamic'
@@ -128,11 +130,18 @@ export async function GET(request: NextRequest) {
       const { data: decrypted, error: decErr } = await supabase.rpc('get_decrypted_holdings', holdingArgs)
       if (decErr) throw new Error(`decrypt holdings: ${decErr.message}`)
 
-      const rawHoldings = (decrypted ?? []).filter((h: any) => Number(h.shares) > 0)
-      if (!rawHoldings.length) {
+      const heldRows = (decrypted ?? []).filter((h: any) => Number(h.shares) > 0)
+      if (!heldRows.length) {
         summary.push({ userId, portfolioId, processed: 0, skipped: 0, failed: 0, rateLimited: 0, errors: [] })
         continue
       }
+
+      // v1.46.0: หุ้นที่แตกพาร์แต่ยังไม่ยืนยัน = ไม่วิเคราะห์ (ต้นทุนคนละหน่วยกับราคา) แต่ยังนับน้ำหนักในพอร์ตให้ถูก
+      const splitState = await loadSplitState(supabase, scope, heldRows)
+      const splitPaused = new Set(splitState.pending.filter(split => split.blocking).map(split => split.symbol))
+      if (splitPaused.size) errors.push(`stock split waiting for confirmation: ${[...splitPaused].sort().join(', ')}`)
+      if (splitState.unchecked.length) console.warn(`[cron] stock split check unavailable for: ${splitState.unchecked.join(', ')}`)
+      const rawHoldings = withPendingSplits<any>(heldRows, splitState.pending)
 
       const symbols: string[] = rawHoldings.map((h: any) => h.symbol)
 
@@ -198,7 +207,7 @@ export async function GET(request: NextRequest) {
         ? null
         : totalPortfolioValue + Math.max(0, buyingPower)
 
-      const pendingHoldings = holdings.filter(h => !alreadyAnalyzedSymbols.has(h.symbol))
+      const pendingHoldings = holdings.filter(h => !alreadyAnalyzedSymbols.has(h.symbol) && !splitPaused.has(h.symbol.toUpperCase()))
       skipped = holdings.length - pendingHoldings.length
       // v1.45.2: ถามราคาไม่ทันเวลาของรอบ = ไม่วิเคราะห์และไม่บันทึกผล (คำแนะนำที่ไม่มีราคาไม่ผ่านการตรวจเงินสด/เพดาน) นับเป็นไม่สำเร็จ
       const notReached = pendingHoldings.filter(h => !quotes[h.symbol.trim().toUpperCase()])

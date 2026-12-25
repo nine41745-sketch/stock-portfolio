@@ -10,6 +10,8 @@ import {
 } from '@/lib/performance'
 import { getPerformanceHistory, type PerformanceCashContext } from '@/lib/performance-history'
 import { summarizeTradeStatistics } from '@/lib/trade-statistics'
+import { appliedSplits, type RecordedSplit } from '@/lib/stock-splits'
+import { loadRecordedSplits } from '@/lib/stock-splits-server'
 
 export const maxDuration = 60
 
@@ -135,7 +137,14 @@ export async function GET(request: NextRequest) {
     console.error('[performance] capital movements load threw:', error)
   }
 
-  const performance = calculatePerformance(transactions, holdings)
+  let splits: RecordedSplit[]
+  try {
+    splits = appliedSplits(await loadRecordedSplits(serviceClient, { userId: user.id, portfolioId: portfolio.portfolioId }) ?? [])
+  } catch (error) {
+    console.error('[performance] stock splits load failed:', error)
+    return NextResponse.json({ error: 'โหลดข้อมูลการแตกพาร์ไม่สำเร็จ จึงยังคำนวณกำไรไม่ได้' }, { status: 500 })
+  }
+  const performance = calculatePerformance(transactions, holdings, splits)
   const totalRecordedFees = transactions.reduce((sum, item) => sum + Math.max(0, item.fee ?? 0), 0)
   const tradeStatistics = summarizeTradeStatistics(performance.closed_trades, totalRecordedFees)
   const tradeStatisticsBySymbol = performance.by_symbol.map(row => ({
@@ -149,7 +158,7 @@ export async function GET(request: NextRequest) {
   }))
   let history
   try {
-    history = await getPerformanceHistory(transactions, request.signal, cashContext)
+    history = await getPerformanceHistory(transactions, request.signal, cashContext, splits)
   } catch (error) {
     console.error('[performance] history load failed:', error)
     history = {

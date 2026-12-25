@@ -15,6 +15,8 @@ import { applyRecentTradeExecutionGuard } from '@/lib/analysis-execution-guard'
 import { applyPortfolioAiClaimGuard } from '@/lib/portfolio-ai-claim-guard'
 import { loadLatestSyncedTrades } from '@/lib/synced-trade-context'
 import { resolveBuyingPower } from '@/lib/buying-power'
+import { isSplitSizedJump, splitPause, withPendingSplits } from '@/lib/stock-splits'
+import { loadSplitState } from '@/lib/stock-splits-server'
 import { buildCronRunRow, recordCronRuns, thaiDateString } from '@/lib/cron-run-status'
 import { DetailedAnalysisResult, HoldingWithPrice, NewsItem } from '@/types'
 
@@ -137,7 +139,10 @@ export async function GET(request: NextRequest) {
       if (settingsResponse.error) throw new Error(settingsResponse.error.message)
       if (baselineResponse.error) throw new Error(baselineResponse.error.message)
 
-      const rawHoldings = (holdingsResponse.data ?? []).filter((h: any) => Number(h.shares) > 0)
+      const heldRows = (holdingsResponse.data ?? []).filter((h: any) => Number(h.shares) > 0)
+      // v1.46.0: หุ้นที่รอยืนยันการแตกพาร์ยังนับน้ำหนักในพอร์ตให้ถูก แต่ไม่วิเคราะห์ (ดู splitPause ด้านล่าง)
+      const splitState = await loadSplitState(supabase, { userId, portfolioId }, heldRows)
+      const rawHoldings = withPendingSplits<any>(heldRows, splitState.pending)
       const symbols: string[] = rawHoldings.map((h: any) => String(h.symbol).toUpperCase())
       const baselineBySymbol = new Map<string, DetailedAnalysisResult>()
       const baselineTime = new Map<string, number>()
@@ -194,6 +199,15 @@ export async function GET(request: NextRequest) {
         const baseline = baselineBySymbol.get(symbol)
         if (!baseline) continue
         const pm = premarket[symbol]
+        // v1.46.0: ผลรอบก่อนกับราคาตอนนี้ต้องเป็นหุ้นหน่วยเดียวกัน ไม่อย่างนั้นคงผลเดิมไว้
+        if (splitPause(symbol, baselineTime.get(symbol) ?? 0, splitState.recorded, splitState.pending)) {
+          errors.push(`${symbol}: stock split waiting for confirmation or a new post-close result`)
+          continue
+        }
+        if (isSplitSizedJump(priceMap.get(symbol), baseline.technical.lastClose)) {
+          errors.push(`${symbol}: price moved like a stock split; kept the previous result`)
+          continue
+        }
         const reasons = evaluatePremarketTriggers({
           price: pm?.preMarketPrice ?? null,
           changePct: pm?.changePct ?? null,

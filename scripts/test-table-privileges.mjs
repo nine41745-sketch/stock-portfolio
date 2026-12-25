@@ -33,12 +33,18 @@ assert.ok(guard && read('supabase/rollback_table_privileges_v1.44.9.sql').includ
 // Tables narrowed by earlier migrations: signed-in users may only read them, or not reach them at all.
 const all = { ...matrix, ...JSON.parse(verifier.match(/others jsonb := '(\{.*?\})'/)[1]) }
 assert.equal(Object.keys(all).length, 18)
+// v1.46.0: created with no client access at all; the server reads it and only two database functions write it.
+const splitTable = read('supabase/migration_stock_splits_v1.46.0.sql')
+assert.ok(splitTable.includes('REVOKE ALL ON TABLE public.portfolio_stock_splits FROM PUBLIC, anon, authenticated, service_role;')
+  && [...splitTable.matchAll(/GRANT [\s\S]*?;/g)].map(m => m[0].replace(/\(.*\)/, '')).join('|')
+    === 'GRANT SELECT ON TABLE public.portfolio_stock_splits TO service_role;|GRANT EXECUTE ON FUNCTION public.record_stock_split TO service_role;|GRANT EXECUTE ON FUNCTION public.undo_stock_split TO service_role;', 'stock splits are closed to clients')
+all.portfolio_stock_splits = []
 const NEEDS = { select: ['SELECT'], insert: ['INSERT'], update: ['SELECT', 'UPDATE'], upsert: ['SELECT', 'INSERT', 'UPDATE'], delete: ['SELECT', 'DELETE'] }
 // Database functions the signed-in role may call; every other one is for the server client.
 const USER_RPC = ['get_track_record']
 // Helpers that receive the server client as a parameter; their callers must pass one.
-const SERVER_HELPERS = ['recordCronRuns', 'loadLatestSyncedTrades']
-const SERVER_PARAMS = { 'lib/cron-run-status.ts': ['client'], 'lib/synced-trade-context.ts': ['serviceClient'] }
+const SERVER_HELPERS = ['recordCronRuns', 'loadLatestSyncedTrades', 'loadRecordedSplits', 'loadSplitState']
+const SERVER_PARAMS = { 'lib/cron-run-status.ts': ['client'], 'lib/synced-trade-context.ts': ['serviceClient'], 'lib/stock-splits-server.ts': ['service'] }
 
 const BUILT_IN = /^(?:Array|Buffer|Object|\w+Array)$/
 

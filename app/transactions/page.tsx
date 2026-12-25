@@ -5,6 +5,7 @@ import AppTabs from '@/components/navigation/AppTabs'
 import TransactionLedger from '@/components/portfolio/TransactionLedger'
 import TradingJournal from '@/components/portfolio/TradingJournal'
 import AutoTradeEntry from '@/components/portfolio/AutoTradeEntry'
+import StockSplitPanel from '@/components/portfolio/StockSplitPanel'
 import InactivityPinLock from '@/components/auth/InactivityPinLock'
 import PortfolioRequiredNotice from '@/components/portfolio/PortfolioRequiredNotice'
 
@@ -26,6 +27,7 @@ export default async function TransactionsPage() {
       <InactivityPinLock />
       <AppTabs />
       <div className="mx-auto w-full max-w-7xl">
+        <StockSplitPanel key={portfolio.portfolioId ?? 'legacy'} />
         <AutoTradeEntry />
         <div className="mt-6">
           <TransactionLedger />

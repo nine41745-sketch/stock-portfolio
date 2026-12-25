@@ -232,7 +232,7 @@ assert.match(historySource, /findPeakPortfolioValue\(points, buildCashEvents/, '
 const performanceRoute = fs.readFileSync('app/api/performance/route.ts', 'utf8')
 assert.ok(performanceRoute.includes(".from('portfolio_capital_movements')") && performanceRoute.includes(".eq('user_id', user.id)"), 'The route reads capital movements scoped to the user')
 assert.ok(performanceRoute.includes("if (portfolio.mode === 'portfolio') movementsQuery = movementsQuery.eq('portfolio_id', portfolio.portfolioId)"), 'Capital movements are scoped to the active portfolio')
-assert.ok(performanceRoute.includes('getPerformanceHistory(transactions, request.signal, cashContext)'), 'The route passes the cash context to the history loader')
+assert.ok(performanceRoute.includes('getPerformanceHistory(transactions, request.signal, cashContext, splits)'), 'The route passes the cash context and the recorded splits to the history loader')
 assert.ok(!/\.(insert|update|delete|upsert)\(/.test(performanceRoute.slice(performanceRoute.indexOf('v1.41.70'), performanceRoute.indexOf('const performance = calculatePerformance'))), 'Reading capital movements never writes')
 const performanceDashboardSource = fs.readFileSync('components/portfolio/PerformanceDashboard.tsx', 'utf8')
 assert.ok(performanceDashboardSource.includes('data-testid="peak-value-card"') && performanceDashboardSource.includes('label="มูลค่าพอร์ตสูงสุด"'), 'The dashboard shows the peak portfolio value card')
@@ -312,7 +312,7 @@ assert.match(history, /SPY/, 'Performance must include the SPY reference benchma
 assert.match(history, /MAX_HISTORY_SYMBOLS\s*=\s*12/)
 assert.match(history, /MAX_HISTORY_CONCURRENCY\s*=\s*2/)
 assert.match(history, /HISTORY_DEADLINE_MS\s*=\s*8_000/)
-assert.match(api, /getPerformanceHistory\(transactions, request\.signal, cashContext\)/, 'client cancellation must reach the history adapter')
+assert.match(api, /getPerformanceHistory\(transactions, request\.signal, cashContext, splits\)/, 'client cancellation must reach the history adapter')
 
 const ui = fs.readFileSync('components/portfolio/PerformanceDashboard.tsx', 'utf8')
 assert.match(ui, /กำไร\/ขาดทุนที่รับรู้/, 'UI must expose realized P/L')

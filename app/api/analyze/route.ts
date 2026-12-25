@@ -16,6 +16,8 @@ import { applyRecentTradeExecutionGuard, recentTradeFingerprint, type RecentSync
 import { applyPortfolioAiClaimGuard } from '@/lib/portfolio-ai-claim-guard'
 import { loadLatestSyncedTrades } from '@/lib/synced-trade-context'
 import { resolveBuyingPower } from '@/lib/buying-power'
+import { withPendingSplits } from '@/lib/stock-splits'
+import { loadSplitState } from '@/lib/stock-splits-server'
 import { loadTopupBudget } from '@/lib/topup-budget'
 
 interface RawNewsItem {
@@ -184,7 +186,7 @@ export async function POST(request: NextRequest) {
     })
 
     const [
-      { data: allHoldings, error: holdErr },
+      { data: rawHoldings, error: holdErr },
       { data: settings, error: settingsErr },
       recentTradeBySymbol,
       topup,
@@ -215,7 +217,17 @@ export async function POST(request: NextRequest) {
 
     const recentTrade: RecentSyncedTrade | null = recentTradeBySymbol.get(symbol) ?? null
 
-    const own = (allHoldings ?? []).find((h: { symbol: string }) => h.symbol === symbol) as
+    // v1.46.0: หุ้นที่แตกพาร์แล้วแต่ยังไม่ยืนยัน กำไร/ขาดทุนจะเพี้ยน จึงไม่วิเคราะห์; หุ้นตัวอื่นที่รอยืนยันยังนับน้ำหนักให้ถูก
+    const splitState = await loadSplitState(serviceClient, {
+      userId: user.id,
+      portfolioId: portfolio.mode === 'portfolio' ? portfolio.portfolioId : null,
+    }, (rawHoldings ?? []) as Array<{ symbol: string; shares: number; created_at: string }>)
+    if (splitState.pending.some(split => split.blocking && split.symbol === symbol)) {
+      return NextResponse.json({ error: `${symbol} แตกพาร์แล้วแต่ยังไม่ได้ยืนยัน กำไร/ขาดทุนในพอร์ตจึงยังไม่ถูกต้อง กรุณายืนยันที่หน้าธุรกรรมก่อนวิเคราะห์` }, { status: 409 })
+    }
+    const allHoldings = withPendingSplits((rawHoldings ?? []) as Array<{ symbol: string; shares: number; cost_basis: number | null }>, splitState.pending)
+
+    const own = allHoldings.find(h => h.symbol === symbol) as
       { id: string; symbol: string; shares: number; cost_basis: number | null; notes: string | null; created_at: string; updated_at: string } | undefined
     if (!own) return NextResponse.json({ error: 'ไม่พบหุ้นนี้ในพอร์ตของคุณ' }, { status: 404 })
 

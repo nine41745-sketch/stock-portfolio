@@ -4,6 +4,8 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
 import { calculateTradePlanMetrics, type TradePlanSource, type TradePlanStatus } from '@/lib/trade-plan'
 import ConfirmPanel from '@/components/ui/ConfirmPanel'
 import TradePlanExecutionPanel from './TradePlanExecutionPanel'
+import { priceSetBeforeSplit } from '@/lib/stock-splits'
+import { useRecordedSplits } from './useRecordedSplits'
 import { useMoneyFormatter } from '@/lib/currency-store'
 import NumberTicker from '@/components/magicui/NumberTicker'
 // Counts are whole numbers; the ticker passes in-between values while it moves.
@@ -151,6 +153,7 @@ export default function TradePlanWorkspace({ initialDraft }: { initialDraft?: Tr
   // v1.41.79: งบและขาดทุนสูงสุดแสดงตามสกุลที่เลือก (ราคา Entry/Stop/Target คง USD)
   const amount = useMoneyFormatter(value => fmtMoney(value))
   const [items, setItems] = useState<TradePlanItem[]>([])
+  const recordedSplits = useRecordedSplits()
   const [draft, setDraft] = useState<Draft>(() => ({
     ...EMPTY_DRAFT,
     symbol: initialDraft?.symbol?.toUpperCase() ?? '',
@@ -425,12 +428,19 @@ export default function TradePlanWorkspace({ initialDraft }: { initialDraft?: Tr
           <div className="grid gap-3 xl:grid-cols-2">
             {filteredItems.map(item => {
               const itemMetrics = calculateTradePlanMetrics(item)
+              const split = item.status === 'WAITING' || item.status === 'ENTERED' ? priceSetBeforeSplit(item.symbol, item.updated_at, recordedSplits) : null
               return (
                 <article key={item.id} className="rounded-xl border border-gray-800 bg-gray-900/40 p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div><div className="flex flex-wrap items-center gap-2"><h3 className="text-xl font-bold text-white">{item.symbol}</h3><span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${STATUS_STYLE[item.status]}`}>{STATUS_LABEL[item.status]}</span><span className="rounded bg-gray-800 px-2 py-1 text-[10px] text-gray-500">{item.source === 'STOCK_CHECK' ? '🔬 ตรวจหุ้น' : 'กรอกเอง'}</span></div><p className="mt-1 text-[10px] text-gray-600">อัปเดต {new Date(item.updated_at).toLocaleString('th-TH')}</p></div>
                     <div className="flex gap-1.5"><button type="button" onClick={() => beginEdit(item)} className="rounded border border-gray-700 px-2.5 py-1.5 text-xs text-gray-300 hover:bg-gray-800">แก้ไข</button><button type="button" onClick={() => { if (!migrationRequired) setDeleteTarget(item) }} className="rounded border border-red-500/20 px-2.5 py-1.5 text-xs text-red-400 hover:bg-red-500/10">ลบ</button></div>
                   </div>
+
+                  {split && (
+                    <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300" data-testid="trade-plan-split-warning">
+                      ⚠️ {item.symbol} แตกพาร์หรือรวมพาร์เมื่อ {split.effective_date} หลังตั้งแผนนี้ กรุณาตรวจราคาและจำนวนหุ้นในแผน ระบบไม่ได้แก้ให้
+                    </p>
+                  )}
 
                   <div className="mt-3 grid gap-2 grid-cols-2 sm:grid-cols-4">
                     <div><p className="text-[10px] text-gray-600">ราคาเข้าซื้อ</p><p className="text-sm font-semibold text-blue-300">{fmtPrice(item.entry_low)} – {fmtPrice(item.entry_high)}</p></div>
