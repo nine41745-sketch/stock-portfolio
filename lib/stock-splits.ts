@@ -10,10 +10,14 @@ export interface RecordedSplit extends SplitEvent {
   mode: SplitMode
   shares_before: number | null
   shares_after: number | null
+  // รายการของวันแตกพาร์ที่ไม่มีเวลา ซึ่งเจ้าของตอบว่าซื้อขายก่อนแตกพาร์
+  trades_before: string[]
   created_at: string
 }
 
 export interface SplitLedgerRow {
+  id: string
+  executed_at?: string | null
   symbol: string | null
   transaction_type: PerformanceTransactionType
   shares: number | null
@@ -29,9 +33,14 @@ export interface SplitHolding {
 export interface PendingSplit extends SplitEvent {
   // true = จำนวนหุ้นในพอร์ตยังเป็นก่อนแตกพาร์ (หรือพิสูจน์ไม่ได้) จึงต้องพักคำแนะนำ
   blocking: boolean
+  // true = อัตราไม่ปกติ (แยกบริษัทลูก หรือรวมพาร์พร้อมแยกบริษัท) ระบบไม่รู้ว่าจำนวนหุ้นเปลี่ยนไหม แจ้งให้ตรวจกับโบรกเกอร์เท่านั้น
+  unusual: boolean
+  // จำนวนหุ้นที่ควรเป็นหลังแตกพาร์ทุกครั้งที่รออยู่ ใช้นับน้ำหนักในพอร์ตระหว่างรอยืนยัน
+  adjusted_shares: number
 }
 
-export type SplitPauseKind = 'UNCONFIRMED' | 'OLD_RESULT'
+// PRICE_JUMP = รอบก่อนตลาดเปิดพบราคาเปลี่ยนแรงผิดปกติ ผลเดิมใช้ไม่ได้จนกว่าจะวิเคราะห์ใหม่
+export type SplitPauseKind = 'UNCONFIRMED' | 'OLD_RESULT' | 'PRICE_JUMP'
 
 export const MAX_SPLIT_PART = 10_000
 // วันที่ที่เจ้าของกรอกอาจต่างจากของ Yahoo ได้ไม่กี่วัน
@@ -52,11 +61,51 @@ export function isShareSplit(split: Pick<SplitEvent, 'numerator' | 'denominator'
     && Math.min(numerator, denominator) <= 20
 }
 
+const US_DATE = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' })
+export const usMarketDate = (iso: string): string | null => {
+  const ms = Date.parse(iso)
+  return Number.isFinite(ms) ? US_DATE.format(ms) : null
+}
+
+interface TradeMoment { id?: string; trade_date: string; executed_at?: string | null }
+
+/**
+ * วันที่ในธุรกรรมเป็นวันที่ไทย แต่วันแตกพาร์เป็นวันที่สหรัฐ: ไม้หลังเที่ยงคืนไทยของคืนก่อนแตกพาร์ลงวันที่ตรงกับวันแตกพาร์พอดี
+ * มีเวลา = เทียบวันที่สหรัฐ, ไม่มีเวลา = ใช้คำตอบของเจ้าของ (ต้องตรงกับ stock_split_internal.traded_before)
+ */
+export function tradedBeforeSplit(trade: TradeMoment, split: { effective_date: string; trades_before?: readonly string[] }): boolean {
+  if (trade.trade_date !== split.effective_date) return trade.trade_date < split.effective_date
+  const marketDate = trade.executed_at ? usMarketDate(trade.executed_at) : null
+  if (marketDate !== null) return marketDate < split.effective_date
+  return trade.id !== undefined && (split.trades_before ?? []).includes(trade.id)
+}
+
+/** ติดป้ายรายการของวันแตกพาร์ที่ซื้อขายก่อนแตกพาร์ ก่อนส่งเข้าการคำนวณใน lib/performance.ts */
+export function markTradesBeforeSplit<T extends TradeMoment & { symbol: string | null }>(
+  rows: readonly T[],
+  splits: ReadonlyArray<{ symbol: string; effective_date: string; trades_before?: readonly string[] }>,
+): Array<T & { before_split?: boolean }> {
+  return rows.map(row => splits.some(split => split.symbol.toUpperCase() === row.symbol?.toUpperCase()
+    && split.effective_date === row.trade_date && tradedBeforeSplit(row, split)) ? { ...row, before_split: true } : row)
+}
+
 export function appliedSplits<T extends { mode: SplitMode }>(splits: readonly T[]): T[] {
   return splits.filter(split => split.mode !== 'DISMISSED')
 }
 
 const daysApart = (a: string, b: string): number => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000
+
+// บันทึกได้ไม่เกิน MAX_SPLIT_PART ต่อฝั่ง; อัตราของการแยกบริษัทบางรายการใหญ่กว่านั้น จึงย่อให้พอแสดงและบันทึกว่า "ไม่ใช่การแตกพาร์" ได้
+function recordableRatio(numerator: number, denominator: number): { numerator: number; denominator: number } | null {
+  if (!(numerator > 0 && denominator > 0) || numerator === denominator) return null
+  if (Number.isInteger(numerator) && Number.isInteger(denominator) && Math.max(numerator, denominator) <= MAX_SPLIT_PART) return { numerator, denominator }
+  const ratio = Math.max(numerator, denominator) / Math.min(numerator, denominator)
+  let small = 1000
+  while (small > 1 && ratio * small > MAX_SPLIT_PART) small /= 10
+  const large = Math.round(ratio * small)
+  if (large === small || large > MAX_SPLIT_PART) return null
+  return numerator > denominator ? { numerator: large, denominator: small } : { numerator: small, denominator: large }
+}
 
 export function findPendingSplits(input: {
   holding: SplitHolding
@@ -70,28 +119,40 @@ export function findPendingSplits(input: {
   const recorded = own(input.recorded)
   const ledger = own(input.ledger).filter(row => ['BUY', 'SELL', 'OPENING_POSITION'].includes(row.transaction_type))
   const applied = appliedSplits(recorded)
+  const total = (rows: SplitLedgerRow[], splits: ReadonlyArray<SplitEvent & { trades_before?: string[] }>) =>
+    replayLedgerShares(markTradesBeforeSplit(rows, splits), splits).get(symbol) ?? 0
+  const before = total(ledger, applied)
+  // หุ้นในพอร์ตที่ไม่มีธุรกรรมรองรับ (เช่น พอร์ตที่ตั้งไว้ก่อนเริ่มจดธุรกรรม)
+  const unexplained = input.holding.shares - before
+  const createdMs = Date.parse(input.holding.created_at ?? '')
+  // รายการของวันแตกพาร์ที่ยังไม่มีเวลาอาจอยู่ฝั่งไหนก็ได้ จึงตรวจทั้งสองแบบ
+  const everyId = ledger.map(row => row.id)
 
-  const missing = own(input.providerSplits).filter(split => {
-    if (!isShareSplit(split) || !(splitEffectiveMs(split) <= input.nowMs)) return false
-    if (recorded.some(row => daysApart(row.effective_date, split.effective_date) <= SPLIT_DATE_TOLERANCE_DAYS)) return false
-    if (!ledger.length) return Boolean(input.holding.created_at) && Date.parse(input.holding.created_at!) < splitEffectiveMs(split)
-    const heldBefore = replayLedgerShares(ledger.filter(row => row.trade_date < split.effective_date), []).get(symbol) ?? 0
-    return heldBefore > LEDGER_MATCH_TOLERANCE
-  })
-  if (!missing.length) return []
+  const missing: Array<SplitEvent & { unusual: boolean }> = []
+  for (const split of own(input.providerSplits)) {
+    if (!(splitEffectiveMs(split) <= input.nowMs)) continue
+    if (recorded.some(row => daysApart(row.effective_date, split.effective_date) <= SPLIT_DATE_TOLERANCE_DAYS)) continue
+    const earlier = applied.filter(row => row.effective_date < split.effective_date)
+    const heldInLedger = [[], everyId].some(trades_before =>
+      total(ledger.filter(row => tradedBeforeSplit(row, { ...split, trades_before })), earlier) > LEDGER_MATCH_TOLERANCE)
+    const heldOutsideLedger = unexplained > LEDGER_MATCH_TOLERANCE && createdMs < splitEffectiveMs(split)
+    if (!heldInLedger && !heldOutsideLedger) continue
+    if (isShareSplit(split)) missing.push({ symbol, effective_date: split.effective_date, numerator: split.numerator, denominator: split.denominator, unusual: false })
+    else {
+      const ratio = recordableRatio(split.numerator, split.denominator)
+      if (ratio) missing.push({ symbol, effective_date: split.effective_date, ...ratio, unusual: true })
+    }
+  }
 
-  const before = replayLedgerShares(ledger, applied).get(symbol) ?? 0
-  const after = replayLedgerShares(ledger, [...applied, ...missing]).get(symbol) ?? 0
+  const real = missing.filter(split => !split.unusual)
+  const after = (trades_before: string[]) => total(ledger, [...applied, ...real.map(split => ({ ...split, trades_before }))])
   const matches = (value: number) => Math.abs(input.holding.shares - value) <= LEDGER_MATCH_TOLERANCE
-  const alreadyAdjusted = ledger.length > 0 && matches(after) && !matches(before)
+  const alreadyAdjusted = ledger.length > 0 && !matches(before) && (matches(after([])) || matches(after(everyId)))
+  const ratio = real.reduce((value, split) => value * split.numerator / split.denominator, 1)
+  const estimate = after([]) + unexplained * ratio
+  const adjusted_shares = alreadyAdjusted || !real.length ? input.holding.shares : estimate > 0 ? estimate : input.holding.shares * ratio
   return missing
-    .map(split => ({
-      symbol,
-      effective_date: split.effective_date,
-      numerator: split.numerator,
-      denominator: split.denominator,
-      blocking: !alreadyAdjusted,
-    }))
+    .map(split => ({ ...split, blocking: !split.unusual && !alreadyAdjusted, adjusted_shares }))
     .sort((a, b) => a.effective_date.localeCompare(b.effective_date))
 }
 
@@ -115,27 +176,35 @@ export function splitPause(
 export interface ClientSplitState {
   recorded: RecordedSplit[]
   pending: PendingSplit[]
+  // หุ้นที่ถาม Yahoo ไม่สำเร็จ: ผลยังแสดง แต่ต้องบอกว่ายังไม่ได้ตรวจ
+  unchecked: string[]
 }
 
 /**
  * ผลวิเคราะห์ที่แสดงได้: ตัดของหุ้นที่พักไว้ออกก่อนแสดง (หน้าพอร์ตและคำแนะนำวันนี้ใช้ตัวเดียวกัน)
  * ผลที่ไม่มีเวลาวิเคราะห์ถือว่าเก่า
  */
-export function withoutPausedAnalyses<A extends { analysedAt?: string | null }>(
+export function withoutPausedAnalyses<A extends { analysedAt?: string | null; priceJump?: unknown }>(
   analyses: Record<string, A>,
   analysisDates: Record<string, string>,
   heldSymbols: readonly string[],
   state: ClientSplitState,
-): { analyses: Record<string, A>; analysisDates: Record<string, string>; splitPauses: Record<string, SplitPauseKind> } {
+): { analyses: Record<string, A>; analysisDates: Record<string, string>; splitPauses: Record<string, SplitPauseKind>; splitUnchecked: string[]; splitUnusual: string[] } {
   const splitPauses: Record<string, SplitPauseKind> = {}
   for (const symbol of new Set([...heldSymbols, ...Object.keys(analyses)])) {
     const analysis = analyses[symbol]
     const analysedAt = analysis ? Date.parse(analysis.analysedAt ?? '') : Number.POSITIVE_INFINITY
-    const pause = splitPause(symbol, Number.isNaN(analysedAt) ? 0 : analysedAt, state.recorded, state.pending)
+    const pause = splitPause(symbol, Number.isNaN(analysedAt) ? 0 : analysedAt, state.recorded, state.pending) ?? (analysis?.priceJump ? 'PRICE_JUMP' : null)
     if (pause) splitPauses[symbol.toUpperCase()] = pause
   }
   const visible = <T,>(rows: Record<string, T>) => Object.fromEntries(Object.entries(rows).filter(([symbol]) => !splitPauses[symbol.toUpperCase()]))
-  return { analyses: visible(analyses), analysisDates: visible(analysisDates), splitPauses }
+  return {
+    analyses: visible(analyses),
+    analysisDates: visible(analysisDates),
+    splitPauses,
+    splitUnchecked: state.unchecked,
+    splitUnusual: state.pending.filter(split => split.unusual).map(split => split.symbol),
+  }
 }
 
 /** หุ้นที่รอยืนยันยังนับน้ำหนักในพอร์ตให้ถูก: แปลงจำนวนและต้นทุนในหน่วยความจำเท่านั้น ไม่บันทึก */
@@ -144,23 +213,21 @@ export function withPendingSplits<T extends { symbol: string; shares: number | s
   pending: readonly PendingSplit[],
 ): T[] {
   return rows.map(row => {
-    const ratio = pending
-      .filter(split => split.blocking && split.symbol === String(row.symbol).toUpperCase())
-      .reduce((value, split) => value * split.numerator / split.denominator, 1)
-    if (ratio === 1) return row
-    const cost = row.cost_basis == null ? row.cost_basis : Number(row.cost_basis) / ratio
-    return { ...row, shares: Number(row.shares) * ratio, cost_basis: cost }
+    const adjusted = pending.find(split => split.blocking && split.symbol === String(row.symbol).toUpperCase())?.adjusted_shares
+    if (adjusted === undefined) return row
+    const cost = row.cost_basis == null ? row.cost_basis : Number(row.cost_basis) * Number(row.shares) / adjusted
+    return { ...row, shares: adjusted, cost_basis: cost }
   })
 }
 
 /** ราคาและจำนวนของไม้ล่าสุดในหน่วยหุ้นปัจจุบัน (ด่านกันซื้อซ้ำเทียบกับราคาวันนี้) */
-export function adjustPastTrade<T extends { shares: number | null; price: number | null; trade_date: string }>(
+export function adjustPastTrade<T extends TradeMoment & { shares: number | null; price: number | null }>(
   trade: T,
   symbol: string,
   splits: readonly RecordedSplit[],
 ): T {
   const ratio = appliedSplits(splits)
-    .filter(split => split.symbol.toUpperCase() === symbol.toUpperCase() && split.effective_date > trade.trade_date)
+    .filter(split => split.symbol.toUpperCase() === symbol.toUpperCase() && tradedBeforeSplit(trade, split))
     .reduce((value, split) => value * split.numerator / split.denominator, 1)
   if (ratio === 1) return trade
   return {
@@ -219,9 +286,24 @@ export function adjustTrackRecordSummary<R extends TrackRecordPrices, D extends 
   }
 }
 
-/** รายการซื้อขายที่ปรับพอร์ตอัตโนมัติ ลงวันที่ก่อนแตกพาร์ที่บันทึกแล้วไม่ได้ (จำนวนหุ้นคนละหน่วยกับพอร์ต) */
-export function splitAfterTrade(symbol: string | null, tradeDate: string, splits: readonly RecordedSplit[]): RecordedSplit | null {
-  return appliedSplits(splits).find(split => split.symbol.toUpperCase() === symbol?.toUpperCase() && split.effective_date > tradeDate) ?? null
+export interface SplitTradeProblem { split: RecordedSplit; kind: 'BEFORE_SPLIT' | 'TIME_NEEDED' }
+
+/**
+ * รายการใหม่เทียบกับการแตกพาร์ที่บันทึกแล้ว: BEFORE_SPLIT = จำนวนหุ้นคนละหน่วยกับพอร์ตที่ปรับแล้ว
+ * TIME_NEEDED = ลงวันที่ตรงกับวันแตกพาร์แต่ไม่มีเวลา จึงบอกไม่ได้ว่าก่อนหรือหลัง
+ */
+export function splitTradeProblem(trade: { symbol: string | null; trade_date: string; executed_at?: string | null }, splits: readonly RecordedSplit[]): SplitTradeProblem | null {
+  const own = appliedSplits(splits).filter(split => split.symbol.toUpperCase() === trade.symbol?.toUpperCase())
+  const before = own.find(split => tradedBeforeSplit({ trade_date: trade.trade_date, executed_at: trade.executed_at }, split))
+  if (before) return { split: before, kind: 'BEFORE_SPLIT' }
+  const undated = trade.executed_at ? undefined : own.find(split => split.effective_date === trade.trade_date)
+  return undated ? { split: undated, kind: 'TIME_NEEDED' } : null
+}
+
+export function splitTradeMessage({ split, kind }: SplitTradeProblem): string {
+  return kind === 'BEFORE_SPLIT'
+    ? `${split.symbol} แตกพาร์เมื่อ ${split.effective_date} และปรับพอร์ตแล้ว จึงบันทึกรายการก่อนแตกพาร์แบบปรับพอร์ตอัตโนมัติไม่ได้ ให้เพิ่มเองที่หน้าธุรกรรม แล้วแก้จำนวนหุ้นในพอร์ต`
+    : `${split.symbol} แตกพาร์วันที่ ${split.effective_date} (วันที่สหรัฐ) กรุณาใส่เวลาที่ทำรายการ (เวลาไทย) ที่หน้าธุรกรรม เพื่อให้รู้ว่าเป็นหุ้นก่อนหรือหลังแตกพาร์`
 }
 
 // ก่อนตลาดเปิดของวันแตกพาร์ Yahoo ยังไม่รายงาน แต่ราคาเปลี่ยนแล้ว: ราคาที่ต่างจากรอบก่อนเกินเท่านี้ใช้วิเคราะห์ต่อไม่ได้
@@ -237,6 +319,8 @@ export interface SplitInput extends SplitEvent {
   mode: SplitMode
   expected_shares: number | null
   dry_run: boolean
+  trades_before: string[]
+  trades_after: string[]
 }
 
 export function parseSplitInput(body: Record<string, unknown>, todayEt: string): SplitInput {
@@ -260,7 +344,17 @@ export function parseSplitInput(body: Record<string, unknown>, todayEt: string):
   if (mode !== 'ADJUSTED' && mode !== 'LEDGER_ONLY' && mode !== 'DISMISSED') throw new SplitValidationError('วิธีบันทึกไม่ถูกต้อง')
   const expected = body.expected_shares == null ? null : Number(body.expected_shares)
   if (expected !== null && !Number.isFinite(expected)) throw new SplitValidationError('จำนวนหุ้นไม่ถูกต้อง')
-  return { symbol, effective_date: date, numerator, denominator, mode, expected_shares: expected, dry_run: body.dry_run === true }
+  const ids = (value: unknown): string[] => {
+    if (value == null) return []
+    if (!Array.isArray(value) || value.length > 200 || !value.every(id => typeof id === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id))) {
+      throw new SplitValidationError('คำตอบของรายการวันแตกพาร์ไม่ถูกต้อง')
+    }
+    return value as string[]
+  }
+  return {
+    symbol, effective_date: date, numerator, denominator, mode, expected_shares: expected, dry_run: body.dry_run === true,
+    trades_before: ids(body.trades_before), trades_after: ids(body.trades_after),
+  }
 }
 
 /** ราคาที่ผู้ใช้ตั้งไว้ (แผนเทรด/กฎเตือน) ก่อนบันทึกการแตกพาร์ = อาจเป็นราคาก่อนแตกพาร์ เตือนให้ตรวจ ไม่แก้ให้ */

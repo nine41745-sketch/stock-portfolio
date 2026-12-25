@@ -9,9 +9,10 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.portfolio_stock_splits) THEN RAISE EXCEPTION 'Stock splits are recorded; undo them in the app first'; END IF;
 END
 $guard$;
-DROP FUNCTION public.undo_stock_split(UUID, UUID, UUID);
-DROP FUNCTION public.record_stock_split(UUID, UUID, TEXT, DATE, INTEGER, INTEGER, TEXT, NUMERIC, BOOLEAN, TEXT);
-DROP FUNCTION stock_split_internal.ledger_shares(UUID, UUID, TEXT, DATE, INTEGER, INTEGER);
+DROP FUNCTION public.undo_stock_split(UUID, UUID, UUID, BOOLEAN, TEXT);
+DROP FUNCTION public.record_stock_split(UUID, UUID, TEXT, DATE, INTEGER, INTEGER, TEXT, NUMERIC, BOOLEAN, TEXT, UUID[], UUID[]);
+DROP FUNCTION stock_split_internal.ledger_shares(UUID, UUID, TEXT, DATE, INTEGER, INTEGER, UUID[]);
+DROP FUNCTION stock_split_internal.traded_before(UUID, DATE, DATE, UUID[]);
 DROP FUNCTION stock_split_internal.scale_shares(NUMERIC, INTEGER, INTEGER);
 DROP SCHEMA stock_split_internal;
 DROP TABLE public.portfolio_stock_splits;

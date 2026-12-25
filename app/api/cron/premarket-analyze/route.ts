@@ -16,7 +16,7 @@ import { applyPortfolioAiClaimGuard } from '@/lib/portfolio-ai-claim-guard'
 import { loadLatestSyncedTrades } from '@/lib/synced-trade-context'
 import { resolveBuyingPower } from '@/lib/buying-power'
 import { isSplitSizedJump, splitPause, withPendingSplits } from '@/lib/stock-splits'
-import { loadSplitState } from '@/lib/stock-splits-server'
+import { loadSplitState, savePriceJump } from '@/lib/stock-splits-server'
 import { buildCronRunRow, recordCronRuns, thaiDateString } from '@/lib/cron-run-status'
 import { DetailedAnalysisResult, HoldingWithPrice, NewsItem } from '@/types'
 
@@ -189,6 +189,17 @@ export async function GET(request: NextRequest) {
         }
       }
       // v1.45.3: เฉพาะหุ้นที่รู้ราคา — ใช้ตรวจเพดานสัดส่วนเมื่อราคาบางตัวหาย
+      // v1.46.0: ราคาที่เปลี่ยนแรงจนอาจเป็นการแตกพาร์/รวมพาร์ที่ Yahoo ยังไม่รายงาน = ไม่รู้มูลค่า ไม่อย่างนั้นน้ำหนักของหุ้นตัวอื่นเพี้ยน
+      // หุ้นที่รู้อยู่แล้วว่าแตกพาร์ (splitPause) จำนวนหุ้นถูกแปลงแล้ว จึงยังนับมูลค่าได้
+      const priceJumps = new Map<string, { before: number; after: number }>()
+      for (const symbol of symbols) {
+        const before = baselineBySymbol.get(symbol)?.technical.lastClose ?? premarket[symbol]?.regularMarketPrice
+        const after = priceMap.get(symbol)
+        if (before == null || after == null || !isSplitSizedJump(after, before)) continue
+        if (splitPause(symbol, baselineTime.get(symbol) ?? 0, splitState.recorded, splitState.pending)) continue
+        priceJumps.set(symbol, { before, after })
+        priceMap.set(symbol, null)
+      }
       const knownPortfolioValue: number = rawHoldings.reduce((sum: number, h: any) => sum + (priceMap.get(String(h.symbol).toUpperCase()) ?? 0) * Number(h.shares), 0)
       const totalPortfolioValue = symbols.every(s => priceMap.get(s) != null) ? knownPortfolioValue : null
       const investablePortfolioValue = totalPortfolioValue === null ? null : totalPortfolioValue + Math.max(0, buyingPower)
@@ -204,8 +215,11 @@ export async function GET(request: NextRequest) {
           errors.push(`${symbol}: stock split waiting for confirmation or a new post-close result`)
           continue
         }
-        if (isSplitSizedJump(priceMap.get(symbol), baseline.technical.lastClose)) {
-          errors.push(`${symbol}: price moved like a stock split; kept the previous result`)
+        const jump = priceJumps.get(symbol)
+        if (jump) {
+          errors.push(`${symbol}: price moved like a stock split; previous result hidden`)
+          const { error } = await savePriceJump(supabase, { userId, portfolioId }, symbol, baseline, jump)
+          if (error) { failed++; errors.push(`${symbol}: ${error.message}`) }
           continue
         }
         const reasons = evaluatePremarketTriggers({

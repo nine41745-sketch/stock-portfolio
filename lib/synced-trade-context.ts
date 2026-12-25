@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { RecentSyncedTrade } from '@/lib/analysis-execution-guard'
 import { adjustPastTrade } from '@/lib/stock-splits'
-import { loadRecordedSplits } from '@/lib/stock-splits-server'
+import { loadRecordedSplits, withTradeTimes } from '@/lib/stock-splits-server'
 
 interface SyncedTradeMetaRow {
   id: unknown
@@ -69,21 +69,29 @@ export async function loadLatestSyncedTrades(
     if (id) decryptedById.set(id, row)
   }
 
-  const latest = new Map<string, RecentSyncedTrade>()
+  const newest = new Map<string, { id: string; symbol: string; transaction_type: 'BUY' | 'SELL'; shares: number | null; price: number | null; trade_date: string; created_at: string }>()
   for (const raw of (metaRows ?? []) as SyncedTradeMetaRow[]) {
     const symbol = String(raw.symbol ?? '').toUpperCase()
-    if (!symbol || latest.has(symbol)) continue
+    if (!symbol || newest.has(symbol)) continue
 
     const id = String(raw.id ?? '')
-    const decrypted = decryptedById.get(id)
-    // v1.46.0: ราคาไม้ก่อนแตกพาร์แปลงเป็นหน่วยเดียวกับราคาวันนี้ก่อนเข้าด่านกันซื้อซ้ำ
-    latest.set(symbol, adjustPastTrade({
+    newest.set(symbol, {
+      id,
+      symbol,
       transaction_type: String(raw.transaction_type).toUpperCase() as 'BUY' | 'SELL',
       shares: asNumber(raw.shares),
-      price: asNumber(decrypted?.price),
+      price: asNumber(decryptedById.get(id)?.price),
       trade_date: String(raw.trade_date),
       created_at: String(raw.created_at),
-    }, symbol, splits ?? []))
+    })
+  }
+
+  // v1.46.0: ราคาไม้ก่อนแตกพาร์แปลงเป็นหน่วยเดียวกับราคาวันนี้ก่อนเข้าด่านกันซื้อซ้ำ
+  const latest = new Map<string, RecentSyncedTrade>()
+  const timed = await withTradeTimes(serviceClient, { userId: input.userId, portfolioId: input.portfolioId }, [...newest.values()], splits ?? [])
+  for (const trade of timed) {
+    const { transaction_type, shares, price, trade_date, created_at } = adjustPastTrade(trade, trade.symbol, splits ?? [])
+    latest.set(trade.symbol, { transaction_type, shares, price, trade_date, created_at })
   }
 
   return latest

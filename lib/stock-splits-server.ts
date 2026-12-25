@@ -3,6 +3,7 @@ import YahooFinance from 'yahoo-finance2'
 import { cacheGet, cacheSet } from '@/lib/cache'
 import type { SplitEvent } from '@/lib/performance'
 import { toHistorySymbol } from '@/lib/provider-symbol'
+import type { DetailedAnalysisResult } from '@/types'
 import { findPendingSplits, type PendingSplit, type RecordedSplit, type SplitHolding, type SplitLedgerRow } from '@/lib/stock-splits'
 
 const yahooFinance = new YahooFinance()
@@ -32,7 +33,7 @@ export async function loadRecordedSplits(service: SupabaseClient, scope: SplitSc
   if (!scope.portfolioId) return null
   const { data, error } = await service
     .from('portfolio_stock_splits')
-    .select('id, symbol, effective_date, numerator, denominator, mode, shares_before, shares_after, created_at')
+    .select('id, symbol, effective_date, numerator, denominator, mode, shares_before, shares_after, trades_before, created_at')
     .eq('user_id', scope.userId)
     .eq('portfolio_id', scope.portfolioId)
     .order('effective_date', { ascending: false })
@@ -49,8 +50,86 @@ export async function loadRecordedSplits(service: SupabaseClient, scope: SplitSc
     mode: row.mode as RecordedSplit['mode'],
     shares_before: row.shares_before === null ? null : Number(row.shares_before),
     shares_after: row.shares_after === null ? null : Number(row.shares_after),
+    trades_before: Array.isArray(row.trades_before) ? row.trades_before.map(String) : [],
     created_at: String(row.created_at),
   }))
+}
+
+/** เติมเวลาทำรายการให้เฉพาะแถวที่ลงวันที่ตรงกับวันแตกพาร์ของหุ้นตัวนั้น (แถวอื่นวันที่บอกได้เองว่าก่อนหรือหลัง) */
+export async function withTradeTimes<T extends { id: string; symbol: string | null; trade_date: string }>(
+  service: SupabaseClient,
+  scope: SplitScope,
+  rows: readonly T[],
+  splits: ReadonlyArray<Pick<SplitEvent, 'symbol' | 'effective_date'>>,
+): Promise<Array<T & { executed_at?: string | null }>> {
+  const splitDays = new Set(splits.map(split => `${split.symbol.toUpperCase()} ${split.effective_date}`))
+  const ids = rows.filter(row => splitDays.has(`${row.symbol?.toUpperCase()} ${row.trade_date}`)).map(row => row.id)
+  if (!ids.length || !scope.portfolioId) return [...rows]
+  const { data, error } = await service
+    .from('portfolio_transaction_times')
+    .select('transaction_id, executed_at')
+    .eq('user_id', scope.userId)
+    .eq('portfolio_id', scope.portfolioId)
+    .in('transaction_id', ids)
+  if (error) throw new Error(`load trade times for stock splits: ${error.message}`)
+  const times = new Map((data ?? []).map(row => [String(row.transaction_id), String(row.executed_at)]))
+  return rows.map(row => times.has(row.id) ? { ...row, executed_at: times.get(row.id) } : row)
+}
+
+export interface UndatedTrade { id: string; transaction_type: string; shares: number; created_at: string }
+
+/** รายการของวันแตกพาร์ที่ไม่มีเวลา: เจ้าของต้องตอบว่าซื้อขายก่อนหรือหลังแตกพาร์ */
+export async function loadUndatedTrades(service: SupabaseClient, scope: SplitScope, symbol: string, date: string): Promise<UndatedTrade[]> {
+  const { data, error } = await service
+    .from('portfolio_transactions')
+    .select('id, symbol, transaction_type, shares, trade_date, created_at')
+    .eq('user_id', scope.userId)
+    .eq('portfolio_id', scope.portfolioId)
+    .eq('symbol', symbol)
+    .eq('trade_date', date)
+    .in('transaction_type', ['BUY', 'SELL', 'OPENING_POSITION'])
+    .order('created_at', { ascending: true })
+  if (error) throw new Error(`load split day trades: ${error.message}`)
+  const rows = await withTradeTimes(service, scope, (data ?? []).map(row => ({
+    id: String(row.id), symbol: String(row.symbol), transaction_type: String(row.transaction_type),
+    shares: Number(row.shares), trade_date: String(row.trade_date), created_at: String(row.created_at),
+  })), [{ symbol, effective_date: date }])
+  return rows.filter(row => !row.executed_at).map(({ id, transaction_type, shares, created_at }) => ({ id, transaction_type, shares, created_at }))
+}
+
+// v1.46.0: ผลเดิมใช้กับราคาใหม่ไม่ได้ จึงทับด้วยเครื่องหมาย priceJump ให้หน้าจอซ่อนและขึ้นป้าย (วิเคราะห์ใหม่รอบถัดไปหรือกดเองจะมาแทน)
+// ข้อความทั้งหมดเป็นข้อความคงที่ของระบบ ไม่มีข้อความจาก AI
+// เก็บเป็น "ถือต่อ" และไม่มีตัวเลขซื้อขาย เพื่อให้แอปรุ่นก่อนที่ไม่รู้จักเครื่องหมายนี้ไม่แสดงคำสั่งซื้อขายเดิม
+export async function savePriceJump(service: SupabaseClient, scope: SplitScope, symbol: string, baseline: DetailedAnalysisResult, jump: { before: number; after: number }) {
+  const text = `ราคาเปลี่ยนจาก $${jump.before} เป็น $${jump.after} อาจเป็นการแตกพาร์/รวมพาร์หรือข่าวสำคัญ ผลวิเคราะห์เดิมจึงใช้ไม่ได้ กรุณาตรวจกับแอปโบรกเกอร์แล้ววิเคราะห์ใหม่`
+  const analysedAt = new Date().toISOString()
+  const marker: DetailedAnalysisResult = {
+    symbol,
+    disclaimer: baseline.disclaimer,
+    technicalSummary: '',
+    newsImpact: [],
+    risksAndOpportunities: { caution: text, opportunity: '' },
+    recommendation: { action: 'HOLD', buyConditions: '', sellConditions: '' },
+    risks: [],
+    summary: text,
+    analysedAt,
+    sector: baseline.sector,
+    business: baseline.business,
+    technical: baseline.technical,
+    usedPrice: jump.after,
+    usedNews: [],
+    analysisMode: 'PREMARKET_TRIGGER',
+    baselineAction: baseline.recommendation.action,
+    baselineAnalysedAt: baseline.analysedAt,
+    priceJump: jump,
+  }
+  return service.rpc('save_latest_manual_analysis', {
+    p_user_id: scope.userId,
+    ...(scope.portfolioId ? { p_portfolio_id: scope.portfolioId } : {}),
+    p_symbol: symbol,
+    p_result: marker,
+    p_analysed_at: analysedAt,
+  })
 }
 
 async function fetchProviderSplits(symbol: string, since: string, signal: AbortSignal): Promise<SplitEvent[] | null> {
@@ -102,14 +181,15 @@ export async function loadSplitState(
 
   const { data, error } = await service
     .from('portfolio_transactions')
-    .select('symbol, transaction_type, shares, trade_date')
+    .select('id, symbol, transaction_type, shares, trade_date')
     .eq('user_id', scope.userId)
     .eq('portfolio_id', scope.portfolioId)
     .in('transaction_type', ['BUY', 'SELL', 'OPENING_POSITION'])
     .in('symbol', held.map(row => row.symbol))
     .limit(5000)
   if (error) throw new Error(`load ledger for stock splits: ${error.message}`)
-  const ledger: SplitLedgerRow[] = (data ?? []).map(row => ({
+  const rows: SplitLedgerRow[] = (data ?? []).map(row => ({
+    id: String(row.id),
     symbol: String(row.symbol).toUpperCase(),
     transaction_type: row.transaction_type as SplitLedgerRow['transaction_type'],
     shares: row.shares === null ? null : Number(row.shares),
@@ -117,17 +197,19 @@ export async function loadSplitState(
   }))
 
   const signal = AbortSignal.timeout(PROVIDER_DEADLINE_MS)
-  const pending: PendingSplit[] = []
+  const provider: Array<{ holding: (typeof held)[number]; splits: SplitEvent[] }> = []
   const unchecked: string[] = []
   let next = 0
   await Promise.all(Array.from({ length: Math.min(PROVIDER_CONCURRENCY, held.length) }, async () => {
     while (next < held.length) {
       const holding = held[next++]
-      const providerSplits = await fetchProviderSplits(holding.symbol, sinceDate(holding, ledger, now), signal)
+      const providerSplits = await fetchProviderSplits(holding.symbol, sinceDate(holding, rows, now), signal)
       if (providerSplits === null) unchecked.push(holding.symbol)
-      else pending.push(...findPendingSplits({ holding, providerSplits, recorded, ledger, nowMs: now.getTime() }))
+      else if (providerSplits.length) provider.push({ holding, splits: providerSplits })
     }
   }))
+  const ledger = await withTradeTimes(service, scope, rows, [...recorded, ...provider.flatMap(item => item.splits)])
+  const pending = provider.flatMap(item => findPendingSplits({ holding: item.holding, providerSplits: item.splits, recorded, ledger, nowMs: now.getTime() }))
   return {
     available: true,
     recorded,

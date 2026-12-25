@@ -1,7 +1,9 @@
 -- v1.46.0 Stock splits
--- Additive only: one table, one private schema with two helpers, two service-role RPCs. No existing table, function or row changes.
+-- Additive only: one table, one private schema with three helpers, two service-role RPCs. No existing table, function or row changes.
 -- A split is an event: ledger rows keep the shares and prices of their own day, and the app converts them when it calculates.
 -- Recording a split in ADJUSTED mode rewrites one holding (shares and encrypted average cost) so that total cost stays the same.
+-- Trade dates are Bangkok dates and split dates are US dates: a trade dated on the split day may be from the US day before. Its stored
+-- time decides; without a time the owner says which side it is on (trades_before). Nothing is guessed.
 -- Dime cash is never touched. Correcting the latest synced trade closes by itself afterwards, because it requires an unchanged holding.
 -- Cloud Apply is a separately approved operation. Run before the v1.46.0 code is promoted; older code ignores the table.
 BEGIN;
@@ -13,6 +15,9 @@ BEGIN
   IF to_regclass('public.portfolios') IS NULL OR to_regclass('public.holdings') IS NULL
      OR to_regclass('public.user_settings') IS NULL OR to_regclass('public.portfolio_transactions') IS NULL THEN
     RAISE EXCEPTION 'v1.46.0 requires the multi-portfolio schema';
+  END IF;
+  IF to_regclass('public.portfolio_transaction_times') IS NULL THEN
+    RAISE EXCEPTION 'v1.46.0 requires transaction times v1.41.62';
   END IF;
   IF (SELECT numeric_scale FROM information_schema.columns
       WHERE table_schema = 'public' AND table_name = 'holdings' AND column_name = 'shares') IS DISTINCT FROM 8 THEN
@@ -31,6 +36,8 @@ CREATE TABLE IF NOT EXISTS public.portfolio_stock_splits (
   numerator INTEGER NOT NULL CHECK (numerator BETWEEN 1 AND 10000),
   denominator INTEGER NOT NULL CHECK (denominator BETWEEN 1 AND 10000),
   mode TEXT NOT NULL CHECK (mode IN ('ADJUSTED', 'LEDGER_ONLY', 'DISMISSED')),
+  -- Ledger rows dated on the split day, without a time, that the owner placed before the split.
+  trades_before UUID[] NOT NULL DEFAULT '{}',
   -- Undo snapshot, ADJUSTED only. The cost stays encrypted.
   holding_id UUID,
   shares_before NUMERIC(18,8),
@@ -63,29 +70,45 @@ RETURNS NUMERIC LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
   SELECT sign(p_shares) * div(2 * round(abs(p_shares) * 100000000) * p_numerator + p_denominator, 2::numeric * p_denominator) / 100000000
 $$;
 
+-- Must equal tradedBeforeSplit() in lib/stock-splits.ts.
+CREATE OR REPLACE FUNCTION stock_split_internal.traded_before(p_transaction_id UUID, p_trade_date DATE, p_split_date DATE, p_before UUID[])
+RETURNS BOOLEAN LANGUAGE sql STABLE SET search_path = '' AS $$
+  SELECT CASE WHEN p_trade_date <> p_split_date THEN p_trade_date < p_split_date
+    ELSE coalesce(
+      (SELECT (x.executed_at AT TIME ZONE 'America/New_York')::date < p_split_date
+       FROM public.portfolio_transaction_times x WHERE x.transaction_id = p_transaction_id),
+      p_transaction_id = ANY (coalesce(p_before, '{}'::uuid[]))) END
+$$;
+
 -- Ledger shares of one symbol after its recorded splits, plus one extra split when given. Same order as replayLedgerShares():
--- by date, and a split comes before the trades of its own day.
+-- by date, and on a split day first the trades made before it, then the split, then the other trades.
 CREATE OR REPLACE FUNCTION stock_split_internal.ledger_shares(
-  p_user_id UUID, p_portfolio_id UUID, p_symbol TEXT, p_date DATE, p_numerator INTEGER, p_denominator INTEGER
+  p_user_id UUID, p_portfolio_id UUID, p_symbol TEXT, p_date DATE, p_numerator INTEGER, p_denominator INTEGER, p_before UUID[]
 ) RETURNS NUMERIC LANGUAGE plpgsql STABLE SET search_path = '' AS $$
 DECLARE v_total NUMERIC := 0; e RECORD;
 BEGIN
   FOR e IN
-    SELECT * FROM (
-      SELECT t.trade_date AS day, 1 AS kind, sum(CASE WHEN t.transaction_type = 'SELL' THEN -t.shares ELSE t.shares END) AS shares, 0 AS n, 0 AS d
-      FROM public.portfolio_transactions t
-      WHERE t.user_id = p_user_id AND t.portfolio_id = p_portfolio_id AND t.symbol = p_symbol
-        AND t.transaction_type IN ('BUY', 'SELL', 'OPENING_POSITION')
-      GROUP BY t.trade_date
-      UNION ALL
-      SELECT s.effective_date, 0, NULL, s.numerator, s.denominator
+    WITH splits AS (
+      SELECT s.effective_date AS day, s.numerator AS n, s.denominator AS d, s.trades_before AS before
       FROM public.portfolio_stock_splits s
       WHERE s.user_id = p_user_id AND s.portfolio_id = p_portfolio_id AND s.symbol = p_symbol AND s.mode <> 'DISMISSED'
       UNION ALL
-      SELECT p_date, 0, NULL, p_numerator, p_denominator WHERE p_date IS NOT NULL
+      SELECT p_date, p_numerator, p_denominator, p_before WHERE p_date IS NOT NULL
+    ), trades AS (
+      SELECT t.trade_date AS day,
+        CASE WHEN s.day IS NOT NULL AND stock_split_internal.traded_before(t.id, t.trade_date, s.day, s.before) THEN 0 ELSE 2 END AS kind,
+        CASE WHEN t.transaction_type = 'SELL' THEN -t.shares ELSE t.shares END AS shares
+      FROM public.portfolio_transactions t LEFT JOIN splits s ON s.day = t.trade_date
+      WHERE t.user_id = p_user_id AND t.portfolio_id = p_portfolio_id AND t.symbol = p_symbol
+        AND t.transaction_type IN ('BUY', 'SELL', 'OPENING_POSITION')
+    )
+    SELECT * FROM (
+      SELECT trades.day, trades.kind, sum(trades.shares) AS shares, 0 AS n, 0 AS d FROM trades GROUP BY trades.day, trades.kind
+      UNION ALL
+      SELECT splits.day, 1, NULL, splits.n, splits.d FROM splits
     ) events ORDER BY day, kind
   LOOP
-    IF e.kind = 0 THEN v_total := stock_split_internal.scale_shares(v_total, e.n, e.d);
+    IF e.kind = 1 THEN v_total := stock_split_internal.scale_shares(v_total, e.n, e.d);
     ELSE v_total := v_total + e.shares; END IF;
   END LOOP;
   RETURN v_total;
@@ -94,13 +117,16 @@ $$;
 
 CREATE OR REPLACE FUNCTION public.record_stock_split(
   p_user_id UUID, p_portfolio_id UUID, p_symbol TEXT, p_effective_date DATE, p_numerator INTEGER, p_denominator INTEGER,
-  p_mode TEXT, p_expected_shares NUMERIC, p_dry_run BOOLEAN, p_enc_key TEXT
+  p_mode TEXT, p_expected_shares NUMERIC, p_dry_run BOOLEAN, p_enc_key TEXT, p_trades_before UUID[], p_trades_after UUID[]
 ) RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   v_symbol TEXT := upper(btrim(p_symbol));
   v_holding public.holdings%ROWTYPE;
   v_has_holding BOOLEAN;
-  v_has_rows BOOLEAN;
+  v_has_rows BOOLEAN := FALSE;
+  v_unexplained BOOLEAN := FALSE;
+  v_undated UUID[];
+  v_answered UUID[] := coalesce(p_trades_before, '{}'::uuid[]) || coalesce(p_trades_after, '{}'::uuid[]);
   v_unadjusted NUMERIC;
   v_adjusted NUMERIC;
   v_after NUMERIC;
@@ -143,29 +169,47 @@ BEGIN
     v_has_rows := EXISTS (SELECT 1 FROM public.portfolio_transactions t
       WHERE t.user_id = p_user_id AND t.portfolio_id = p_portfolio_id AND t.symbol = v_symbol
         AND t.transaction_type IN ('BUY', 'SELL', 'OPENING_POSITION'));
-    IF v_has_rows AND NOT EXISTS (SELECT 1 FROM public.portfolio_transactions t
+    -- Every trade of the split day without a time needs the owner's answer, and only those.
+    SELECT coalesce(array_agg(t.id), '{}'::uuid[]) INTO v_undated FROM public.portfolio_transactions t
+    WHERE t.user_id = p_user_id AND t.portfolio_id = p_portfolio_id AND t.symbol = v_symbol
+      AND t.transaction_type IN ('BUY', 'SELL', 'OPENING_POSITION') AND t.trade_date = p_effective_date
+      AND NOT EXISTS (SELECT 1 FROM public.portfolio_transaction_times x WHERE x.transaction_id = t.id);
+    IF NOT (v_undated <@ v_answered AND v_answered <@ v_undated) OR coalesce(p_trades_before && p_trades_after, FALSE) THEN
+      RAISE EXCEPTION 'same day trades need an answer';
+    END IF;
+    IF v_has_rows THEN
+      v_unadjusted := stock_split_internal.ledger_shares(p_user_id, p_portfolio_id, v_symbol, NULL, NULL, NULL, NULL);
+      v_adjusted := stock_split_internal.ledger_shares(p_user_id, p_portfolio_id, v_symbol, p_effective_date, p_numerator, p_denominator, p_trades_before);
+      -- Shares older than the split that no ledger row explains.
+      v_unexplained := coalesce(v_has_holding AND v_holding.shares > v_unadjusted + 0.000001
+        AND v_holding.created_at < p_effective_date::timestamp AT TIME ZONE 'UTC' + interval '8 hours', FALSE);
+    END IF;
+    IF v_has_rows AND NOT v_unexplained AND NOT EXISTS (SELECT 1 FROM public.portfolio_transactions t
       WHERE t.user_id = p_user_id AND t.portfolio_id = p_portfolio_id AND t.symbol = v_symbol
-        AND t.transaction_type IN ('BUY', 'OPENING_POSITION') AND t.trade_date < p_effective_date) THEN
+        AND t.transaction_type IN ('BUY', 'OPENING_POSITION')
+        AND stock_split_internal.traded_before(t.id, t.trade_date, p_effective_date, p_trades_before)) THEN
       RAISE EXCEPTION 'no shares before split date';
     END IF;
     IF NOT v_has_rows AND NOT v_has_holding THEN RAISE EXCEPTION 'no shares before split date'; END IF;
+    IF v_has_holding AND p_expected_shares IS NOT NULL AND p_expected_shares IS DISTINCT FROM v_holding.shares THEN RAISE EXCEPTION 'holding changed'; END IF;
+    IF p_mode = 'LEDGER_ONLY' AND v_has_holding AND v_has_rows
+       AND abs(v_holding.shares - v_unadjusted) <= 0.000001 AND abs(v_holding.shares - v_adjusted) > 0.000001 THEN
+      RAISE EXCEPTION 'holding not adjusted yet';
+    END IF;
   END IF;
 
   IF p_mode = 'ADJUSTED' THEN
     IF NOT v_has_holding THEN RAISE EXCEPTION 'holding not found'; END IF;
-    IF p_expected_shares IS NOT NULL AND p_expected_shares IS DISTINCT FROM v_holding.shares THEN RAISE EXCEPTION 'holding changed'; END IF;
     IF v_has_rows THEN
-      v_unadjusted := stock_split_internal.ledger_shares(p_user_id, p_portfolio_id, v_symbol, NULL, NULL, NULL);
-      v_adjusted := stock_split_internal.ledger_shares(p_user_id, p_portfolio_id, v_symbol, p_effective_date, p_numerator, p_denominator);
-      IF v_adjusted = v_unadjusted THEN RAISE EXCEPTION 'no shares before split date'; END IF;
       IF abs(v_holding.shares - v_unadjusted) > 0.000000005 THEN
-        IF abs(v_holding.shares - v_adjusted) <= 0.000001 THEN RAISE EXCEPTION 'holding already adjusted'; END IF;
+        IF v_adjusted <> v_unadjusted AND abs(v_holding.shares - v_adjusted) <= 0.000001 THEN RAISE EXCEPTION 'holding already adjusted'; END IF;
         RAISE EXCEPTION 'ledger does not match holding';
       END IF;
+      IF v_adjusted = v_unadjusted THEN RAISE EXCEPTION 'no shares before split date'; END IF;
       -- A sale recorded in new shares took its cost out at the old average, so the remaining cost cannot be trusted.
       IF EXISTS (SELECT 1 FROM public.portfolio_transactions t
           WHERE t.user_id = p_user_id AND t.portfolio_id = p_portfolio_id AND t.symbol = v_symbol
-            AND t.transaction_type = 'SELL' AND t.trade_date >= p_effective_date) THEN
+            AND t.transaction_type = 'SELL' AND NOT stock_split_internal.traded_before(t.id, t.trade_date, p_effective_date, p_trades_before)) THEN
         RAISE EXCEPTION 'sell after split date';
       END IF;
       v_after := v_adjusted;
@@ -180,7 +224,9 @@ BEGIN
   END IF;
 
   IF p_dry_run THEN
+    -- shares_ledger is null when the ledger cannot tell what the holding should be.
     RETURN jsonb_build_object('dry_run', TRUE, 'symbol', v_symbol, 'mode', p_mode,
+      'shares_now', CASE WHEN v_has_holding THEN v_holding.shares END, 'shares_ledger', CASE WHEN NOT v_unexplained THEN v_adjusted END,
       'shares_before', CASE WHEN p_mode = 'ADJUSTED' THEN v_holding.shares END, 'shares_after', v_after,
       'cost_before', v_cost, 'cost_after', v_cost_after);
   END IF;
@@ -191,13 +237,14 @@ BEGIN
     WHERE id = v_holding.id AND user_id = p_user_id AND portfolio_id = p_portfolio_id;
     IF NOT FOUND THEN RAISE EXCEPTION 'holding changed'; END IF;
     INSERT INTO public.portfolio_stock_splits (user_id, portfolio_id, symbol, effective_date, numerator, denominator, mode,
-      holding_id, shares_before, shares_after, cost_before_enc, cost_after_enc)
+      trades_before, holding_id, shares_before, shares_after, cost_before_enc, cost_after_enc)
     VALUES (p_user_id, p_portfolio_id, v_symbol, p_effective_date, p_numerator, p_denominator, p_mode,
-      v_holding.id, v_holding.shares, v_after, v_holding.cost_basis_enc, v_cost_enc)
+      coalesce(p_trades_before, '{}'::uuid[]), v_holding.id, v_holding.shares, v_after, v_holding.cost_basis_enc, v_cost_enc)
     RETURNING id INTO v_id;
   ELSE
-    INSERT INTO public.portfolio_stock_splits (user_id, portfolio_id, symbol, effective_date, numerator, denominator, mode)
-    VALUES (p_user_id, p_portfolio_id, v_symbol, p_effective_date, p_numerator, p_denominator, p_mode)
+    INSERT INTO public.portfolio_stock_splits (user_id, portfolio_id, symbol, effective_date, numerator, denominator, mode, trades_before)
+    VALUES (p_user_id, p_portfolio_id, v_symbol, p_effective_date, p_numerator, p_denominator, p_mode,
+      CASE WHEN p_mode = 'DISMISSED' THEN '{}'::uuid[] ELSE coalesce(p_trades_before, '{}'::uuid[]) END)
     RETURNING id INTO v_id;
   END IF;
   RETURN jsonb_build_object('dry_run', FALSE, 'id', v_id, 'symbol', v_symbol, 'mode', p_mode,
@@ -206,11 +253,13 @@ BEGIN
 END;
 $$;
 
--- Undo needs the holding exactly as the split left it, and the newest split of a symbol goes first.
-CREATE OR REPLACE FUNCTION public.undo_stock_split(p_user_id UUID, p_portfolio_id UUID, p_split_id UUID)
+-- Undo needs the holding with the shares and cost the split left, and the newest split of a symbol goes first.
+-- p_record_only removes the record and leaves the holding alone: the way out when the holding has changed since (a wrong ratio, for example).
+CREATE OR REPLACE FUNCTION public.undo_stock_split(p_user_id UUID, p_portfolio_id UUID, p_split_id UUID, p_record_only BOOLEAN, p_enc_key TEXT)
 RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
-DECLARE v_split public.portfolio_stock_splits%ROWTYPE;
+DECLARE v_split public.portfolio_stock_splits%ROWTYPE; v_holding public.holdings%ROWTYPE;
 BEGIN
+  IF p_record_only IS NULL OR p_enc_key IS NULL OR p_enc_key = '' THEN RAISE EXCEPTION 'invalid split input'; END IF;
   PERFORM 1 FROM public.user_settings s WHERE s.user_id = p_user_id AND s.portfolio_id = p_portfolio_id FOR UPDATE;
   SELECT * INTO v_split FROM public.portfolio_stock_splits s
   WHERE s.id = p_split_id AND s.user_id = p_user_id AND s.portfolio_id = p_portfolio_id FOR UPDATE;
@@ -219,21 +268,30 @@ BEGIN
       WHERE s.user_id = p_user_id AND s.portfolio_id = p_portfolio_id AND s.symbol = v_split.symbol AND s.mode <> 'DISMISSED' AND s.seq > v_split.seq) THEN
     RAISE EXCEPTION 'undo the newer split first';
   END IF;
-  IF v_split.mode = 'ADJUSTED' THEN
+  IF v_split.mode = 'ADJUSTED' AND NOT p_record_only THEN
+    SELECT * INTO v_holding FROM public.holdings h
+    WHERE h.id = v_split.holding_id AND h.user_id = p_user_id AND h.portfolio_id = p_portfolio_id AND h.symbol = v_split.symbol FOR UPDATE;
+    IF NOT FOUND OR v_holding.shares <> v_split.shares_after THEN RAISE EXCEPTION 'holding changed after split'; END IF;
+    -- Saving the same cost again encrypts it differently, so the values are compared.
+    IF v_holding.cost_basis_enc IS DISTINCT FROM v_split.cost_after_enc THEN
+      IF v_holding.cost_basis_enc IS NULL OR v_split.cost_after_enc IS NULL
+         OR extensions.pgp_sym_decrypt(v_holding.cost_basis_enc::bytea, p_enc_key)::numeric
+            <> extensions.pgp_sym_decrypt(v_split.cost_after_enc::bytea, p_enc_key)::numeric THEN
+        RAISE EXCEPTION 'holding changed after split';
+      END IF;
+    END IF;
     UPDATE public.holdings h SET shares = v_split.shares_before, cost_basis_enc = v_split.cost_before_enc, updated_at = clock_timestamp()
-    WHERE h.id = v_split.holding_id AND h.user_id = p_user_id AND h.portfolio_id = p_portfolio_id AND h.symbol = v_split.symbol
-      AND h.shares = v_split.shares_after AND h.cost_basis_enc IS NOT DISTINCT FROM v_split.cost_after_enc;
-    IF NOT FOUND THEN RAISE EXCEPTION 'holding changed after split'; END IF;
+    WHERE h.id = v_holding.id;
   END IF;
   DELETE FROM public.portfolio_stock_splits s WHERE s.id = v_split.id;
-  RETURN jsonb_build_object('symbol', v_split.symbol, 'mode', v_split.mode, 'shares', v_split.shares_before);
+  RETURN jsonb_build_object('symbol', v_split.symbol, 'mode', v_split.mode, 'record_only', p_record_only);
 END;
 $$;
 
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA stock_split_internal FROM PUBLIC, anon, authenticated, service_role;
-REVOKE ALL ON FUNCTION public.record_stock_split(UUID, UUID, TEXT, DATE, INTEGER, INTEGER, TEXT, NUMERIC, BOOLEAN, TEXT) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.record_stock_split(UUID, UUID, TEXT, DATE, INTEGER, INTEGER, TEXT, NUMERIC, BOOLEAN, TEXT) TO service_role;
-REVOKE ALL ON FUNCTION public.undo_stock_split(UUID, UUID, UUID) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.undo_stock_split(UUID, UUID, UUID) TO service_role;
+REVOKE ALL ON FUNCTION public.record_stock_split(UUID, UUID, TEXT, DATE, INTEGER, INTEGER, TEXT, NUMERIC, BOOLEAN, TEXT, UUID[], UUID[]) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.record_stock_split(UUID, UUID, TEXT, DATE, INTEGER, INTEGER, TEXT, NUMERIC, BOOLEAN, TEXT, UUID[], UUID[]) TO service_role;
+REVOKE ALL ON FUNCTION public.undo_stock_split(UUID, UUID, UUID, BOOLEAN, TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.undo_stock_split(UUID, UUID, UUID, BOOLEAN, TEXT) TO service_role;
 NOTIFY pgrst, 'reload schema';
 COMMIT;

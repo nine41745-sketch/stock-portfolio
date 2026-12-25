@@ -3,7 +3,7 @@ import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { noPortfolioResponse, resolveActivePortfolio } from '@/lib/portfolio-context'
 import { parseTradePlanId, TradePlanValidationError } from '@/lib/trade-plan-validation'
 import { parseTransactionInput, TransactionValidationError } from '@/lib/transaction-validation'
-import { splitAfterTrade } from '@/lib/stock-splits'
+import { splitTradeMessage, splitTradeProblem } from '@/lib/stock-splits'
 import { loadRecordedSplits } from '@/lib/stock-splits-server'
 
 const MIGRATION_FILE = 'supabase/migration_trade_plan_autosync_v1.30.0.sql'
@@ -71,10 +71,8 @@ export async function POST(request: NextRequest) {
   // v1.46.0: พอร์ตถูกปรับเป็นหุ้นหลังแตกพาร์แล้ว รายการที่ลงวันที่ก่อนหน้านั้นเป็นหุ้นคนละหน่วย
   try {
     const splits = await loadRecordedSplits(serviceClient, { userId: user.id, portfolioId: portfolio.portfolioId })
-    const later = splitAfterTrade(input.symbol, input.trade_date, splits ?? [])
-    if (later) {
-      return NextResponse.json({ error: `${later.symbol} แตกพาร์เมื่อ ${later.effective_date} และปรับพอร์ตแล้ว จึงบันทึกรายการย้อนหลังก่อนวันนั้นแบบปรับพอร์ตอัตโนมัติไม่ได้ ให้เพิ่มเองที่หน้าธุรกรรม แล้วแก้จำนวนหุ้นในพอร์ต` }, { status: 409 })
-    }
+    const problem = splitTradeProblem({ ...input, executed_at: null }, splits ?? []) // แบบฟอร์มแผนเทรดไม่มีช่องเวลา
+    if (problem) return NextResponse.json({ error: splitTradeMessage(problem) }, { status: 409 })
   } catch (error) {
     console.error('[trade-plans:execute] stock splits load failed:', error)
     return NextResponse.json({ error: 'ตรวจข้อมูลการแตกพาร์ไม่สำเร็จ จึงยังไม่บันทึก กรุณาลองใหม่' }, { status: 500 })

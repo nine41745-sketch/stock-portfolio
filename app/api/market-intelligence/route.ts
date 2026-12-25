@@ -1,9 +1,12 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { cookies } from 'next/headers'
 import { ACTIVE_PORTFOLIO_COOKIE } from '@/lib/portfolio-context'
 import { getQuote } from '@/lib/finnhub'
 import { cacheGet, cacheSet } from '@/lib/cache'
+import { getResultTimestamp } from '@/lib/latest-analysis'
+import { splitPause } from '@/lib/stock-splits'
+import { loadSplitState } from '@/lib/stock-splits-server'
 import { buildTrend, latestInsights, summarizeBenchmarks, type Benchmark, type HistoryRow } from '@/lib/market-intelligence'
 
 export const dynamic = 'force-dynamic'
@@ -28,7 +31,7 @@ function quoteSnapshot(symbol: Benchmark['symbol'], q: Awaited<ReturnType<typeof
     quotedAt: Number.isFinite(t) && t > 0 ? new Date(t * 1000).toISOString() : null,
   }
 }
-type Authorized = { userId: string; portfolioId: string | null; portfolioName: string; symbols: string[]; rows: HistoryRow[]; truncated: boolean; asOf: string }
+type Authorized = { userId: string; portfolioId: string | null; portfolioName: string; symbols: string[]; rows: HistoryRow[]; insightRows: HistoryRow[]; splitWarning: string | null; truncated: boolean; asOf: string }
 async function loadAuthorized(): Promise<{ data: Authorized | null; status: number }> {
   const db = await createClient()
   const { data: { user }, error: authError } = await db.auth.getUser()
@@ -43,7 +46,7 @@ async function loadAuthorized(): Promise<{ data: Authorized | null; status: numb
     ?? (portfolioRows ?? []).find(p => p.is_default) ?? (portfolioRows ?? [])[0]
   if (!selected) throw new Error('PORTFOLIO_NOT_FOUND')
   const portfolio = { mode: 'portfolio' as const, portfolioId: String(selected.id), portfolio: { name: String(selected.name) } }
-  let holdingsQuery = db.from('holdings').select('symbol').eq('user_id', user.id).gt('shares', 0)
+  let holdingsQuery = db.from('holdings').select('symbol, shares, created_at').eq('user_id', user.id).gt('shares', 0)
   if (portfolio.mode === 'portfolio') holdingsQuery = holdingsQuery.eq('portfolio_id', portfolio.portfolioId)
   const { data: holdings, error: holdingsError } = await holdingsQuery
   if (holdingsError) throw new Error('HOLDINGS_LOAD_FAILED')
@@ -62,10 +65,27 @@ async function loadAuthorized(): Promise<{ data: Authorized | null; status: numb
     truncated = (data?.length ?? 0) > MAX_ROWS
     rows = (data ?? []).slice(0, MAX_ROWS) as HistoryRow[]
   }
+  // v1.46.0: สรุปที่ทำไว้ก่อนแตกพาร์หรือระหว่างรอยืนยันใช้ราคา/ต้นทุนคนละหน่วย จึงไม่นำมาแสดงหรือส่งให้ AI (ข่าวยังนับตามเดิม)
+  let insightRows = rows
+  let splitWarning: string | null = null
+  if (rows.length) {
+    try {
+      const service = await createServiceClient()
+      const held = (holdings ?? []).map(row => ({ symbol: String(row.symbol), shares: Number(row.shares), created_at: row.created_at as string | null }))
+      const state = await loadSplitState(service, { userId: user.id, portfolioId: portfolio.portfolioId }, held)
+      insightRows = rows.filter(row => !splitPause(String(row.symbol), getResultTimestamp(row.result as { analysedAt?: string }, `${row.analysis_date}T00:00:00+07:00`), state.recorded, state.pending))
+      const waiting = [...new Set(state.pending.filter(split => split.blocking).map(split => split.symbol))]
+      if (waiting.length) splitWarning = `${waiting.join(', ')} แตกพาร์หรือรวมพาร์แล้วแต่ยังไม่ได้ยืนยันที่หน้าธุรกรรม จึงไม่แสดงสรุปของหุ้นนี้`
+      else if (state.unchecked.length) splitWarning = `ยังตรวจการแตกพาร์ของ ${state.unchecked.join(', ')} ไม่ได้ในรอบนี้`
+    } catch (error) {
+      console.error('[market-intelligence] stock split check failed', error)
+      splitWarning = 'ตรวจการแตกพาร์ไม่สำเร็จในรอบนี้ สรุปของหุ้นที่เพิ่งแตกพาร์อาจยังเป็นข้อมูลเดิม'
+    }
+  }
   return { status: 200, data: {
     userId: user.id, portfolioId: portfolio.mode === 'portfolio' ? portfolio.portfolioId : null,
     portfolioName: portfolio.mode === 'portfolio' ? portfolio.portfolio.name : 'พอร์ต',
-    symbols, rows, truncated, asOf,
+    symbols, rows, insightRows, splitWarning, truncated, asOf,
   } }
 }
 async function benchmarks(): Promise<Benchmark[]> {
@@ -84,9 +104,10 @@ export async function GET() {
     return NextResponse.json({
       asOf: x.asOf, portfolioName: x.portfolioName, heldSymbols: x.symbols,
       newsSymbols: x.symbols.slice(0, 9), benchmarks: quotes,
-      overview: summarizeBenchmarks(quotes), insights: latestInsights(x.rows, x.symbols),
+      overview: summarizeBenchmarks(quotes), insights: latestInsights(x.insightRows, x.symbols),
       sentiment: buildTrend(x.rows, x.symbols, x.asOf),
       warnings: [
+        ...(x.splitWarning ? [x.splitWarning] : []),
         ...(x.truncated ? ['ประวัติการวิเคราะห์เกิน 600 แถว แนวโน้มอาจไม่ครบ'] : []),
         ...(x.symbols.length > 9 ? ['ข่าวปัจจุบันโหลดได้ไม่เกิน 9 หุ้นต่อรอบ'] : []),
       ],
@@ -106,12 +127,12 @@ export async function POST() {
     const auth = await loadAuthorized()
     if (!auth.data) return NextResponse.json({ error: 'Unauthorized' }, { status: auth.status })
     const x = auth.data
-    const key = 'market-brief:' + x.userId + ':' + (x.portfolioId ?? 'legacy') + ':' + x.asOf
+    const key = 'market-brief:' + x.userId + ':' + (x.portfolioId ?? 'legacy') + ':' + x.asOf + (x.splitWarning ? ':split' : '')
+    const insights = latestInsights(x.insightRows, x.symbols, 5)
     const cached = cacheGet<{ brief: string; generatedAt: string; model: string }>(key)
     if (cached) return NextResponse.json({ ...cached, cached: true }, NO_STORE)
 
     const q = await benchmarks()
-    const insights = latestInsights(x.rows, x.symbols, 5)
     if (q.every(item => item.price === null) && !insights.length) {
       return NextResponse.json({ error: 'ข้อมูลอ้างอิงยังไม่เพียงพอสำหรับสร้างสรุป AI' }, { status: 422 })
     }

@@ -11,7 +11,7 @@ import { getImportantSupportState } from '@/lib/important-support'
 import type { DetailedAnalysisResult } from '@/types'
 import { withoutPausedAnalyses, type SplitPauseKind } from '@/lib/stock-splits'
 import StockSplitNotice from './StockSplitNotice'
-import { fetchSplitState } from './useRecordedSplits'
+import { fetchSplitState, NO_SPLIT_STATE } from './useRecordedSplits'
 import { useMoneyFormatter } from '@/lib/currency-store'
 
 interface DailyAnalysesPayload {
@@ -22,6 +22,8 @@ interface DailyAnalysesPayload {
   heldShares?: Record<string, number>
   splitPauses?: Record<string, SplitPauseKind>
   splitCheckFailed?: boolean
+  splitUnchecked?: string[]
+  splitUnusual?: string[]
   latestDailyAnalysisDate?: string | null
   latestDailyCronRun?: { run_date: string; status: string; processed: number; failed: number; rate_limited: number } | null
 }
@@ -188,7 +190,8 @@ function RowCard({ row, nowMs, weightPct, supportBreak, splitPause }: { row: Act
     : row.group !== 'NO_RESULT' ? null
       // v1.46.0: พักเพราะแตกพาร์ ต้องยืนยันก่อน การกดวิเคราะห์ใหม่ช่วยไม่ได้
       : splitPause === 'UNCONFIRMED' ? 'พักคำแนะนำไว้ก่อน · รอยืนยันการแตกพาร์ที่หน้าธุรกรรม'
-        : 'ยังไม่มีผลวิเคราะห์ กด “วิเคราะห์ใหม่”'
+        : splitPause === 'PRICE_JUMP' ? 'ซ่อนคำแนะนำเดิมไว้ · ราคาเปลี่ยนแรงผิดปกติ ตรวจกับโบรกเกอร์ก่อน'
+          : 'ยังไม่มีผลวิเคราะห์ กด “วิเคราะห์ใหม่”'
   // v1.43.8: ระดับสังเกต — เฉพาะช้อนเพิ่ม/รอเงิน ซ่อนเมื่อผลวิเคราะห์เก่าเกิน 24 ชม. และขึ้นป้ายเหลืองเมื่อเกิน 6 ชม.
   // v1.43.9: บล็อกเดียวกันมีบรรทัดเตือนไล่ราคา (เฉพาะช้อนเพิ่ม) — ใช้กติกาอายุเดียวกัน
   // v1.44.0: บล็อกเดียวของการ์ดช้อนเพิ่ม = ระดับ 1/2/3 + ความเสี่ยง % (แทน "ระดับสังเกต"/เตือนไล่ราคา/ความเสี่ยงเป็น $ เดิม) — ใช้กติกาอายุเดิม
@@ -440,9 +443,11 @@ export default function DailyActionsWorkspace() {
     ])
       .then(([payload, splits]) => {
         if (cancelled) return
-        setData(splits
-          ? { ...payload, ...withoutPausedAnalyses(payload.analyses ?? {}, payload.analysisDates ?? {}, payload.heldSymbols ?? [], splits) }
-          : { ...payload, splitCheckFailed: true })
+        setData({
+          ...payload,
+          ...withoutPausedAnalyses(payload.analyses ?? {}, payload.analysisDates ?? {}, payload.heldSymbols ?? [], splits ?? NO_SPLIT_STATE),
+          splitCheckFailed: splits === null,
+        })
         setNowMs(Date.now())
         setLoadFailed(false)
       })
@@ -598,7 +603,7 @@ export default function DailyActionsWorkspace() {
         </p>
       )}
 
-      <StockSplitNotice pauses={data?.splitPauses ?? {}} checkFailed={data?.splitCheckFailed === true} />
+      <StockSplitNotice pauses={data?.splitPauses ?? {}} checkFailed={data?.splitCheckFailed === true} unchecked={data?.splitUnchecked} unusual={data?.splitUnusual} />
 
       {loading ? (
         <p className="text-sm text-gray-500" role="status">กำลังโหลดผลวิเคราะห์...</p>

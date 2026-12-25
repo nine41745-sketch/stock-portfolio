@@ -10,6 +10,8 @@ export interface PerformanceTransaction {
   amount: number | null
   trade_date: string
   created_at?: string | null
+  // v1.46.0: ลงวันที่เดียวกับวันแตกพาร์ แต่ซื้อขายก่อนแตกพาร์ (ตั้งโดย markTradesBeforeSplit ใน lib/stock-splits.ts)
+  before_split?: boolean
 }
 
 export interface PerformanceHolding {
@@ -114,20 +116,20 @@ export function scaleShares(shares: number, numerator: number, denominator: numb
   return shares < 0 ? -scaled : scaled
 }
 
-// อัตรารวมของการแตกพาร์ที่มีผลหลังวันที่ระบุ (รายการในวันที่มีผลถือเป็นหุ้นหลังแตกพาร์แล้ว)
+// อัตรารวมของการแตกพาร์ที่มีผลหลังวันที่ระบุ (ใช้กับราคาตามปฏิทินสหรัฐ ราคาของวันที่มีผลเป็นราคาหลังแตกพาร์แล้ว)
 export function splitRatioAfter(splits: readonly SplitEvent[], date: string): number {
   return splits.reduce((ratio, split) => split.effective_date > date ? ratio * split.numerator / split.denominator : ratio, 1)
 }
 
 // จำนวนหุ้นคงเหลือต่อหุ้นจากรายการทั้งหมด โดยแปลงตามการแตกพาร์ตามลำดับวันที่
 export function replayLedgerShares(
-  transactions: ReadonlyArray<Pick<PerformanceTransaction, 'transaction_type' | 'symbol' | 'shares' | 'trade_date'>>,
+  transactions: ReadonlyArray<Pick<PerformanceTransaction, 'transaction_type' | 'symbol' | 'shares' | 'trade_date' | 'before_split'>>,
   splits: readonly SplitEvent[],
 ): Map<string, number> {
   const totals = new Map<string, number>()
   const events = [
-    ...transactions.map(tx => ({ date: tx.trade_date, order: 1, tx, split: null as SplitEvent | null })),
-    ...splits.map(split => ({ date: split.effective_date, order: 0, tx: null, split })),
+    ...transactions.map(tx => ({ date: tx.trade_date, order: tx.before_split ? 0 : 2, tx, split: null as SplitEvent | null })),
+    ...splits.map(split => ({ date: split.effective_date, order: 1, tx: null, split })),
   ].sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order)
   for (const { tx, split } of events) {
     if (split) {
@@ -366,20 +368,15 @@ function applySplit(state: LedgerState, split: SplitEvent) {
   state.lots.set(symbol, next)
 }
 
-type LedgerEvent = { date: string; tx: PerformanceTransaction } | { date: string; split: SplitEvent }
+type LedgerEvent = { date: string; order: number } & ({ tx: PerformanceTransaction } | { split: SplitEvent })
 
-// การแตกพาร์มีผลก่อนรายการซื้อขายในวันเดียวกัน
+// วันเดียวกันเรียงเป็น: รายการก่อนแตกพาร์ → การแตกพาร์ → รายการอื่น (ลำดับเดียวกับ replayLedgerShares)
 function ledgerEvents(transactions: PerformanceTransaction[], splits: readonly SplitEvent[]): LedgerEvent[] {
-  const pending = [...splits].sort((a, b) => a.effective_date.localeCompare(b.effective_date))
-  const events: LedgerEvent[] = []
-  for (const tx of sortedTransactions(transactions)) {
-    while (pending.length && pending[0].effective_date <= tx.trade_date) {
-      const split = pending.shift()!
-      events.push({ date: split.effective_date, split })
-    }
-    events.push({ date: tx.trade_date, tx })
-  }
-  return [...events, ...pending.map(split => ({ date: split.effective_date, split }))]
+  const events: LedgerEvent[] = [
+    ...sortedTransactions(transactions).map(tx => ({ date: tx.trade_date, order: tx.before_split ? 0 : 2, tx })),
+    ...splits.map(split => ({ date: split.effective_date, order: 1, split })),
+  ]
+  return events.sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order)
 }
 
 function applyEvent(state: LedgerState, event: LedgerEvent) {

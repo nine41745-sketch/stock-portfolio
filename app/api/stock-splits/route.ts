@@ -2,12 +2,17 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { noPortfolioResponse, resolveActivePortfolio } from '@/lib/portfolio-context'
 import { parseSplitInput, SplitValidationError, type SplitInput } from '@/lib/stock-splits'
-import { isSplitTableMissing, loadRecordedSplits, loadSplitState } from '@/lib/stock-splits-server'
+import { isSplitTableMissing, loadRecordedSplits, loadSplitState, loadUndatedTrades } from '@/lib/stock-splits-server'
 import { parseTransactionId } from '@/lib/transaction-validation'
 
 const NO_STORE = { headers: { 'Cache-Control': 'no-store' } }
 
+const SAME_DAY = 'same day trades need an answer'
+const HOLDING_CHANGED_SINCE = 'holding changed after split'
+
 const ERRORS: Record<string, { message: string; status: number }> = {
+  [SAME_DAY]: { message: 'มีรายการซื้อขายที่ลงวันที่ตรงกับวันแตกพาร์แต่ไม่มีเวลา กรุณาตอบว่าแต่ละรายการเกิดก่อนหรือหลังแตกพาร์', status: 409 },
+  'holding not adjusted yet': { message: 'จำนวนหุ้นในพอร์ตยังเท่ากับก่อนแตกพาร์ ให้เลือก “ให้ระบบปรับ” หรือแก้จำนวนหุ้นและต้นทุนในพอร์ตก่อน', status: 409 },
   'invalid split input': { message: 'ข้อมูลการแตกพาร์ไม่ถูกต้อง', status: 400 },
   'split date is in the future': { message: 'วันที่มีผลยังมาไม่ถึง (นับตามวันที่ในสหรัฐ)', status: 400 },
   'portfolio not found': { message: 'ไม่พบพอร์ตนี้', status: 404 },
@@ -102,7 +107,17 @@ export async function POST(request: NextRequest) {
     p_expected_shares: input.expected_shares,
     p_dry_run: input.dry_run,
     p_enc_key: process.env.SUPABASE_ENCRYPTION_KEY!,
+    p_trades_before: input.trades_before,
+    p_trades_after: input.trades_after,
   })
+  if (error?.message === SAME_DAY) {
+    try {
+      const trades = await loadUndatedTrades(service, { userId: context.userId, portfolioId: context.portfolioId }, input.symbol, input.effective_date)
+      return NextResponse.json({ error: ERRORS[SAME_DAY].message, same_day_trades: trades }, { status: 409 })
+    } catch (loadError) {
+      return failure('POST', loadError as Error)
+    }
+  }
   if (error) return failure('POST', error)
   return NextResponse.json({ ok: true, ...(data as Record<string, unknown>) }, NO_STORE)
 }
@@ -117,7 +132,16 @@ export async function DELETE(request: NextRequest) {
     return NextResponse.json({ error: 'รายการแตกพาร์ไม่ถูกต้อง' }, { status: 400 })
   }
   const service = await createServiceClient()
-  const { data, error } = await service.rpc('undo_stock_split', { p_user_id: context.userId, p_portfolio_id: context.portfolioId, p_split_id: id })
+  const recordOnly = request.nextUrl.searchParams.get('record_only') === '1'
+  const { data, error } = await service.rpc('undo_stock_split', {
+    p_user_id: context.userId,
+    p_portfolio_id: context.portfolioId,
+    p_split_id: id,
+    p_record_only: recordOnly,
+    p_enc_key: process.env.SUPABASE_ENCRYPTION_KEY!,
+  })
+  // พอร์ตเปลี่ยนไปแล้วคืนค่าเดิมไม่ได้ หน้าจอจึงเสนอให้ลบเฉพาะบันทึก
+  if (error?.message === HOLDING_CHANGED_SINCE) return NextResponse.json({ error: ERRORS[HOLDING_CHANGED_SINCE].message, record_only_possible: true }, { status: 409 })
   if (error) return failure('DELETE', error)
   return NextResponse.json({ ok: true, ...(data as Record<string, unknown>) }, NO_STORE)
 }

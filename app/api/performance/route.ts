@@ -10,8 +10,8 @@ import {
 } from '@/lib/performance'
 import { getPerformanceHistory, type PerformanceCashContext } from '@/lib/performance-history'
 import { summarizeTradeStatistics } from '@/lib/trade-statistics'
-import { appliedSplits, type RecordedSplit } from '@/lib/stock-splits'
-import { loadRecordedSplits } from '@/lib/stock-splits-server'
+import { appliedSplits, markTradesBeforeSplit, type RecordedSplit } from '@/lib/stock-splits'
+import { loadRecordedSplits, withTradeTimes } from '@/lib/stock-splits-server'
 
 export const maxDuration = 60
 
@@ -98,7 +98,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'โหลดยอดเงินสำหรับ Performance ไม่สำเร็จ' }, { status: 500 })
   }
 
-  const transactions = normalizeTransactions(transactionsResult.data as any[] | null)
+  let transactions = normalizeTransactions(transactionsResult.data as any[] | null)
   const holdingRows = (holdingsResult.data ?? []) as any[]
   const symbols: string[] = Array.from(new Set<string>(holdingRows.map(row => String(row.symbol).toUpperCase())))
   const quotes = symbols.length ? await getMultipleQuotesWithMetrics(symbols) : {}
@@ -139,7 +139,9 @@ export async function GET(request: NextRequest) {
 
   let splits: RecordedSplit[]
   try {
-    splits = appliedSplits(await loadRecordedSplits(serviceClient, { userId: user.id, portfolioId: portfolio.portfolioId }) ?? [])
+    const scope = { userId: user.id, portfolioId: portfolio.portfolioId }
+    splits = appliedSplits(await loadRecordedSplits(serviceClient, scope) ?? [])
+    transactions = markTradesBeforeSplit(await withTradeTimes(serviceClient, scope, transactions, splits), splits)
   } catch (error) {
     console.error('[performance] stock splits load failed:', error)
     return NextResponse.json({ error: 'โหลดข้อมูลการแตกพาร์ไม่สำเร็จ จึงยังคำนวณกำไรไม่ได้' }, { status: 500 })
