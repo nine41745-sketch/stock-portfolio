@@ -42,6 +42,10 @@ export const COMPANY_ALIASES: Record<string, string[]> = {
   TEM: ['tempus'],
   SOFI: ['sofi'],
   SPCX: ['spacex'],
+  EOSE: ['eos energy'],
+  RKLB: ['rocket lab'],
+  VRT: ['vertiv'],
+  WDC: ['western digital'],
 }
 
 // These ticker strings are ordinary English words, so matching the ticker token itself creates false positives.
@@ -72,4 +76,38 @@ export function isNewsRelevantToTarget(headline: string, targetSymbol: string): 
   const normalizedHeadline = headline.toLowerCase()
   if (!AMBIGUOUS_TICKERS.has(symbol) && containsToken(normalizedHeadline, symbol)) return true
   return aliases.some(alias => containsToken(normalizedHeadline, alias))
+}
+
+export interface SelectedNews {
+  symbol: string
+  headline: string
+  source: string
+  datetime: number
+  url: string
+}
+
+/**
+ * v1.46.2: the headlines sent to the AI for one stock. Reads the provider's whole list, keeps the relevant ones, puts
+ * the newest first and counts the same headline once (case, spaces and punctuation are ignored).
+ */
+export function selectRelevantNews(raw: unknown, symbol: string, limit = 2): SelectedNews[] {
+  if (!Array.isArray(raw)) return []
+  const seen = new Set<string>()
+  return raw
+    .filter(item => typeof item?.headline === 'string' && item.headline.trim() && isNewsRelevantToTarget(item.headline, symbol))
+    .map(item => ({
+      symbol,
+      headline: item.headline as string,
+      source: typeof item.source === 'string' ? item.source : '',
+      datetime: Number(item.datetime) || 0,
+      url: typeof item.url === 'string' ? item.url : '',
+    }))
+    .sort((a, b) => b.datetime - a.datetime)
+    .filter(item => {
+      const key = item.headline.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+    .slice(0, limit)
 }

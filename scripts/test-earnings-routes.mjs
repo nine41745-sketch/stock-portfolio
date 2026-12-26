@@ -1,5 +1,6 @@
 // v1.45.2: the earnings rule through the three real routes (after-close run, pre-market run, manual analysis).
 // v1.45.3: the 30% position limit through the same routes when some prices cannot be loaded.
+// v1.46.2: the headlines that reach the AI in the after-close run and the manual analysis.
 // The route code, Finnhub client, AI response parsing, guards and position sizing are real. Finnhub and AI replies, the
 // database, indicators and Yahoo prices are made up. Any other request fails the test; no server and no endpoint is used.
 import assert from 'node:assert/strict'
@@ -35,7 +36,7 @@ const technical = {
 const baseline = symbol => ({ symbol, technical, recommendation: { action: 'HOLD', buyConditions: '', sellConditions: '' }, summary: 'baseline', analysedAt: new Date(realNow() - 86400000).toISOString(), earnings: null })
 
 // one scenario = its own made-up world: portfolios, earnings dates, stored analyses
-function world({ portfolios, earnings = {}, stored = [], onAi = () => {}, onMetric = () => {}, yahoo = 100, cash = 100000, shares = {}, unpriced = [], trades = {} }) {
+function world({ portfolios, earnings = {}, stored = [], onAi = () => {}, onMetric = () => {}, yahoo = 100, cash = 100000, shares = {}, unpriced = [], trades = {}, news = {} }) {
   clockAhead = 0
   const w = { saved: {}, runs: [], prompts: [], asked: [], unpriced }
   const tables = {
@@ -78,6 +79,7 @@ function world({ portfolios, earnings = {}, stored = [], onAi = () => {}, onMetr
     const json = body => ({ ok: true, status: 200, headers: new Headers(), json: async () => body, text: async () => '' })
     if (url.hostname === 'api.groq.com') {
       const prompt = JSON.parse(init.body).messages[0].content
+      if (prompt.startsWith('แปลหัวข้อข่าว')) return json({ choices: [{ message: { content: JSON.stringify([...prompt.matchAll(/^\d+\. \[\w+\] (.*)$/gm)].map(([, headline]) => ({ headlineTh: `ไทย ${headline}`, impact: 'NEUTRAL' }))) } }] })
       w.prompts.push(prompt)
       const batch = prompt.match(/\nINPUT=(\[.*\])$/s)
       const content = batch
@@ -93,7 +95,7 @@ function world({ portfolios, earnings = {}, stored = [], onAi = () => {}, onMetr
     if (kind === 'quote' && w.unpriced.includes(symbol)) return json({ c: 0 })
     if (kind === 'quote') return json({ c: 100, d: 0, dp: 0, h: 100, l: 100, o: 100, pc: 100, t: 1 })
     if (kind === 'stock/metric') { onMetric(); return json({ metric: {} }) }
-    if (kind === 'company-news') return json([])
+    if (kind === 'company-news') return json(news[symbol] ?? [])
     assert.equal(kind, 'calendar/earnings')
     if (earnings[symbol] === undefined) return { ok: false, status: 429, json: async () => ({}) }
     return json({ earningsCalendar: earnings[symbol] === null ? [] : [{ date: day(earnings[symbol]), symbol, hour: 'amc' }] })
@@ -252,6 +254,20 @@ try {
   assert.deepEqual([await ask('MID'), w.prompts.length], [buy, 3], 'the same prices are answered from the cache')
   w.unpriced = ['BIG', 'TINY', 'GONE']
   assert.deepEqual([await ask('MID'), w.prompts.length], [unknown, 4], 'fewer known prices do not reuse the earlier BUY')
+
+  // --- 6. both routes send the two newest different headlines about the company, wherever they are in the list ---
+  const row = (headline, datetime) => ({ headline, datetime, source: 'S', url: '' })
+  const headlines = [...Array.from({ length: 10 }, (_, index) => row(`Five stocks to watch, part ${index}`, 900 + index)), row('Vertiv old', 100), row('Vertiv wins order', 200), row('Vertiv Wins Order!', 300), row('Vertiv names a CFO', 150)]
+  const withNews = { portfolios: { p1: ['VRT'] }, earnings: { VRT: 20 }, news: { VRT: headlines } }
+  const daily = world(withNews)
+  await run(daily, DAILY)
+  assert.deepEqual(JSON.parse(daily.prompts[0].match(/\nINPUT=(\[.*\])$/s)[1])[0].news, ['Vertiv Wins Order!', 'Vertiv names a CFO'], 'after-close run')
+  assert.deepEqual(daily.saved.VRT.usedNews.map(item => item.headline), ['Vertiv Wins Order!', 'Vertiv names a CFO'], 'the saved result names the same headlines')
+  assert.equal(count(daily, 'company-news'), 1, 'one news request per stock, as before')
+  const byHand = world(withNews)
+  await load('app/api/analyze/route.ts', byHand.overrides).POST(request({ symbol: 'VRT' }))
+  assert.match(byHand.prompts[0], /\n1\. ไทย Vertiv Wins Order! \[NEUTRAL\]\n2\. ไทย Vertiv names a CFO \[NEUTRAL\]\n\n/, 'manual analysis')
+  assert.equal(count(byHand, 'company-news'), 1)
 } finally {
   globalThis.fetch = original.fetch
   Date.now = original.now

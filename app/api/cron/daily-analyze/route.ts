@@ -7,7 +7,7 @@ import { loadTopupBudget } from '@/lib/topup-budget'
 import { getTechnicalIndicators } from '@/lib/indicators'
 import { getMultipleQuotesWithMetrics, finnhubSignal, FINNHUB_RUN_BUDGET_MS } from '@/lib/finnhub'
 import { getHoldingEarnings } from '@/lib/holding-earnings'
-import { isNewsRelevantToTarget } from '@/lib/news-relevance'
+import { selectRelevantNews } from '@/lib/news-relevance'
 import { HoldingWithPrice, NewsItem } from '@/types'
 import { applyRecentTradeExecutionGuard } from '@/lib/analysis-execution-guard'
 import { applyPortfolioAiClaimGuard } from '@/lib/portfolio-ai-claim-guard'
@@ -381,27 +381,7 @@ async function fetchNewsForSymbols(symbols: string[]): Promise<Record<string, Ne
         `https://finnhub.io/api/v1/company-news?symbol=${sym}&from=${fromStr}&to=${toStr}&token=${process.env.FINNHUB_API_KEY}`,
         { cache: 'no-store', signal: finnhubSignal() }
       )
-      const news = await res.json()
-      if (!Array.isArray(news)) {
-        bySymbol[sym] = []
-        return
-      }
-
-      const items: NewsItem[] = []
-      for (const item of news.slice(0, 8)) {
-        if (items.length >= 2) break
-        if (!item.headline || !isNewsRelevantToTarget(item.headline, sym)) continue
-        items.push({
-          symbol: sym,
-          headline: item.headline,
-          headlineTh: item.headline,
-          source: item.source ?? '',
-          datetime: item.datetime ?? 0,
-          url: item.url ?? '',
-          impact: 'LOW',
-        })
-      }
-      bySymbol[sym] = items
+      bySymbol[sym] = selectRelevantNews(await res.json(), sym).map(item => ({ ...item, headlineTh: item.headline, impact: 'LOW' }))
     } catch {
       bySymbol[sym] = []
     }
