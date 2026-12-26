@@ -1,6 +1,6 @@
 // v1.41.51: สรุป "คำแนะนำวันนี้" ต่อหุ้นที่ถืออยู่ จากผลวิเคราะห์ล่าสุดที่บันทึกไว้แล้ว (ไม่เรียก AI)
 // ฟังก์ชันบริสุทธิ์ ไม่มี runtime import (มีเฉพาะ import type) เพื่อให้เทสต์โหลดตรงด้วย strip-types
-import type { AnalysisAction, BuyRuleCheck, DecisionTraceStep, DetailedAnalysisResult, TechnicalSnapshot } from '@/types'
+import type { AnalysisAction, BuyRuleCheck, DecisionTraceStep, DetailedAnalysisResult, FundamentalFlags, TechnicalSnapshot } from '@/types'
 
 // v1.41.77: AWAIT_CASH = AI เสนอช้อนเพิ่มแต่ด่าน BUY_CASH ปรับเป็นถือต่อเพราะเงินไม่พอไม้ขั้นต่ำ
 // แยกกลุ่มเพื่อแสดงผลเท่านั้น action สุทธิยังเป็น HOLD ไม่เปลี่ยนกติกาหรือผลการตัดสิน
@@ -73,6 +73,8 @@ export interface ActionPlanRow {
   // v1.45.2: วันประกาศงบที่รู้ตอนวิเคราะห์ (YYYY-MM-DD) และกรณีโหลดไม่สำเร็จ (ผลเก่าไม่มีสถานะ = false)
   earningsDate: string | null
   earningsUnknown: boolean
+  // v1.47.0: ป้ายเตือนจากงบและราคาที่ลงแรง แสดงผลอย่างเดียว (null = ผลเก่าที่ไม่มีข้อมูลนี้)
+  fundamentalFlags: FundamentalFlags | null
   // v1.41.59: ผล HOLD ที่เข้าเงื่อนไข BUY ตามเช็กลิสต์ของระบบ (null = ไม่ใช่ HOLD, ไม่เข้าเงื่อนไข หรือผลเก่าที่ไม่มีเช็กลิสต์)
   holdDespiteBuyRule: { met: string[]; buyingPower: number; holdReason: string } | null
   // v1.41.77: กลุ่มรอเงิน — ไม้ขั้นต่ำ (USD ตามราคาตอนวิเคราะห์) เงินที่พร้อมใช้ตอนวิเคราะห์ และส่วนที่ขาด (null = คำนวณไม่ได้)
@@ -182,6 +184,7 @@ function emptyRow(symbol: string, stale: boolean): ActionPlanRow {
     guardSteps: [],
     earningsDate: null,
     earningsUnknown: false,
+    fundamentalFlags: null,
     holdDespiteBuyRule: null,
     awaitCash: null,
     watchLevel: null,
@@ -445,6 +448,7 @@ export function buildActionRow(
     guardSteps: Array.isArray(result.decisionTrace?.steps) ? result.decisionTrace.steps : [],
     earningsDate: typeof result.earnings?.date === 'string' ? result.earnings.date : null,
     earningsUnknown: result.earningsStatus === 'unknown',
+    fundamentalFlags: Array.isArray(result.fundamentalFlags?.warnings) && Array.isArray(result.fundamentalFlags.missing) ? result.fundamentalFlags : null,
     holdDespiteBuyRule: holdDespiteBuyRule(result),
     // v1.43.8: เฉพาะการ์ดช้อนเพิ่ม (BUY) และรอเงิน (AWAIT_CASH ด้านล่าง) ส่วนถือต่อ/ขายไม่แสดง
     watchLevel: action === 'BUY' ? pickWatchLevel(result.technical, price) : null,

@@ -1,6 +1,6 @@
 import { discoveryFetch, type DiscoveryProviderContext } from '@/lib/discovery-deadline'
 import { resolveUpcomingEarningsStatus, type EarningsStatus } from '@/lib/earnings-status'
-import { FinnhubQuote } from '@/types'
+import type { FinnhubQuote, FundamentalMetrics } from '@/types'
 import { selectPe, type PeKind } from '@/lib/pe-kind'
 import { sanitizeWeek52 } from '@/lib/week52'
 
@@ -36,6 +36,20 @@ export interface StockMetrics {
   peKind?: PeKind | null
   week52High: number | null
   week52Low: number | null
+  // v1.47.0: null = the request failed
+  fundamentals: FundamentalMetrics | null
+}
+
+// v1.47.0: `cashFlowPerShareQuarterly` is the free cash flow of the last 12 months per share; its sign matched SEC filings for
+// EOSE, NOW, ORCL, RKLB, VRT and WDC (2026-12-27). Do not use `cashFlowPerShareTTM` (wrong sign for WDC and ORCL) or
+// `pfcfShareTTM` (positive for ORCL while its free cash flow was negative).
+function selectFundamentals(m: Record<string, unknown>): FundamentalMetrics {
+  const value = (field: string) => typeof m[field] === 'number' && Number.isFinite(m[field]) ? m[field] : null
+  return {
+    grossMarginPct: value('grossMarginTTM'),
+    fcfPerShare: value('cashFlowPerShareQuarterly'),
+    revenueGrowthPct: value('revenueGrowthTTMYoy'),
+  }
 }
 
 // `fresh` skips the Next data cache. The default 60s revalidate is stale-while-revalidate, so the first
@@ -103,18 +117,19 @@ export async function getQuoteObservations(symbols: string[], options?: { signal
   return result
 }
 
-async function getBasicMetrics(symbol: string): Promise<{ pe: number | null; peKind: PeKind | null; week52High: number | null; week52Low: number | null }> {
+async function getBasicMetrics(symbol: string): Promise<StockMetrics> {
   try {
     const res = await fetch(`${BASE}/stock/metric?symbol=${symbol}&metric=all&token=${KEY}`, { next: { revalidate: 1800 }, signal: finnhubSignal() })
-    if (!res.ok) return { pe: null, peKind: null, week52High: null, week52Low: null }
+    if (!res.ok) return { pe: null, peKind: null, week52High: null, week52Low: null, fundamentals: null }
     const d = await res.json()
     const m = d?.metric ?? {}
     return {
       ...selectPe(m),
       week52High: m['52WeekHigh'] ?? null,
       week52Low:  m['52WeekLow']  ?? null,
+      fundamentals: selectFundamentals(m),
     }
-  } catch { return { pe: null, peKind: null, week52High: null, week52Low: null } }
+  } catch { return { pe: null, peKind: null, week52High: null, week52Low: null, fundamentals: null } }
 }
 
 export async function getStockMetrics(symbol: string): Promise<StockMetrics> {
@@ -148,7 +163,7 @@ export async function getMultipleQuotes(symbols: string[]): Promise<Record<strin
 }
 
 type QuoteWithMetrics = { price: number | null; dayChange: number | null } & StockMetrics
-const EMPTY_QUOTE: QuoteWithMetrics = { price: null, dayChange: null, pe: null, peKind: null, week52High: null, week52Low: null }
+const EMPTY_QUOTE: QuoteWithMetrics = { price: null, dayChange: null, pe: null, peKind: null, week52High: null, week52Low: null, fundamentals: null }
 
 async function fetchOneWithMetrics(sym: string): Promise<QuoteWithMetrics> {
   try {
@@ -165,6 +180,7 @@ async function fetchOneWithMetrics(sym: string): Promise<QuoteWithMetrics> {
       peKind: m.peKind ?? null,
       week52High,
       week52Low,
+      fundamentals: m.fundamentals,
     }
   } catch {
     return { ...EMPTY_QUOTE }

@@ -256,6 +256,7 @@ export async function POST(request: NextRequest) {
       pe: q?.pe ?? null,
       week52High: q?.week52High ?? null,
       week52Low: q?.week52Low ?? null,
+      fundamentals: q?.fundamentals ?? null,
     }
 
     const missingOtherPrices = otherSymbols.filter((s: string) => otherPrices[s] === undefined)

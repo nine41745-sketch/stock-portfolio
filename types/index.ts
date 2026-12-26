@@ -22,6 +22,27 @@ export interface HoldingWithPrice extends Holding {
   peKind?: PeKind | null
   week52High?: number | null
   week52Low?: number | null
+  // v1.47.0: ใช้คำนวณป้ายเตือนเท่านั้น ห้ามใส่ใน prompt
+  fundamentals?: FundamentalMetrics | null
+}
+
+// ค่า 12 เดือนล่าสุดจาก Finnhub (null = ไม่มีข้อมูล)
+export interface FundamentalMetrics {
+  grossMarginPct: number | null
+  // กระแสเงินสดอิสระต่อหุ้น สกุลเดียวกับงบของบริษัท
+  fcfPerShare: number | null
+  revenueGrowthPct: number | null
+}
+
+export type FundamentalFlagId = 'GROSS_MARGIN' | 'FREE_CASH_FLOW' | 'DROP_20D'
+
+export interface FundamentalFlags extends FundamentalMetrics {
+  warnings: FundamentalFlagId[]
+  // เกณฑ์ที่ตรวจไม่ได้เพราะไม่มีข้อมูล (ไม่ได้แปลว่าผ่าน)
+  missing: FundamentalFlagId[]
+  // ธุรกิจการเงิน: ไม่ใช้เกณฑ์มาร์จินขั้นต้นและกระแสเงินสดอิสระ
+  financial: boolean
+  return20dPct: number | null
 }
 
 export interface FinnhubQuote {
@@ -70,6 +91,7 @@ export interface TechnicalSnapshot {
   barLagSessions?: number | null
   dataSource?: string | null
   droppedLatestBarAt?: string | null
+  return20dPct?: number | null
 }
 
 export interface EarningsInfo {
@@ -132,6 +154,8 @@ export interface DetailedAnalysisResult {
   sizing?: ActionSizing
   // v1.41.59: เช็กลิสต์เงื่อนไข BUY ตามกฎใน prompt ที่ระบบคำนวณเอง (ไม่ผ่าน AI และไม่เปลี่ยน action) — optional เพราะผลเก่าไม่มี
   buyRuleCheck?: BuyRuleCheck
+  // v1.47.0: ป้ายเตือนจากงบและราคาที่ลงแรง (ไม่ผ่าน AI และไม่เปลี่ยน action) — optional เพราะผลเก่าไม่มี
+  fundamentalFlags?: FundamentalFlags
   // v1.46.0: ไม่ใช่ผลวิเคราะห์ — รอบก่อนตลาดเปิดพบราคาเปลี่ยนแรงผิดปกติ (อาจแตกพาร์หรือข่าวใหญ่) หน้าจอต้องซ่อนผลและขึ้นป้ายแทน
   priceJump?: { before: number; after: number }
   // v1.41.59: เหตุผลที่ AI ไม่เลือก BUY เมื่อตอบ HOLD (ข้อความจาก AI ไม่ใช่ข้อเท็จจริงที่ระบบตรวจแล้ว)

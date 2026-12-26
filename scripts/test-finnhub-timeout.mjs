@@ -40,7 +40,7 @@ try {
 
   assert.equal(await finnhub.getQuote('AAA'), null, 'no answer reads as no price')
   assert.equal(await finnhub.getQuote('AAA', undefined, { fresh: true }), null)
-  assert.deepEqual(await finnhub.getStockMetrics('AAA'), { pe: null, peKind: null, week52High: null, week52Low: null })
+  assert.deepEqual(await finnhub.getStockMetrics('AAA'), { pe: null, peKind: null, week52High: null, week52Low: null, fundamentals: null })
   assert.deepEqual(await finnhub.getUpcomingEarningsStatus('AAA'), { status: 'unknown', earnings: null }, 'no answer is not "no earnings"')
   assert.deepEqual(await finnhub.getMultipleQuotes(['AAA', 'BBB']), {})
   assert.equal((await finnhub.getMultipleQuotesWithMetrics(['AAA'])).AAA.price, null)

@@ -1,6 +1,7 @@
 // v1.45.2: the earnings rule through the three real routes (after-close run, pre-market run, manual analysis).
 // v1.45.3: the 30% position limit through the same routes when some prices cannot be loaded.
 // v1.46.2: the headlines that reach the AI in the after-close run and the manual analysis.
+// v1.47.0: the warning labels are saved by the same routes and change neither the prompt nor the advice.
 // The route code, Finnhub client, AI response parsing, guards and position sizing are real. Finnhub and AI replies, the
 // database, indicators and Yahoo prices are made up. Any other request fails the test; no server and no endpoint is used.
 import assert from 'node:assert/strict'
@@ -36,7 +37,7 @@ const technical = {
 const baseline = symbol => ({ symbol, technical, recommendation: { action: 'HOLD', buyConditions: '', sellConditions: '' }, summary: 'baseline', analysedAt: new Date(realNow() - 86400000).toISOString(), earnings: null })
 
 // one scenario = its own made-up world: portfolios, earnings dates, stored analyses
-function world({ portfolios, earnings = {}, stored = [], onAi = () => {}, onMetric = () => {}, yahoo = 100, cash = 100000, shares = {}, unpriced = [], trades = {}, news = {} }) {
+function world({ portfolios, earnings = {}, stored = [], onAi = () => {}, onMetric = () => {}, yahoo = 100, cash = 100000, shares = {}, unpriced = [], trades = {}, news = {}, metric = {}, indicators = technical, sector = null }) {
   clockAhead = 0
   const w = { saved: {}, runs: [], prompts: [], asked: [], unpriced }
   const tables = {
@@ -94,7 +95,7 @@ function world({ portfolios, earnings = {}, stored = [], onAi = () => {}, onMetr
     w.asked.push(`${kind} ${symbol}`)
     if (kind === 'quote' && w.unpriced.includes(symbol)) return json({ c: 0 })
     if (kind === 'quote') return json({ c: 100, d: 0, dp: 0, h: 100, l: 100, o: 100, pc: 100, t: 1 })
-    if (kind === 'stock/metric') { onMetric(); return json({ metric: {} }) }
+    if (kind === 'stock/metric') { onMetric(); return json({ metric }) }
     if (kind === 'company-news') return json(news[symbol] ?? [])
     assert.equal(kind, 'calendar/earnings')
     if (earnings[symbol] === undefined) return { ok: false, status: 429, json: async () => ({}) }
@@ -105,11 +106,11 @@ function world({ portfolios, earnings = {}, stored = [], onAi = () => {}, onMetr
     '@/lib/supabase/server': { createClient: async () => db, createServiceClient: async () => db },
     '@/lib/supabase/runtime-safety.mjs': { isProductionCronRequestAllowed: async () => true },
     '@/lib/portfolio-context': { isPortfolioFoundationMissing: () => false, resolveActivePortfolio: async () => ({ mode: 'portfolio', portfolioId: 'p1' }), noPortfolioResponse: () => { throw new Error('no portfolio') } },
-    '@/lib/indicators': { getTechnicalIndicators: async () => technical },
+    '@/lib/indicators': { getTechnicalIndicators: async () => indicators },
     '@/lib/premarket': { getPreMarketSnapshots: async symbols => Object.fromEntries(symbols.map(symbol => [symbol, { preMarketPrice: w.unpriced.includes(symbol) ? null : yahoo, changePct: -4, regularMarketPrice: w.unpriced.includes(symbol) ? null : yahoo }])) },
     '@/lib/synced-trade-context': { loadLatestSyncedTrades: async () => new Map(Object.entries(trades)) },
     '@/lib/market-status': { ...market, isPostCloseRunWindow: () => true, isPremarketCronWindow: () => true },
-    './stock-meta': { getStockMeta: async () => ({ sector: null, business: null }) },
+    './stock-meta': { getStockMeta: async () => ({ sector, business: null }) },
   }
   return w
 }
@@ -268,6 +269,29 @@ try {
   await load('app/api/analyze/route.ts', byHand.overrides).POST(request({ symbol: 'VRT' }))
   assert.match(byHand.prompts[0], /\n1\. ไทย Vertiv Wins Order! \[NEUTRAL\]\n2\. ไทย Vertiv names a CFO \[NEUTRAL\]\n\n/, 'manual analysis')
   assert.equal(count(byHand, 'company-news'), 1)
+
+  // --- 7. warning labels: saved with the result, while the prompt, the advice and the requests stay the same ---
+  const weak = { metric: { grossMarginTTM: -72, cashFlowPerShareQuarterly: -1.21, revenueGrowthTTMYoy: 319.91 }, indicators: { ...technical, return20dPct: -30 } }
+  const base = { portfolios: { p1: ['AAA'] }, earnings: { AAA: 20 }, sector: 'Industrials' }
+  const storedWith = indicators => [{ symbol: 'AAA', analysis_date: day(-2), result: { ...baseline('AAA'), technical: indicators } }]
+  const handle = async (w, file) => file === 'manual'
+    ? (await load('app/api/analyze/route.ts', w.overrides).POST(request({ symbol: 'AAA' }))).json()
+    : run(w, file)
+  // times differ between two runs of the test, and the indicators themselves are saved as before
+  const comparable = ({ fundamentalFlags, analysedAt, baselineAnalysedAt, technical: _technical, ...rest }) => rest
+  const timeless = prompt => prompt.replace(/\d{4}-\d{2}-\d{2}T[\d:.]+Z/g, 'TIME')
+  for (const file of [DAILY, PREMARKET, 'manual']) {
+    const without = world({ ...base, stored: storedWith(technical) })
+    await handle(without, file)
+    const withLabels = world({ ...base, ...weak, stored: storedWith(weak.indicators) })
+    await handle(withLabels, file)
+    assert.deepEqual(withLabels.saved.AAA.fundamentalFlags.warnings, ['GROSS_MARGIN', 'FREE_CASH_FLOW', 'DROP_20D'], file)
+    assert.deepEqual(without.saved.AAA.fundamentalFlags.missing, ['GROSS_MARGIN', 'FREE_CASH_FLOW', 'DROP_20D'], `${file}: nothing known`)
+    assert.equal(withLabels.prompts.length, 1)
+    assert.deepEqual(withLabels.prompts.map(timeless), without.prompts.map(timeless), `${file}: the AI gets the same text`)
+    assert.deepEqual(comparable(withLabels.saved.AAA), comparable(without.saved.AAA), `${file}: the same advice`)
+    assert.deepEqual(withLabels.asked, without.asked, `${file}: the same requests`)
+  }
 } finally {
   globalThis.fetch = original.fetch
   Date.now = original.now
