@@ -109,6 +109,24 @@
   - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
 - Rollback: revert PR และ Promote deployment ก่อนหน้า
 
+## Released — v1.46.2 (Production; ไม่มี SQL; คัดข่าวที่ส่งให้ AI ให้ตรงหุ้นและใหม่ที่สุด)
+
+- งาน: รอบหลังตลาดปิดและการกดวิเคราะห์เองดูข่าวทั้งหมดใน 3 วันล่าสุด (เดิม 8 ข่าวแรก) เรียงใหม่สุดก่อน ตัดหัวข้อซ้ำ และส่งให้ AI ไม่เกิน 2 ข่าวเท่าเดิม; เพิ่มชื่อบริษัทของ EOSE, RKLB, VRT, WDC ซึ่งเดิมรับทุกข่าว; ไม่เปลี่ยนข้อความ prompt หรือกฎซื้อขาย; เพิ่มเวลา Promote ของ v1.46.1
+- Merged: PR #369 squash `37bcb0e819be587621e0bfaf91597d52d21801b9` head `44b09465e222e87447eb518857f0da8011738828`; เนื้อไฟล์ตรงกับ head; check ของ PR และ CI ของ main ที่ squash SHA ผ่าน
+- ในเครื่อง (Node 24.18.0; Node 22 ใช้ผล CI): lint, typecheck, `test:critical` 64/64, `next build` และ `npm audit --omit=dev` ผ่าน; เทสต์ใหม่ `scripts/test-news-selection.mjs` และข้อ 6 ใน `scripts/test-earnings-routes.mjs`
+- รีวิวอิสระ (session แยก) ที่ head SHA ข้างต้น: APPROVE WITH NITS ไม่มีข้อที่ต้องแก้ก่อน merge
+- ก่อน Stage: diff จาก Production `8a4e66ee…` แตะ cron handler ไฟล์เดียว (`daily-analyze`) เฉพาะส่วนคัดข่าว; ไม่แตะการตรวจ `CRON_SECRET`, เวลารัน, `vercel.json`, `proxy.ts` หรือ `supabase/`; `deploymentEnabled.main` ยังเป็น false; เจ้าของทราบก่อน merge และ Stage
+- Staged: `dpl_979q2ncTmtH9nCmyUN7yeNY8AAeg` READY 2026-12-26T20:15:45Z (2026-12-27 03:15:45 +07:00) จาก worktree สะอาดที่ `37bcb0e8…`; `meta.sourceGitSha` = `37bcb0e819be587621e0bfaf91597d52d21801b9`; ไม่มี alias; Staged functional QA not performed
+- Promoted: **2026-12-26T20:16:26Z (2026-12-27 03:16:26 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` เท่านั้น นอกชั่วโมง cron; เจ้าของอนุมัติ merge+Stage และ Promote แยกกัน
+- หลัง Promote: ทั้งสองโดเมนชี้ `dpl_979q2ncTmtH9nCmyUN7yeNY8AAeg`; `/login` 200, `/pin`, `/dashboard`, `/daily-actions`, `/transactions` แบบไม่ล็อกอินตอบ 307, `/api/transactions` ตอบ 401; Cron ที่ลงทะเบียนมี 3 รายการตรงกับ `vercel.json`
+- Rollback target: `dpl_vU5g9UVa71sg2k1Sx6N7abkVCvNu` (v1.46.1) — ยังไม่ได้ใช้; ไม่ต้องย้อนข้อมูล
+- ไม่ได้ทำ: ข่าวจริงจาก Finnhub และคำตอบจริงจาก AI; รอบ cron จริงด้วยโค้ดนี้; หน้าจอหลังล็อกอิน; Authenticated Browser QA ที่ SHA นี้
+- ข้อจำกัดที่รับไว้:
+  - EOSE, RKLB, VRT, WDC อาจได้ 0–1 ข่าว และอาจถูกวิเคราะห์ในรอบก่อนตลาดเปิดน้อยครั้งลง เพราะข่าวใหม่เป็นเงื่อนไขหนึ่งของรอบนั้น (changelog ในแอปไม่ได้ระบุ)
+  - พาดหัวที่ใช้ชื่อแบบ "Eos", "RocketLab" หรือ "WD" โดยไม่มีชื่อย่อหุ้นถูกตัดออก; พาดหัวที่ต่างกันแค่เครื่องหมาย + กับ − นับเป็นข่าวเดียวกัน
+  - รอบก่อนตลาดเปิดยังไม่ตัดหัวข้อซ้ำ และ `/api/news` ยังดู 8 ข่าวแรก
+- ต่อไป: เวลา Promote (`2026-12-26T20:16:26Z`) ต้องเพิ่มใน `config/production-releases.ts` ในรุ่นถัดไป
+
 ## Released — v1.46.1 (Production; ไม่มี SQL; ถาม PIN ใหม่เมื่อไม่ใช้งาน 15 นาที หรือปิดแท็บครบแล้วเปิดใหม่)
 
 - งาน: เวลาไม่ใช้งานก่อนล็อกลดจาก 30 เป็น 15 นาที โดยเซิร์ฟเวอร์บังคับ; ปิดแท็บของแอปครบทุกแท็บแล้วเปิดใหม่ต้องใส่ PIN ส่วนการรีเฟรชไม่ต้อง; การตรวจ PIN การนับครั้งผิด และเพดานอายุการปลดล็อกคงเดิม; เพิ่มเวลา Promote ของ v1.46.0
