@@ -5,6 +5,7 @@ import {
 import { applyPositionSizing } from './position-sizing'
 import { applyEarningsBuyGuard } from './earnings-guard'
 import { evaluateBuyRuleChecklist } from './buy-rule-checklist'
+import { evaluateFundamentalFlags } from './fundamental-flags'
 import { buyAllocationOrder } from './topup-budget'
 
 export * from './portfolio-batch'
@@ -61,6 +62,8 @@ export async function analyzePortfolioBatch(
     sizedResults[symbol] = {
       ...sized.result,
       buyRuleCheck: evaluateBuyRuleChecklist(input.holding, input.technical, input.earnings, cashBalance),
+      // v1.47.0: ป้ายเตือนจากงบและราคาที่ลงแรง แสดงผลอย่างเดียวเช่นกัน
+      fundamentalFlags: evaluateFundamentalFlags(input.holding.fundamentals, input.technical, sized.result.sector),
     }
     remainingCash = Math.max(0, remainingCash - (sized.buyCashUsed - sized.topUpUsed))
     remainingTopup = Math.max(0, remainingTopup - sized.topUpUsed)

@@ -10,6 +10,7 @@ import { daysUntilDate } from '@/lib/earnings-status'
 import { getImportantSupportState } from '@/lib/important-support'
 import type { DetailedAnalysisResult } from '@/types'
 import { withoutPausedAnalyses, type SplitPauseKind } from '@/lib/stock-splits'
+import { FundamentalFlagBadges, FundamentalFlagNote } from './FundamentalFlags'
 import StockSplitNotice from './StockSplitNotice'
 import { fetchSplitState, NO_SPLIT_STATE } from './useRecordedSplits'
 import { useMoneyFormatter } from '@/lib/currency-store'
@@ -179,7 +180,7 @@ function RowCard({ row, nowMs, weightPct, supportBreak, splitPause }: { row: Act
   const buyCard = isBuyRow(row)
   const isSell = isSellRow(row)
   const hasTrace = hasGuardTrace(row)
-  const hasDetails = isSell || buyCard || hasTrace || row.holdDespiteBuyRule !== null || row.reason !== '' || (!hasNumbers && isSell && row.planText !== '')
+  const hasDetails = isSell || buyCard || hasTrace || row.holdDespiteBuyRule !== null || row.fundamentalFlags !== null || row.reason !== '' || (!hasNumbers && isSell && row.planText !== '')
   // v1.43.2: บรรทัดเดียวบอกว่า "ต้องทำอะไร" — เหตุผล/ตัวเลขประกอบย้ายไปไว้ใน "ดูเหตุผล" (พับไว้)
   // v1.44.5: ถือต่อไม่ใช้การ์ดนี้แล้ว (ดู HoldRow)
   // v1.45.2: นับวันใหม่ทุกครั้งที่เปิดหน้า เพราะการ์ดอาจค้างข้ามวันจนเข้าช่วงงดซื้อก่อนงบ
@@ -217,6 +218,7 @@ function RowCard({ row, nowMs, weightPct, supportBreak, splitPause }: { row: Act
           </span>
         )}
         {supportBreak && <SupportBreakBadge item={supportBreak} />}
+        <FundamentalFlagBadges flags={row.fundamentalFlags} />
       </div>
       <p className="mt-0.5 text-[11px] text-gray-500" data-testid="daily-action-time">
         {row.analysedAt ? <>{fmtDateTime(row.analysedAt)} · {MODE_LABEL[row.mode ?? 'MANUAL'] ?? 'วิเคราะห์เอง'}</> : splitPause ? 'ซ่อนผลเดิมไว้' : 'ยังไม่เคยวิเคราะห์'}
@@ -364,13 +366,14 @@ function ReasonBody({ row }: { row: ActionPlanRow }) {
           <p className="mt-1 text-[11px] text-gray-500">ระบบตรวจเกณฑ์โดยไม่รวมข่าว · ไม่ใช่คำแนะนำให้ซื้อ</p>
         </div>
       )}
+      <FundamentalFlagNote flags={row.fundamentalFlags} />
     </div>
   )
 }
 
 // v1.44.5: ถือต่อ = แถวเดียวต่อตัว กดเพื่อดูเหตุผล — เหตุผลที่ถือ ป้ายพอร์ตเปลี่ยน และเวลาวิเคราะห์ต้องเห็นได้โดยไม่ต้องกด
 function HoldRow({ row, supportBreak }: { row: ActionPlanRow; supportBreak: SupportBreak | null }) {
-  const hasReason = row.reason !== '' || hasGuardTrace(row) || row.holdDespiteBuyRule !== null
+  const hasReason = row.reason !== '' || hasGuardTrace(row) || row.holdDespiteBuyRule !== null || row.fundamentalFlags !== null
   return (
     <details className="group border-b border-gray-800 last:border-b-0" data-testid={`daily-action-row-${row.symbol}`}>
       <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 [&::-webkit-details-marker]:hidden" data-testid="daily-action-hold-summary">
@@ -384,6 +387,7 @@ function HoldRow({ row, supportBreak }: { row: ActionPlanRow; supportBreak: Supp
           </span>
         )}
         {supportBreak && <SupportBreakBadge item={supportBreak} />}
+        <FundamentalFlagBadges flags={row.fundamentalFlags} />
       </summary>
       <div className="px-4 pb-3 text-xs">
         {supportBreak && <SupportBreakNote item={supportBreak} />}

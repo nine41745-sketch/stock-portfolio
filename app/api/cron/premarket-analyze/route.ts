@@ -260,6 +260,7 @@ export async function GET(request: NextRequest) {
           market_value: mv, total_cost: tc, pnl, pnl_pct: pnl != null && tc && tc > 0 ? (pnl / tc) * 100 : null,
           dayChange: pm?.changePct ?? quotes[symbol]?.dayChange ?? null, pe: quotes[symbol]?.pe ?? null,
           week52High: quotes[symbol]?.week52High ?? null, week52Low: quotes[symbol]?.week52Low ?? null,
+          fundamentals: quotes[symbol]?.fundamentals ?? null,
         }
         inputs.push({
           holding, technical: baseline.technical, earnings: earnings[symbol]?.earnings ?? null, earningsStatus: earnings[symbol]?.status ?? 'unknown', news: news[symbol] ?? [],

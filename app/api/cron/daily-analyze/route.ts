@@ -204,6 +204,7 @@ export async function GET(request: NextRequest) {
           pe: q?.pe ?? null,
           week52High: q?.week52High ?? null,
           week52Low: q?.week52Low ?? null,
+          fundamentals: q?.fundamentals ?? null,
         }
       })
 

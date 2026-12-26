@@ -2,6 +2,7 @@ import { analyzeHoldingDetailed as analyzeHoldingDetailedBase } from './groq'
 import { applyPositionSizing } from './position-sizing'
 import { applyEarningsBuyGuard } from './earnings-guard'
 import { evaluateBuyRuleChecklist } from './buy-rule-checklist'
+import { evaluateFundamentalFlags } from './fundamental-flags'
 
 // รักษา exports เดิมทั้งหมดให้ callers อื่นใช้งานต่อได้เหมือนเดิม
 export * from './groq'
@@ -40,5 +41,10 @@ export async function analyzeHoldingDetailedWithTopup(
     topupBudget,
   ).result
   // v1.41.59: เช็กลิสต์เงื่อนไข BUY ที่ระบบคำนวณเอง (แสดงผลอย่างเดียว ไม่เปลี่ยน action)
-  return sized.error ? sized : { ...sized, buyRuleCheck: evaluateBuyRuleChecklist(holding, technical, earnings, cashBalance) }
+  // v1.47.0: ป้ายเตือนจากงบและราคาที่ลงแรง แสดงผลอย่างเดียวเช่นกัน
+  return sized.error ? sized : {
+    ...sized,
+    buyRuleCheck: evaluateBuyRuleChecklist(holding, technical, earnings, cashBalance),
+    fundamentalFlags: evaluateFundamentalFlags(holding.fundamentals, technical, sized.sector),
+  }
 }

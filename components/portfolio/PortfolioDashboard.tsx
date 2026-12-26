@@ -23,6 +23,7 @@ import { staleBarNotice } from '@/lib/market-status'
 import { getAthState } from '@/lib/ath'
 import { isAwaitCashHold, PLAN_GROUP_LABEL } from '@/lib/action-plan'
 import { EARNINGS_BLOCK_DAYS } from '@/lib/buy-rule-checklist'
+import { FundamentalFlagBadges, FundamentalFlagNote } from './FundamentalFlags'
 import { daysUntilDate } from '@/lib/earnings-status'
 import { peKindHint, peKindLabel } from '@/lib/pe-kind'
 import { getImportantSupportState } from '@/lib/important-support'
@@ -894,6 +895,16 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
 
         {analysis.earningsStatus === 'unknown' && (
           <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-200" data-testid="analysis-earnings-unknown">📅 รอบนี้โหลดวันประกาศงบไม่สำเร็จ ยังไม่รู้ว่าใกล้ประกาศงบหรือไม่ ตรวจก่อนซื้อ</p>
+        )}
+
+        {analysis.fundamentalFlags && (
+          <div className="mt-3 space-y-2 rounded-lg border border-gray-800 bg-gray-900/60 p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-xs font-semibold text-gray-300">🏢 งบและราคา 20 วัน</p>
+              <FundamentalFlagBadges flags={analysis.fundamentalFlags} />
+            </div>
+            <FundamentalFlagNote flags={analysis.fundamentalFlags} />
+          </div>
         )}
 
         {(analysis.sector || analysis.business) && (
