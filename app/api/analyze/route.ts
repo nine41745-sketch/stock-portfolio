@@ -9,7 +9,7 @@ import { getHoldingEarnings } from '@/lib/holding-earnings'
 import type { EarningsStatus } from '@/lib/earnings-status'
 import { cacheGet, cacheSet } from '@/lib/cache'
 import { ANALYZE_CACHE_TTL_SEC } from '@/lib/constants'
-import { isNewsRelevantToTarget } from '@/lib/news-relevance'
+import { selectRelevantNews, type SelectedNews } from '@/lib/news-relevance'
 import { InputValidationError, parseSymbol } from '@/lib/portfolio-validation'
 import { HoldingWithPrice, DetailedAnalysisResult, NewsItem } from '@/types'
 import { applyRecentTradeExecutionGuard, recentTradeFingerprint, type RecentSyncedTrade } from '@/lib/analysis-execution-guard'
@@ -20,15 +20,7 @@ import { isPriceFromBeforeJump, unknownShareSymbols, withPendingSplits } from '@
 import { loadLatestStoredAnalyses, loadPriceJumps, loadSplitState } from '@/lib/stock-splits-server'
 import { loadTopupBudget } from '@/lib/topup-budget'
 
-interface RawNewsItem {
-  symbol: string
-  headline: string
-  source: string
-  datetime: number
-  url: string
-}
-
-async function fetchRawNewsForSymbol(symbol: string): Promise<RawNewsItem[]> {
+async function fetchRawNewsForSymbol(symbol: string): Promise<SelectedNews[]> {
   const today = new Date()
   const from = new Date(today)
   from.setDate(from.getDate() - 3)
@@ -40,22 +32,7 @@ async function fetchRawNewsForSymbol(symbol: string): Promise<RawNewsItem[]> {
       `https://finnhub.io/api/v1/company-news?symbol=${symbol}&from=${fromStr}&to=${toStr}&token=${process.env.FINNHUB_API_KEY}`,
       { cache: 'no-store', signal: finnhubSignal() }
     )
-    const news = await res.json()
-    if (!Array.isArray(news)) return []
-
-    const items: RawNewsItem[] = []
-    for (const item of news.slice(0, 8)) {
-      if (items.length >= 2) break
-      if (!item.headline || !isNewsRelevantToTarget(item.headline, symbol)) continue
-      items.push({
-        symbol,
-        headline: item.headline,
-        source: item.source ?? '',
-        datetime: item.datetime ?? 0,
-        url: item.url ?? '',
-      })
-    }
-    return items
+    return selectRelevantNews(await res.json(), symbol)
   } catch {
     return []
   }
@@ -87,7 +64,7 @@ function buildAnalysisFingerprint(input: {
   pe: number | null
   week52High: number | null
   week52Low: number | null
-  rawNews: RawNewsItem[]
+  rawNews: SelectedNews[]
   technical: TechnicalIndicators
   earnings: EarningsStatus
   otherHoldings: Array<{ symbol: string; weightPct: number }>
