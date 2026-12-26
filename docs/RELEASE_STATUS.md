@@ -109,6 +109,26 @@
   - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
 - Rollback: revert PR และ Promote deployment ก่อนหน้า
 
+## Released — v1.47.0 (Production; ไม่มี SQL; ป้ายเตือนจากงบและราคาที่ลงแรง แสดงผลอย่างเดียว)
+
+- งาน: การ์ดคำแนะนำและแผงผลวิเคราะห์ขึ้นป้ายเมื่อมาร์จินขั้นต้นติดลบ กระแสเงินสดอิสระ (FCF) ติดลบ หรือราคาปิดลงเกิน 20% ใน 20 วันทำการ; ไม่มีข้อมูลจะบอกว่าไม่มีข้อมูล; ธุรกิจการเงินไม่ใช้สองเกณฑ์แรก; ไม่ส่งให้ AI ไม่เปลี่ยนคำแนะนำหรือกฎซื้อขาย และไม่เพิ่มคำขอไปยัง Finnhub; เพิ่มเวลา Promote ของ v1.46.2
+- ช่อง Finnhub: `grossMarginTTM`, `cashFlowPerShareQuarterly` (FCF 12 เดือนต่อหุ้น; เครื่องหมายตรงกับงบ SEC ของ EOSE, NOW, ORCL, RKLB, VRT, WDC เมื่อ 2026-12-27; NVO ไม่ได้เทียบ), `revenueGrowthTTMYoy`; ไม่ใช้ `pfcfShareTTM` และ `cashFlowPerShareTTM` เพราะเครื่องหมายผิดในบางบริษัท
+- Merged: PR #371 squash `64f9e147031e98dc10b0110b4db12c4eef56fbeb` head `2d4d5a147c42ff6098a7bb4c66bdc57fdef5deb2`; เนื้อไฟล์ตรงกับ head; check ของ PR และ CI ของ main ที่ squash SHA ผ่าน
+- ในเครื่อง (Node 24.18.0; Node 22 ใช้ผล CI): lint, typecheck, `test:critical` 65/65, `next build` และ `npm audit --omit=dev` ผ่าน; เทสต์ใหม่ `scripts/test-fundamental-flags.mjs` และข้อ 7 ใน `scripts/test-earnings-routes.mjs`
+- รีวิวอิสระ (session แยก) ที่ head SHA ข้างต้น: APPROVE WITH NITS ไม่มีข้อที่ต้องแก้ก่อน merge
+- ก่อน Stage: diff จาก Production `37bcb0e8…` แตะ cron handler 2 ไฟล์ ไฟล์ละ 1 บรรทัด (ส่งข้อมูลงบให้ตัวสร้างป้าย); ไม่แตะการตรวจ `CRON_SECRET`, เวลารัน, `vercel.json`, `proxy.ts` หรือ `supabase/`; `deploymentEnabled.main` ยังเป็น false; เจ้าของทราบก่อน merge และ Stage
+- Staged: `dpl_3hsrBs3frNNvn5c5NaxNaCwdX1aD` READY 2026-12-26T20:46:24Z (2026-12-27 03:46:24 +07:00) จาก worktree สะอาดที่ `64f9e147…`; `meta.sourceGitSha` = `64f9e147031e98dc10b0110b4db12c4eef56fbeb`; ไม่มี alias; Staged functional QA not performed
+- Promoted: **2026-12-26T20:47:00Z (2026-12-27 03:47:00 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` เท่านั้น นอกชั่วโมง cron; เจ้าของอนุมัติ merge+Stage และ Promote แยกกัน
+- หลัง Promote: ทั้งสองโดเมนชี้ `dpl_3hsrBs3frNNvn5c5NaxNaCwdX1aD`; `/login` 200, `/pin`, `/dashboard`, `/daily-actions`, `/transactions` แบบไม่ล็อกอินตอบ 307, `/api/transactions` ตอบ 401; Cron ที่ลงทะเบียนมี 3 รายการตรงกับ `vercel.json`
+- Rollback target: `dpl_979q2ncTmtH9nCmyUN7yeNY8AAeg` (v1.46.2) — ยังไม่ได้ใช้; ไม่ต้องย้อนข้อมูล
+- ไม่ได้ทำ: รอบ cron จริงด้วยโค้ดนี้; ป้ายบนหน้าจอจริงหลังล็อกอิน; Authenticated Browser QA ที่ SHA นี้
+- ข้อจำกัดที่รับไว้:
+  - เกณฑ์เป็นค่าตั้งต้น ยังไม่ได้ทดสอบย้อนหลัง; งบใน Finnhub อาจช้ากว่างบจริงหนึ่งไตรมาส; ผลวิเคราะห์ก่อนรุ่นนี้ไม่มีป้าย
+  - ถ้า Yahoo ไม่ตอบกลุ่มธุรกิจ จะไม่ตัดสิน FCF และขึ้นว่า "ไม่มีข้อมูล" ได้นานถึง 24 ชม.
+  - กดวิเคราะห์เองตอนตลาดเปิด คำว่า "ราคาปิด" อาจเป็นราคาระหว่างวัน; ตัวเลขใกล้เกณฑ์อาจปัดจนดูเท่าเกณฑ์
+  - หน้าจอไม่ตรวจรูปแบบข้อมูลป้ายครบทุกช่อง; เทสต์ยังไม่ครอบคลุมการแบ่งเงินหลายหุ้นเทียบแบบมี/ไม่มีป้าย และป้ายสั้นบนหน้าพอร์ต
+- ต่อไป: เวลา Promote (`2026-12-26T20:47:00Z`) ต้องเพิ่มใน `config/production-releases.ts` ในรุ่นถัดไป
+
 ## Released — v1.46.2 (Production; ไม่มี SQL; คัดข่าวที่ส่งให้ AI ให้ตรงหุ้นและใหม่ที่สุด)
 
 - งาน: รอบหลังตลาดปิดและการกดวิเคราะห์เองดูข่าวทั้งหมดใน 3 วันล่าสุด (เดิม 8 ข่าวแรก) เรียงใหม่สุดก่อน ตัดหัวข้อซ้ำ และส่งให้ AI ไม่เกิน 2 ข่าวเท่าเดิม; เพิ่มชื่อบริษัทของ EOSE, RKLB, VRT, WDC ซึ่งเดิมรับทุกข่าว; ไม่เปลี่ยนข้อความ prompt หรือกฎซื้อขาย; เพิ่มเวลา Promote ของ v1.46.1
