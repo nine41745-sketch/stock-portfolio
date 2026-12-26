@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { PIN_LENGTH, shouldAutoSubmitPin } from '@/lib/pin-auto-submit'
+import { markTabUnlocked } from '@/lib/pin-presence-client'
 
 type Screen = 'loading' | 'setup' | 'enter' | 'locked'
 
@@ -69,6 +70,7 @@ export default function PinGate({ userEmail }: { userEmail: string }) {
   }, [now, screen, lockedUntil])
 
   async function handleUnlocked() {
+    markTabUnlocked()
     router.push('/dashboard')
     router.refresh()
   }

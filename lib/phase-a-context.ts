@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
 import { ACTIVE_PORTFOLIO_COOKIE } from '@/lib/portfolio-context'
-import { PIN_SESSION_COOKIE_NAME, getSupabaseSessionId, verifyPinSessionValue } from '@/lib/pin-session'
+import { getSupabaseSessionId, verifyPinUnlock } from '@/lib/pin-session'
 
 export class PhaseAError extends Error {
   constructor(message: string, public status: number) { super(message) }
@@ -17,7 +17,7 @@ export async function requirePhaseAPortfolio(expectedId?: string, requestClient?
   if (error || !user) throw new PhaseAError('Unauthorized', 401)
   const cookieStore = await cookies()
   const { data: { session } } = await supabase.auth.getSession()
-  const unlocked = await verifyPinSessionValue(cookieStore.get(PIN_SESSION_COOKIE_NAME)?.value, user.id, getSupabaseSessionId(session?.access_token))
+  const unlocked = await verifyPinUnlock(name => cookieStore.get(name)?.value, user.id, getSupabaseSessionId(session?.access_token))
   if (!unlocked) throw new PhaseAError('PIN required', 401)
   const result = await supabase.from('portfolios').select('id, name, is_default, created_at').eq('user_id', user.id).order('created_at', { ascending: true })
   if (result.error) throw new PhaseAError('อ่าน Portfolio ไม่สำเร็จ; ต้องมี Multi-Portfolio schema', 503)

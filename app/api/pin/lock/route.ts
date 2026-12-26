@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { PIN_SESSION_COOKIE_NAME } from '@/lib/pin-session'
+import { clearPinCookies } from '@/lib/pin-session'
 
 // POST /api/pin/lock — กด "🔒 ล็อก" บน Dashboard: ลบ PIN-unlocked session cookie ทันที
 // ไม่แตะ Supabase Auth session เลย (ห้าม signOut) — user ยัง login Gmail อยู่ แค่ portfolio ถูกล็อก
@@ -12,12 +12,6 @@ export async function POST() {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const response = NextResponse.json({ ok: true })
-  response.cookies.set(PIN_SESSION_COOKIE_NAME, '', {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    path: '/',
-    maxAge: 0,
-  })
+  clearPinCookies(response.cookies)
   return response
 }
