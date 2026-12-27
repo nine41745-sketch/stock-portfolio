@@ -100,7 +100,9 @@ export default function AppTabs() {
       router.push('/login')
       router.refresh()
     } catch {
-      setUtilityError('ออกจากระบบไม่สำเร็จ กรุณาลองใหม่')
+      // แท็บถูกทำเครื่องหมายว่าล็อกแล้ว ห้ามค้างอยู่หน้าพอร์ต — โหลดหน้าใหม่ไปหน้า PIN
+      // (ถ้าคำสั่งล็อกก็ล้มด้วย หน้าที่โหลดใหม่จะบังจอแล้วสั่งล็อกซ้ำเอง)
+      window.location.replace('/pin?logout=failed')
     }
   }
 

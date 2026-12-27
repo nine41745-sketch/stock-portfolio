@@ -430,13 +430,54 @@ assert.ok(read('components/auth/PinGate.tsx').includes('markTabUnlocked()'), 'ty
 // v1.47.2: every way out from a page that holds the PIN lock marks the tab locked before leaving
 const between = (file, start, end) => { const text = read(file); const a = text.indexOf(start); assert.ok(a >= 0, `${file}: ${start}`); return text.slice(a, text.indexOf(end, a)) }
 for (const [file, start, end] of [
-  ['components/navigation/AppTabs.tsx', 'async function handleLogout()', 'auth.signOut()'],
-  ['components/navigation/AppTabs.tsx', 'async function handleLock()', "router.push('/pin')"],
   ['components/portfolio/PortfolioDashboard.tsx', "fetch('/api/pin/lock'", 'auth.signOut()'],
 ]) assert.ok(between(file, start, end).includes('forgetTabUnlock()'), `${file}: ${start} marks the tab locked`)
 for (const file of ['components/portfolio/PortfolioDashboard.tsx', 'components/portfolio/DailyActionsWorkspace.tsx']) {
   assert.ok(!/<a href="\/(daily-actions|performance|dashboard|transactions)"/.test(read(file)), `${file}: in-app links must not reload the whole page`)
 }
+
+// --- 7. v1.47.2: press the real log out and lock buttons of the top bar ---
+async function topBar({ lockStatus = 200, signOut = async () => ({ error: null }) } = {}) {
+  const events = [], buttons = {}
+  let firstState = true
+  const element = (type, props) => {
+    if (type === 'button' && typeof props.children === 'string') buttons[props.children.trim()] = props.onClick
+    return null
+  }
+  const component = load('components/navigation/AppTabs.tsx', {
+    react: {
+      // the first state is "account menu open", so the menu is rendered
+      useState: initial => { const value = firstState ? true : initial; firstState = false; return [value, () => {}] },
+      useSyncExternalStore: () => 'dark',
+    },
+    'react/jsx-runtime': { jsx: element, jsxs: element, Fragment: 'fragment' },
+    'next/link': { default: () => null },
+    'next/navigation': { usePathname: () => '/dashboard', useRouter: () => ({ push: url => events.push(`push ${url}`), replace: url => events.push(`replace ${url}`), refresh: () => {} }) },
+    '@/lib/supabase/client': { createClient: () => ({ auth: { signOut: async () => { events.push('signOut'); return signOut() } } }) },
+    '@/lib/pin-presence-client': { forgetTabUnlock: () => { events.push('tab locked') } },
+    '@/components/navigation/QuickNotesDrawer': { default: () => null },
+    '@/components/navigation/PortfolioSwitcher': { default: () => null },
+    '@/components/portfolio/InvestingSinceBadge': { default: () => null },
+    '@/components/navigation/HeaderParts': { CurrencyToggle: () => null, HEADER_ACTIONS_ID: 'x', MarketStatusBadge: () => null, VersionBadge: () => null },
+  }, {
+    window: { location: { replace: url => events.push(`load ${url}`) } },
+    fetch: async url => { events.push(url); return { ok: lockStatus < 300, status: lockStatus, clone() { return this }, json: async () => ({}) } },
+  })
+  component.default()
+  const press = async name => { assert.ok(buttons[name], `button ${name}`); buttons[name](); await settle(); await settle(); return events }
+  return { press }
+}
+{
+  assert.deepEqual(await (await topBar()).press('ออกจากระบบ'),
+    ['/api/pin/lock', 'tab locked', 'signOut', 'push /login'], 'log out marks the tab locked before signing out')
+  for (const [name, signOut] of [['answers with an error', async () => ({ error: new Error('x') })], ['throws', async () => { throw new Error('offline') }]]) {
+    assert.deepEqual(await (await topBar({ signOut })).press('ออกจากระบบ'),
+      ['/api/pin/lock', 'tab locked', 'signOut', 'load /pin?logout=failed'], `sign out ${name}: the portfolio page is left, not kept open`)
+  }
+  assert.deepEqual(await (await topBar()).press('🔒 ล็อก'), ['/api/pin/lock', 'tab locked', 'push /pin'])
+  assert.deepEqual(await (await topBar({ lockStatus: 500 })).press('🔒 ล็อก'), ['/api/pin/lock'], 'a failed lock leaves the tab as it was')
+}
+assert.match(read('app/pin/page.tsx'), /logout === 'failed'[\s\S]*ออกจากระบบไม่สำเร็จ/, 'the PIN page says that log out failed')
 
 Date.now = realNow
 console.log('PASS pin relock: 15-minute server idle limit, lock after all tabs close')
