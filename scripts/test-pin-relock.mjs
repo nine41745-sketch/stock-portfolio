@@ -306,7 +306,7 @@ const settle = () => new Promise(r => setImmediate(r))
 // --- 5. the lock component: what it really does ---
 async function mount({ resumed = true, idleMinutes = 0, lockStatus = 200, activityStatus = 200 } = {}) {
   const calls = [], answersRead = [], routes = [], listeners = {}, timers = []
-  let activity = clock - idleMinutes * 60_000, recorded = 0, forgotten = 0, effect, tick
+  let activity = clock - idleMinutes * 60_000, recorded = 0, forgotten = 0, unlockedTab = false, effect, tick
   const state = [] // [verified, warn] in the order the component declares them
   const target = { addEventListener: (type, fn) => { listeners[type] = fn }, removeEventListener: type => { delete listeners[type] } }
   const component = load('components/auth/InactivityPinLock.tsx', {
@@ -321,8 +321,8 @@ async function mount({ resumed = true, idleMinutes = 0, lockStatus = 200, activi
     'next/navigation': { useRouter: () => ({ replace: url => routes.push(url), refresh: () => {} }) },
     '@/lib/pin-presence': presence,
     '@/lib/pin-presence-client': {
-      isTabUnlocked: () => false, lastActivity: () => activity, forgetTabUnlock: () => { forgotten++ },
-      recordActivity: () => { recorded++; activity = clock }, resumeTabUnlock: async () => resumed,
+      isTabUnlocked: () => unlockedTab, lastActivity: () => activity, forgetTabUnlock: () => { forgotten++; unlockedTab = false },
+      recordActivity: () => { recorded++; activity = clock }, resumeTabUnlock: async () => (unlockedTab = resumed),
     },
   }, {
     window: target, document: target, console: { error: () => {} },
@@ -335,6 +335,7 @@ async function mount({ resumed = true, idleMinutes = 0, lockStatus = 200, activi
   return {
     calls, answersRead, routes, listeners, timers, unmount, tick: () => tick?.(), covered: () => state[0] === false, warned: () => state[1] === true,
     recorded: () => recorded, forgotten: () => forgotten, idle: m => { activity = clock - m * 60_000 },
+    signOut: () => { unlockedTab = false },
   }
 }
 {
@@ -391,6 +392,23 @@ async function mount({ resumed = true, idleMinutes = 0, lockStatus = 200, activi
   await settle()
   assert.deepEqual(refused.calls, ['/api/pin/activity', '/api/pin/lock'], 'the server says locked → the screen follows')
 
+  const moving = await mount()
+  moving.listeners.keydown()
+  moving.unmount()
+  await settle()
+  assert.deepEqual(moving.calls, ['/api/pin/activity'], 'the last use before changing page still reaches the server')
+
+  // v1.47.2: log out and the lock button mark the tab locked, so nothing is sent afterwards
+  const leaving = await mount()
+  leaving.listeners.mousedown()
+  leaving.signOut()
+  leaving.unmount()
+  await settle()
+  assert.deepEqual(leaving.calls, [], 'a pending activity request is dropped once the tab is locked')
+  leaving.timers[0].fn()
+  await settle()
+  assert.deepEqual(leaving.calls, [], 'a timer that fires during sign out sends nothing')
+
   const offline = await mount({ resumed: false, lockStatus: 500 })
   assert.deepEqual(offline.routes, [])
   assert.equal(offline.covered(), true, 'stays covered while the lock request fails')
@@ -409,9 +427,57 @@ for (const call of ['resumeTabUnlock()', 'idlePhase(', "'/api/pin/activity'", "'
   assert.ok(lockComponent.includes(call), `lock component uses ${call}`)
 }
 assert.ok(read('components/auth/PinGate.tsx').includes('markTabUnlocked()'), 'typing the PIN marks this tab unlocked')
+// v1.47.2: every way out from a page that holds the PIN lock marks the tab locked before leaving
+const between = (file, start, end) => { const text = read(file); const a = text.indexOf(start); assert.ok(a >= 0, `${file}: ${start}`); return text.slice(a, text.indexOf(end, a)) }
+for (const [file, start, end] of [
+  ['components/portfolio/PortfolioDashboard.tsx', "fetch('/api/pin/lock'", 'auth.signOut()'],
+]) assert.ok(between(file, start, end).includes('forgetTabUnlock()'), `${file}: ${start} marks the tab locked`)
 for (const file of ['components/portfolio/PortfolioDashboard.tsx', 'components/portfolio/DailyActionsWorkspace.tsx']) {
   assert.ok(!/<a href="\/(daily-actions|performance|dashboard|transactions)"/.test(read(file)), `${file}: in-app links must not reload the whole page`)
 }
+
+// --- 7. v1.47.2: press the real log out and lock buttons of the top bar ---
+async function topBar({ lockStatus = 200, signOut = async () => ({ error: null }) } = {}) {
+  const events = [], buttons = {}
+  let firstState = true
+  const element = (type, props) => {
+    if (type === 'button' && typeof props.children === 'string') buttons[props.children.trim()] = props.onClick
+    return null
+  }
+  const component = load('components/navigation/AppTabs.tsx', {
+    react: {
+      // the first state is "account menu open", so the menu is rendered
+      useState: initial => { const value = firstState ? true : initial; firstState = false; return [value, () => {}] },
+      useSyncExternalStore: () => 'dark',
+    },
+    'react/jsx-runtime': { jsx: element, jsxs: element, Fragment: 'fragment' },
+    'next/link': { default: () => null },
+    'next/navigation': { usePathname: () => '/dashboard', useRouter: () => ({ push: url => events.push(`push ${url}`), replace: url => events.push(`replace ${url}`), refresh: () => {} }) },
+    '@/lib/supabase/client': { createClient: () => ({ auth: { signOut: async () => { events.push('signOut'); return signOut() } } }) },
+    '@/lib/pin-presence-client': { forgetTabUnlock: () => { events.push('tab locked') } },
+    '@/components/navigation/QuickNotesDrawer': { default: () => null },
+    '@/components/navigation/PortfolioSwitcher': { default: () => null },
+    '@/components/portfolio/InvestingSinceBadge': { default: () => null },
+    '@/components/navigation/HeaderParts': { CurrencyToggle: () => null, HEADER_ACTIONS_ID: 'x', MarketStatusBadge: () => null, VersionBadge: () => null },
+  }, {
+    window: { location: { replace: url => events.push(`load ${url}`) } },
+    fetch: async url => { events.push(url); return { ok: lockStatus < 300, status: lockStatus, clone() { return this }, json: async () => ({}) } },
+  })
+  component.default()
+  const press = async name => { assert.ok(buttons[name], `button ${name}`); buttons[name](); await settle(); await settle(); return events }
+  return { press }
+}
+{
+  assert.deepEqual(await (await topBar()).press('ออกจากระบบ'),
+    ['/api/pin/lock', 'tab locked', 'signOut', 'push /login'], 'log out marks the tab locked before signing out')
+  for (const [name, signOut] of [['answers with an error', async () => ({ error: new Error('x') })], ['throws', async () => { throw new Error('offline') }]]) {
+    assert.deepEqual(await (await topBar({ signOut })).press('ออกจากระบบ'),
+      ['/api/pin/lock', 'tab locked', 'signOut', 'load /pin?logout=failed'], `sign out ${name}: the portfolio page is left, not kept open`)
+  }
+  assert.deepEqual(await (await topBar()).press('🔒 ล็อก'), ['/api/pin/lock', 'tab locked', 'push /pin'])
+  assert.deepEqual(await (await topBar({ lockStatus: 500 })).press('🔒 ล็อก'), ['/api/pin/lock'], 'a failed lock leaves the tab as it was')
+}
+assert.match(read('app/pin/page.tsx'), /logout === 'failed'[\s\S]*ออกจากระบบไม่สำเร็จ/, 'the PIN page says that log out failed')
 
 Date.now = realNow
 console.log('PASS pin relock: 15-minute server idle limit, lock after all tabs close')
