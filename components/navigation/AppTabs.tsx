@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { FormEvent, useState, useSyncExternalStore } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { forgetTabUnlock } from '@/lib/pin-presence-client'
 import QuickNotesDrawer from '@/components/navigation/QuickNotesDrawer'
 import PortfolioSwitcher from '@/components/navigation/PortfolioSwitcher'
 import InvestingSinceBadge from '@/components/portfolio/InvestingSinceBadge'
@@ -79,6 +80,7 @@ export default function AppTabs() {
     try {
       const response = await fetch('/api/pin/lock', { method: 'POST', cache: 'no-store' })
       if (!response.ok) throw new Error(await getErrorMessage(response, 'ล็อกพอร์ตไม่สำเร็จ'))
+      forgetTabUnlock()
       router.push('/pin')
       router.refresh()
     } catch (error) {
@@ -89,6 +91,7 @@ export default function AppTabs() {
   async function handleLogout() {
     setUtilityError(null)
     try { await fetch('/api/pin/lock', { method: 'POST' }) } catch { /* best-effort */ }
+    forgetTabUnlock() // หยุดส่งสัญญาณใช้งานของแท็บนี้ก่อนออกจากระบบ
 
     try {
       const supabase = createClient()

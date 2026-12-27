@@ -306,7 +306,7 @@ const settle = () => new Promise(r => setImmediate(r))
 // --- 5. the lock component: what it really does ---
 async function mount({ resumed = true, idleMinutes = 0, lockStatus = 200, activityStatus = 200 } = {}) {
   const calls = [], answersRead = [], routes = [], listeners = {}, timers = []
-  let activity = clock - idleMinutes * 60_000, recorded = 0, forgotten = 0, effect, tick
+  let activity = clock - idleMinutes * 60_000, recorded = 0, forgotten = 0, unlockedTab = false, effect, tick
   const state = [] // [verified, warn] in the order the component declares them
   const target = { addEventListener: (type, fn) => { listeners[type] = fn }, removeEventListener: type => { delete listeners[type] } }
   const component = load('components/auth/InactivityPinLock.tsx', {
@@ -321,8 +321,8 @@ async function mount({ resumed = true, idleMinutes = 0, lockStatus = 200, activi
     'next/navigation': { useRouter: () => ({ replace: url => routes.push(url), refresh: () => {} }) },
     '@/lib/pin-presence': presence,
     '@/lib/pin-presence-client': {
-      isTabUnlocked: () => false, lastActivity: () => activity, forgetTabUnlock: () => { forgotten++ },
-      recordActivity: () => { recorded++; activity = clock }, resumeTabUnlock: async () => resumed,
+      isTabUnlocked: () => unlockedTab, lastActivity: () => activity, forgetTabUnlock: () => { forgotten++; unlockedTab = false },
+      recordActivity: () => { recorded++; activity = clock }, resumeTabUnlock: async () => (unlockedTab = resumed),
     },
   }, {
     window: target, document: target, console: { error: () => {} },
@@ -335,6 +335,7 @@ async function mount({ resumed = true, idleMinutes = 0, lockStatus = 200, activi
   return {
     calls, answersRead, routes, listeners, timers, unmount, tick: () => tick?.(), covered: () => state[0] === false, warned: () => state[1] === true,
     recorded: () => recorded, forgotten: () => forgotten, idle: m => { activity = clock - m * 60_000 },
+    signOut: () => { unlockedTab = false },
   }
 }
 {
@@ -391,6 +392,23 @@ async function mount({ resumed = true, idleMinutes = 0, lockStatus = 200, activi
   await settle()
   assert.deepEqual(refused.calls, ['/api/pin/activity', '/api/pin/lock'], 'the server says locked → the screen follows')
 
+  const moving = await mount()
+  moving.listeners.keydown()
+  moving.unmount()
+  await settle()
+  assert.deepEqual(moving.calls, ['/api/pin/activity'], 'the last use before changing page still reaches the server')
+
+  // v1.47.2: log out and the lock button mark the tab locked, so nothing is sent afterwards
+  const leaving = await mount()
+  leaving.listeners.mousedown()
+  leaving.signOut()
+  leaving.unmount()
+  await settle()
+  assert.deepEqual(leaving.calls, [], 'a pending activity request is dropped once the tab is locked')
+  leaving.timers[0].fn()
+  await settle()
+  assert.deepEqual(leaving.calls, [], 'a timer that fires during sign out sends nothing')
+
   const offline = await mount({ resumed: false, lockStatus: 500 })
   assert.deepEqual(offline.routes, [])
   assert.equal(offline.covered(), true, 'stays covered while the lock request fails')
@@ -409,6 +427,13 @@ for (const call of ['resumeTabUnlock()', 'idlePhase(', "'/api/pin/activity'", "'
   assert.ok(lockComponent.includes(call), `lock component uses ${call}`)
 }
 assert.ok(read('components/auth/PinGate.tsx').includes('markTabUnlocked()'), 'typing the PIN marks this tab unlocked')
+// v1.47.2: every way out from a page that holds the PIN lock marks the tab locked before leaving
+const between = (file, start, end) => { const text = read(file); const a = text.indexOf(start); assert.ok(a >= 0, `${file}: ${start}`); return text.slice(a, text.indexOf(end, a)) }
+for (const [file, start, end] of [
+  ['components/navigation/AppTabs.tsx', 'async function handleLogout()', 'auth.signOut()'],
+  ['components/navigation/AppTabs.tsx', 'async function handleLock()', "router.push('/pin')"],
+  ['components/portfolio/PortfolioDashboard.tsx', "fetch('/api/pin/lock'", 'auth.signOut()'],
+]) assert.ok(between(file, start, end).includes('forgetTabUnlock()'), `${file}: ${start} marks the tab locked`)
 for (const file of ['components/portfolio/PortfolioDashboard.tsx', 'components/portfolio/DailyActionsWorkspace.tsx']) {
   assert.ok(!/<a href="\/(daily-actions|performance|dashboard|transactions)"/.test(read(file)), `${file}: in-app links must not reload the whole page`)
 }

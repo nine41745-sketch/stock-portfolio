@@ -7,6 +7,7 @@ import { adjustTrackRecordSummary, withoutPausedAnalyses, type SplitPauseKind } 
 import StockSplitNotice from './StockSplitNotice'
 import { fetchRecordedSplits, fetchSplitState, NO_SPLIT_STATE } from './useRecordedSplits'
 import { createClient } from '@/lib/supabase/client'
+import { forgetTabUnlock } from '@/lib/pin-presence-client'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import HoldingModal from './HoldingModal'
@@ -466,6 +467,7 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
       logoutTimer = setTimeout(async () => {
         // PIN Lock: auto-logout จาก inactivity ต้องลบ PIN session ด้วยเหมือนปุ่ม "ออกจากระบบ" ปกติ
         try { await fetch('/api/pin/lock', { method: 'POST' }) } catch { /* best-effort */ }
+        forgetTabUnlock()
         const supabase = createClient()
         await supabase.auth.signOut()
         router.push('/login')

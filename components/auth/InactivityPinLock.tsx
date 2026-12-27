@@ -44,6 +44,8 @@ export default function InactivityPinLock() {
 
     async function sendHeartbeat() {
       beatTimer = undefined
+      // แท็บถูกล็อกหรือกำลังออกจากระบบแล้ว ไม่มีอะไรให้ต่ออายุ (ส่งไปก็ได้ 401)
+      if (!isTabUnlocked()) return
       lastSent = Date.now()
       try {
         const res = await fetch('/api/pin/activity', { method: 'POST', cache: 'no-store', keepalive: true })
