@@ -24,6 +24,7 @@ const dcaSource = await readFile(new URL('../components/portfolio/SmartDcaPlanne
 definitions.push(`define('dca',function(module,exports,require){${ts.transpileModule(dcaSource, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX },
 }).outputText}\n});`)
+definitions.push("define('@/lib/currency-store',function(module){module.exports={useMoneyFormatter:()=>value=>String(value)}});");
 for (const name of ['OpportunityHub', 'StockCheckPanel', 'TodayOpportunities', 'FundamentalsPanel']) {
   definitions.push(`define('./${name}',function(module){module.exports={default:()=>require('react/jsx-runtime').jsx('div',{children:'fixture-child'})}});`)
 }
@@ -51,7 +52,7 @@ const server = createServer((request, response) => {
 server.on('connection', socket => { sockets.add(socket); socket.on('close', () => sockets.delete(socket)) })
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
 const origin = `http://127.0.0.1:${server.address().port}`
-const artifactDir = new URL('../.local-artifacts/risk-lifecycle-259bc0d-qa-retry3/', import.meta.url)
+const artifactDir = new URL(`../.local-artifacts/request-cancellation-${Date.now()}/`, import.meta.url)
 let browser
 try {
   browser = await chromium.launch({ headless: true, ...(process.platform === 'win32' ? { channel: 'chrome' } : {}) })
@@ -89,7 +90,7 @@ try {
   assert.equal(tracker.summary().acceptedCancellations, 1)
   assert.equal(cancellation.diagnostics().events.filter(row => row.eventType === 'request').length, 2, 'Only the two original StrictMode effect requests are issued')
   const result = { scope: 'Actual ScannerWorkspace in React development StrictMode; inert children, synthetic loopback data', navigations, failures, summary: tracker.summary(), correlation: cancellation.diagnostics() }
-  await mkdir(artifactDir, { recursive: false })
+  await mkdir(artifactDir, { recursive: true })
   await writeFile(new URL('strictmode-fixed.json', artifactDir), JSON.stringify(result, null, 2), { flag: 'wx' })
   console.log(JSON.stringify(result))
   await tracker.close(context)

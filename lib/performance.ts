@@ -196,6 +196,14 @@ function finiteOrZero(value: number | null | undefined): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0
 }
 
+const BANGKOK_OFFSET_MS = 7 * 60 * 60 * 1000
+
+// วันที่ตามเวลาไทย ให้ตรงกับ trade_date; ใช้วันที่ UTC จะทำให้รายการช่วง 00:00–06:59 น. ไปอยู่วันก่อนหน้า
+function bangkokDate(timestamp: string): string {
+  const time = Date.parse(timestamp)
+  return Number.isFinite(time) ? new Date(time + BANGKOK_OFFSET_MS).toISOString().slice(0, 10) : timestamp.slice(0, 10)
+}
+
 export function buildCashEvents(
   transactions: PerformanceTransaction[],
   movements: CapitalCashMovement[],
@@ -212,8 +220,8 @@ export function buildCashEvents(
   }
   // OPENING ไม่ขยับเงินสด Dime (ดู migration v1.41.62); DEPOSIT/WITHDRAW ของ Ledger ธุรกรรมเดิมไม่ใช่เงินสด Dime จึงไม่นับ
   for (const movement of movements) {
-    if (movement.movement_type === 'DEPOSIT') events.push({ date: movement.occurred_at.slice(0, 10), amount: movement.amount })
-    else if (movement.movement_type === 'WITHDRAW') events.push({ date: movement.occurred_at.slice(0, 10), amount: -movement.amount })
+    if (movement.movement_type === 'DEPOSIT') events.push({ date: bangkokDate(movement.occurred_at), amount: movement.amount })
+    else if (movement.movement_type === 'WITHDRAW') events.push({ date: bangkokDate(movement.occurred_at), amount: -movement.amount })
   }
   return events.filter(event => Number.isFinite(event.amount)).sort((a, b) => a.date.localeCompare(b.date))
 }
