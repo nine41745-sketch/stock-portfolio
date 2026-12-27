@@ -48,6 +48,8 @@ export default function InactivityPinLock() {
       try {
         const res = await fetch('/api/pin/activity', { method: 'POST', cache: 'no-store', keepalive: true })
         if (res.status === 401 && !stopped && !locking) void lockPortfolio()
+        // อ่านคำตอบทิ้ง: Chrome ค้างคำขอ no-store ไว้จนกว่าจะอ่านคำตอบ (ทำหลังสั่งล็อก การล็อกจึงไม่ต้องรอ)
+        await res.text()
       } catch { /* ออฟไลน์: เซิร์ฟเวอร์จะล็อกเองเมื่อครบเวลา */ }
     }
 

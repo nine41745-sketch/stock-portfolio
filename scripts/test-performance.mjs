@@ -209,6 +209,14 @@ const valueEvents = perf.buildCashEvents(valueTransactions, valueMovements)
 assert.deepEqual(valueEvents.map(event => [event.date, event.amount]), [
   ['2026-01-02', -1001], ['2026-01-05', 500], ['2026-01-10', 480], ['2026-01-12', 5], ['2026-01-15', -100],
 ], 'Cash events: BUY incl. fee, SELL net of fee, dividends, Dime deposits/withdrawals; OPENING and legacy ledger DEPOSIT rows do not move Dime cash')
+// v1.47.1: a deposit or withdrawal belongs to its Thai calendar day, like the trade dates, not to the UTC day
+assert.deepEqual(perf.buildCashEvents([], [
+  { movement_type: 'DEPOSIT', amount: 1000, occurred_at: '2026-01-14T16:59:59.000Z' },
+  { movement_type: 'DEPOSIT', amount: 2000, occurred_at: '2026-01-14T17:00:00+00:00' },
+  { movement_type: 'WITHDRAW', amount: 300, occurred_at: '2026-01-31T23:30:00.000Z' },
+]).map(event => [event.date, event.amount]), [
+  ['2026-01-14', 1000], ['2026-01-15', 2000], ['2026-02-01', -300],
+], 'Deposits and withdrawals before 07:00 Thai time stay on their Thai day')
 const valuePoint = (date, marketValue) => ({ date, pnl: 0, realized_pnl: 0, unrealized_pnl: 0, dividends: 0, gross_invested: 1000, market_value: marketValue, return_on_gross_invested_pct: null })
 const valuePoints = [valuePoint('2026-01-02', 1000), valuePoint('2026-01-05', 1200), valuePoint('2026-01-10', 780), valuePoint('2026-01-12', 840), valuePoint('2026-01-15', 660)]
 assert.deepEqual(

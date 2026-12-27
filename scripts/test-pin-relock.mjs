@@ -305,7 +305,7 @@ const settle = () => new Promise(r => setImmediate(r))
 
 // --- 5. the lock component: what it really does ---
 async function mount({ resumed = true, idleMinutes = 0, lockStatus = 200, activityStatus = 200 } = {}) {
-  const calls = [], routes = [], listeners = {}, timers = []
+  const calls = [], answersRead = [], routes = [], listeners = {}, timers = []
   let activity = clock - idleMinutes * 60_000, recorded = 0, forgotten = 0, effect, tick
   const state = [] // [verified, warn] in the order the component declares them
   const target = { addEventListener: (type, fn) => { listeners[type] = fn }, removeEventListener: type => { delete listeners[type] } }
@@ -326,14 +326,14 @@ async function mount({ resumed = true, idleMinutes = 0, lockStatus = 200, activi
     },
   }, {
     window: target, document: target, console: { error: () => {} },
-    fetch: async url => { calls.push(url); const status = url === '/api/pin/lock' ? lockStatus : activityStatus; return { status, ok: status < 300 } },
+    fetch: async url => { calls.push(url); const status = url === '/api/pin/lock' ? lockStatus : activityStatus; return { status, ok: status < 300, text: async () => { answersRead.push(url); return '' } } },
     setTimeout: (fn, ms) => timers.push({ fn, ms }), clearTimeout: () => {}, setInterval: fn => { tick = fn; return 1 }, clearInterval: () => { tick = undefined },
   })
   component.default()
   const unmount = effect()
   await settle()
   return {
-    calls, routes, listeners, timers, unmount, tick: () => tick?.(), covered: () => state[0] === false, warned: () => state[1] === true,
+    calls, answersRead, routes, listeners, timers, unmount, tick: () => tick?.(), covered: () => state[0] === false, warned: () => state[1] === true,
     recorded: () => recorded, forgotten: () => forgotten, idle: m => { activity = clock - m * 60_000 },
   }
 }
@@ -381,6 +381,8 @@ async function mount({ resumed = true, idleMinutes = 0, lockStatus = 200, activi
   active.timers[0].fn()
   await settle()
   assert.deepEqual(active.calls, ['/api/pin/activity'], 'real use renews the server time')
+  // v1.47.1: Chrome keeps a no-store request open until its answer is read
+  assert.deepEqual(active.answersRead, ['/api/pin/activity'], 'the answer is read, so the request is not left open')
   assert.deepEqual(active.routes, [])
 
   const refused = await mount({ activityStatus: 401 })

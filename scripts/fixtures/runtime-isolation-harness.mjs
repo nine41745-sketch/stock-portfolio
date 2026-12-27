@@ -55,12 +55,15 @@ export function fixture({ mode = 'production', host = stagedHost, browserHost = 
     '@/lib/supabase/runtime-safety.mjs': fixtureSafety,
     '@/lib/discovery-deadline': { createDeadlineFetch: forbidden('deadline fetch') },
     '@/lib/pin-session': { getSupabaseSessionId: forbidden('session'), verifyPinUnlock: forbidden('pin') },
-    '@/lib/market-status': { getUsMarketClock: () => ({ isTradingDay: false, date: '2026-10-25' }), isPremarketCronWindow: () => false, PREMARKET_CRON_WINDOW: {} },
+    '@/lib/market-status': { getUsMarketClock: () => ({ isTradingDay: false, date: '2026-10-25' }), isPremarketCronWindow: () => false, PREMARKET_CRON_WINDOW: {},
+      isPostCloseRunWindow: () => false, lastCompletedSessionDate: () => '2026-10-23', hoursSinceLastSessionClose: () => 48 },
   }
   const deniedModules = new Set([
     '@/lib/portfolio-context', '@/lib/portfolio-batch', '@/lib/indicators', '@/lib/finnhub',
     '@/lib/news-relevance', '@/lib/analysis-execution-guard', '@/lib/synced-trade-context',
     '@/lib/premarket', '@/lib/premarket-trigger', '@/lib/latest-analysis', '@/types',
+    '@/lib/topup-budget', '@/lib/holding-earnings', '@/lib/portfolio-ai-claim-guard', '@/lib/buying-power',
+    '@/lib/stock-splits', '@/lib/stock-splits-server', '@/lib/cron-run-status',
   ])
   const poison = new Proxy({}, { get: (_target, key) => forbidden(String(key)) })
   function load(relative) {
