@@ -109,6 +109,23 @@
   - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
 - Rollback: revert PR และ Promote deployment ก่อนหน้า
 
+## Released — v1.47.2 (Production; ไม่มี SQL; รวม v1.47.1: คำขอบันทึกการใช้งานจบครบ วันที่ฝาก/ถอนตามเวลาไทย และไม่ส่งคำขอหลังออกจากระบบหรือล็อก)
+
+- งาน v1.47.1: คำขอบันทึกการใช้งานอ่านคำตอบจนจบ; ผลตอบแทนพอร์ตนับวันที่ฝาก/ถอนตามเวลาไทย
+- งาน v1.47.2: หลังออกจากระบบหรือกดล็อก แท็บไม่ส่ง `/api/pin/activity` อีก (เดิมได้ 401 หลังออกจากระบบ); ถ้าออกจากระบบไม่สำเร็จจะพาไปหน้า PIN พร้อมข้อความ แทนการค้างหน้าพอร์ตที่ไม่ล็อกอัตโนมัติ
+- Merged: PR #373 squash `77173596fdcb51ed530ade6c0c757ec12b57e231` (head `7bcb6e4a`, รีวิวอิสระผ่าน); PR #374 squash `d4e8c8140feb95128cc38dd860a363128013ba49` head `1ac2a766e4c285f91a97687e41deac8a7810c94b` (เนื้อไฟล์ตรงกับ head)
+- รีวิวอิสระของ #374: รอบแรกที่ `71f18ae` ไม่ผ่าน (ออกจากระบบไม่สำเร็จแล้วหน้าพอร์ตเปิดค้าง) แก้แล้วรอบสองผ่านที่ head ข้างต้น
+- Browser QA บน main: ที่ `77173596` ไม่ผ่าน (run 52083597318; พบ 401 หลังออกจากระบบ จึงไม่ Stage v1.47.1 เดี่ยว); ที่ `d4e8c814` ผ่าน (run 52099033565)
+- ในเครื่อง (Node 24.18.0; Node 22 ใช้ผล CI): `test:critical` 66/66, typecheck, lint (0 errors), `next build` และ `npm audit --omit=dev` ผ่าน
+- ก่อน Stage: diff จาก Production `64f9e147` ไม่แตะ `vercel.json`, `proxy.ts`, `app/api` หรือ `supabase/`; `deploymentEnabled.main` ยังเป็น false
+- Staged: `dpl_GBKaCdp2pt41Uau4VPhUAHqCiiqk` สร้าง 2026-12-27T11:09:08Z (18:09:08 +07:00) จาก worktree ที่ `d4e8c814`; READY; `meta.sourceGitSha` ตรง; ไม่มี alias; Staged functional QA not performed
+- Promoted: **2026-12-27T17:54:38Z (2026-12-28 00:54:38 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` นอกชั่วโมง cron; เจ้าของอนุมัติ merge+Stage และ Promote แยกกัน
+- หลัง Promote: ทั้งสองโดเมนชี้ `dpl_GBKaCdp2pt41Uau4VPhUAHqCiiqk`; `/login` 200, `/pin`, `/dashboard`, `/daily-actions`, `/transactions` แบบไม่ล็อกอินตอบ 307, `/api/transactions` ตอบ 401
+- Rollback target: `dpl_3hsrBs3frNNvn5c5NaxNaCwdX1aD` (v1.47.0) — ยังไม่ได้ใช้; ไม่ต้องย้อนข้อมูล
+- ไม่ได้ทำ: ตรวจหน้าจอหลังล็อกอินบน Production
+- ข้อจำกัดที่รับไว้: ถ้าล็อกและออกจากระบบไม่สำเร็จพร้อมกัน ข้อความแจ้งจะไม่ขึ้น; ปุ่มออกจากระบบในหน้า PIN ยังไม่แจ้งเมื่อล้มเหลว
+- ต่อไป: เวลา Promote (`2026-12-27T17:54:38Z`) ต้องเพิ่มใน `config/production-releases.ts` ในรุ่นถัดไป
+
 ## Released — v1.47.0 (Production; ไม่มี SQL; ป้ายเตือนจากงบและราคาที่ลงแรง แสดงผลอย่างเดียว)
 
 - งาน: การ์ดคำแนะนำและแผงผลวิเคราะห์ขึ้นป้ายเมื่อมาร์จินขั้นต้นติดลบ กระแสเงินสดอิสระ (FCF) ติดลบ หรือราคาปิดลงเกิน 20% ใน 20 วันทำการ; ไม่มีข้อมูลจะบอกว่าไม่มีข้อมูล; ธุรกิจการเงินไม่ใช้สองเกณฑ์แรก; ไม่ส่งให้ AI ไม่เปลี่ยนคำแนะนำหรือกฎซื้อขาย และไม่เพิ่มคำขอไปยัง Finnhub; เพิ่มเวลา Promote ของ v1.46.2
