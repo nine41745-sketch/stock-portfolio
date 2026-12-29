@@ -357,15 +357,19 @@ assert.match(lightModeCss, /color-scheme: light/, 'Light mode must render native
 
 // Release metadata must match the verified deployment and the owner's scoped gate approval.
 const packageJson = JSON.parse(fs.readFileSync('package.json', 'utf8'))
-assert.equal(packageJson.version, '1.47.2', 'Package version must match the v1.47.2 candidate')
+assert.equal(packageJson.version, '1.47.3', 'Package version must match the v1.47.3 candidate')
 assert.equal(packageJson.overrides?.['cross-spawn'], '^7.1.0', 'cross-spawn must stay on the patched 7.1 line (GHSA-ghv9-86vm-4v8m)')
 const releasePackageLock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'))
 assert.equal(releasePackageLock.version, packageJson.version, 'Lockfile version must match package.json')
 assert.equal(releasePackageLock.packages?.['']?.version, packageJson.version, 'Lockfile root package version must match package.json')
 const releaseTsconfig = JSON.parse(fs.readFileSync('tsconfig.json', 'utf8'))
-assert.deepEqual(releaseTsconfig.compilerOptions?.paths?.['@/config/changelog'], ['./config/changelog-v1472'], 'Version badge must resolve to the v1.47.2 changelog')
+assert.deepEqual(releaseTsconfig.compilerOptions?.paths?.['@/config/changelog'], ['./config/changelog-v1473'], 'Version badge must resolve to the v1.47.3 changelog')
+const currentVersionChangelog1473 = fs.readFileSync('config/changelog-v1473.ts', 'utf8')
+assert.match(currentVersionChangelog1473, /version: 'v1.47.3'/, 'The changelog must document the current version')
+assert.match(currentVersionChangelog1473, /from '\.\/changelog-v1472'/, 'The v1.47.3 changelog must chain from v1.47.2')
+assert.ok(currentVersionChangelog1473.includes('ไม่มี SQL') && currentVersionChangelog1473.includes('2.121.0') && currentVersionChangelog1473.includes('4.1.0') && currentVersionChangelog1473.includes('1.66.1') && currentVersionChangelog1473.includes('1.32.3'), 'The v1.47.3 changelog must say that it has no SQL and name the package updates')
 const currentVersionChangelog1472 = fs.readFileSync('config/changelog-v1472.ts', 'utf8')
-assert.match(currentVersionChangelog1472, /version: 'v1.47.2'/, 'The changelog must document the current version')
+assert.match(currentVersionChangelog1472, /version: 'v1.47.2'/, 'The changelog must document the previous version')
 assert.match(currentVersionChangelog1472, /from '\.\/changelog-v1471'/, 'The v1.47.2 changelog must chain from v1.47.1')
 assert.ok(currentVersionChangelog1472.includes('ไม่มี SQL') && currentVersionChangelog1472.includes('ออกจากระบบ'), 'The v1.47.2 changelog must say that it has no SQL and what stops after log out')
 const currentVersionChangelog1471 = fs.readFileSync('config/changelog-v1471.ts', 'utf8')
@@ -872,7 +876,7 @@ assert.equal(fs.existsSync('package-lock.json'), true, 'A committed npm lockfile
 
 const packageLock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'))
 const mcpSdkLock = packageLock.packages?.['node_modules/@modelcontextprotocol/sdk']
-assert.equal(mcpSdkLock?.version, '1.32.1', 'MCP SDK must retain the reviewed session-isolation and redirect security fixes')
+assert.equal(mcpSdkLock?.version, '1.32.3', 'MCP SDK must retain the reviewed session-isolation and redirect security fixes')
 assert.equal(packageLock.version, packageJson.version, 'package-lock version must match package.json')
 assert.equal(packageLock.packages?.['']?.version, packageJson.version, 'lockfile root package version must match package.json')
 assert.equal(packageLock.packages?.['']?.engines?.node, '22.x', 'lockfile must preserve the Node 22 runtime pin')
@@ -892,7 +896,7 @@ for (const name of ['@next/env', '@next/eslint-plugin-next']) {
 }
 assert.equal(packageLock.packages?.['node_modules/sharp']?.version, '0.35.6', 'Image Optimization must resolve the patched Sharp release')
 assert.equal(packageLock.packages?.['node_modules/@supabase/ssr']?.version, '0.12.7', 'lockfile must resolve audited @supabase/ssr 0.12.7')
-assert.equal(packageLock.packages?.['node_modules/@supabase/supabase-js']?.version, '2.120.1', 'lockfile must resolve compatible @supabase/supabase-js 2.120.1')
+assert.equal(packageLock.packages?.['node_modules/@supabase/supabase-js']?.version, '2.121.0', 'lockfile must resolve compatible @supabase/supabase-js 2.121.0')
 assert.equal(packageJson.devDependencies?.tailwindcss, '^3.4.14', 'Security remediation must preserve Tailwind CSS 3 while compatibility is tested')
 assert.equal(packageJson.overrides?.['postcss-selector-parser'], '7.1.8', 'Force the parser containing the quadratic-selector security fix')
 const selectorParserEntries = Object.entries(packageLock.packages ?? {}).filter(([path]) => path.endsWith('node_modules/postcss-selector-parser'))
@@ -980,7 +984,7 @@ for (const [file, expectedTime] of changelogReleaseTimes) {
   assert.ok(source.includes(`date: '${expectedTime}'`), `${file} must include release time in YYYY-MM-DD HH:MM ICT format`)
 }
 
-assert.deepEqual(tsconfig.compilerOptions?.paths?.['@/config/changelog'], ['./config/changelog-v1472'], 'Current candidate must use the v1.47.2 version badge')
+assert.deepEqual(tsconfig.compilerOptions?.paths?.['@/config/changelog'], ['./config/changelog-v1473'], 'Current candidate must use the v1.47.3 version badge')
 assert.match(releaseChangelog, /date: 'เวลาเดิมใน Changelog — 2026-10-14 03:05 ICT \(ยังไม่มีหลักฐานยืนยันว่าเป็นเวลา Production\)'/, 'v1.34.0 must preserve its stored timestamp and disclose that Production timing is unverified')
 assert.match(latestReleaseChangelog, /date: '\d{4}-\d{2}-\d{2} \d{2}:\d{2} ICT'/, 'v1.35.0 changelog must contain a timestamp in the repository format')
 
