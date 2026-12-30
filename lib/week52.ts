@@ -30,7 +30,7 @@ export function sanitizeWeek52(
   return { week52High, week52Low }
 }
 
-/** Number of daily bars in a 52-week range (the same window the technical indicators use). */
+/** Number of daily bars in a 52-week range. The indicator history is longer, so the range takes only the newest ones. */
 export const WEEK52_BARS = 252
 
 const round2 = (n: number): number => Math.round(n * 100) / 100

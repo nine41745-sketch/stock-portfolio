@@ -123,6 +123,7 @@
 - Rollback target: `dpl_GBKaCdp2pt41Uau4VPhUAHqCiiqk` (v1.47.2) — ยังไม่ได้ใช้; ไม่ต้องย้อนข้อมูล
 - ยังไม่ได้ตรวจ: Authenticated Browser QA ที่ `aed287b8`, หน้าจอหลังล็อกอินบน Production, Auth/PIN/DB จริงกับ supabase-js รุ่นใหม่ และรอบ cron แรกของรุ่นนี้
 - หลัง Promote บน main: มีประกาศ GHSA-p9q2-3w37-w9wr (`minimatch`, moderate, dev-only) ทำให้ full audit ไม่ผ่าน (production-only ผ่าน); แก้ด้วย PR #381 squash `15d5bc70f9c1c50003fe6c08f91475944ef35b1b` (`package-lock.json` เท่านั้น, 11.0.10 → 11.0.31); เจ้าของอนุมัติยกเว้นการ bump เวอร์ชันครั้งนี้; ไม่ได้ Stage/Promote จึงยังไม่อยู่ใน Production
+- ตรวจเพิ่มหลังปล่อย: Authenticated Browser QA บน main ที่ `81e2ddd9c98c3c23a8aafa2bad5edb7f475f1097` ผ่าน (run 52821640442; ฐานข้อมูลจำลองใน CI) โค้ดแอปเหมือน `aed287b8` ต่างกันที่เอกสารและ lockfile ของเครื่องมือพัฒนา
 - ต่อไป: เวลา Promote (`2026-12-30T19:00:23Z`) ต้องเพิ่มใน `config/production-releases.ts` ในรุ่นถัดไป
 
 ## Released — v1.47.2 (Production; ไม่มี SQL; รวม v1.47.1: คำขอบันทึกการใช้งานจบครบ วันที่ฝาก/ถอนตามเวลาไทย และไม่ส่งคำขอหลังออกจากระบบหรือล็อก)

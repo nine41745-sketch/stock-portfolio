@@ -20,6 +20,12 @@ import { createRangeCache, week52FromBars, WEEK52_BARS_TIMEOUT_MS, WEEK52_CACHE_
 
 const yahooFinance = new YahooFinance()
 
+// EMA200 starts from the average of the first 200 bars, so it needs a long run after that to settle. With one year
+// (252 bars) it stayed about 2% away from the settled value on real symbols; three years is within 0.05%.
+// Shorter windows (52-week range, support/resistance, important support, returns) slice what they need themselves.
+const DAILY_HISTORY_YEARS = 3
+const DAILY_HISTORY_MAX_BARS = DAILY_HISTORY_YEARS * 252
+
 interface Bar {
   close: number
   high: number
@@ -119,7 +125,7 @@ interface YahooBarsFetch {
 async function fetchFromYahoo(symbol: string, context?: DiscoveryProviderContext, signal?: AbortSignal): Promise<YahooBarsFetch> {
   try {
     const period1 = new Date()
-    period1.setFullYear(period1.getFullYear() - 1)
+    period1.setFullYear(period1.getFullYear() - DAILY_HISTORY_YEARS)
 
     const result = context
       ? await getDiscoveryYahooChart(symbol, period1, '1d', context)
@@ -172,7 +178,7 @@ async function fetchFromStooq(symbol: string, context?: DiscoveryProviderContext
         date: cols[0],
       }
     }))
-    return bars.slice(-260)
+    return bars.slice(-DAILY_HISTORY_MAX_BARS)
   } catch (e) {
     if (!context) console.error(`[indicators] Stooq fetch error for ${symbol}:`, e)
     return []
