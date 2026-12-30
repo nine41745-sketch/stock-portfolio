@@ -109,6 +109,22 @@
   - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
 - Rollback: revert PR และ Promote deployment ก่อนหน้า
 
+## Released — v1.47.4 (Production; ไม่มี SQL; EMA200 ใช้ราคาย้อนหลัง 3 ปี)
+
+- งาน: `lib/indicators.ts` ดึงราคารายวันจาก Yahoo 3 ปี (เดิม 1 ปี) และแหล่งสำรอง Stooq เก็บ 756 แท่ง (เดิม 260) เพราะ EMA200 จากข้อมูล 1 ปียังไม่นิ่ง; รวม `minimatch` 11.0.31 (#381, dev-only)
+- Merged: PR #383 squash `e0b3f8628e6b43b85db9ab7d9a92b34380374ecd` head `b365530a63baf6e8e6b8299f70911fb612328797` (เนื้อไฟล์ตรงกับ head)
+- Gate: CI ของ PR ผ่านครบ; รีวิวอิสระแบบอ่านอย่างเดียว "APPROVE WITH NITS" ไม่มีข้อที่ต้องแก้ก่อน merge; CI บน main ผ่าน (run 52825128039)
+- ในเครื่อง (Node 24.18.0; Node 22 ใช้ผล CI): typecheck, `test:critical`, `next build` และ `npm audit` (0) ผ่าน; lint ไฟล์ใน git 0 errors/3 warnings
+- ข้อสังเกตจากรีวิว (ยังไม่แก้): changelog บอกว่า EMA200 เดิมคลาด "ราว 2%" แต่นั่นเป็นค่ามัธยฐาน ผู้ตรวจวัดหุ้น 39 ตัวได้ -8.1% ถึง +14.5%; ช่วง 52 สัปดาห์นับครบ 252 แท่ง (เดิมถูกจำกัดด้วยการดึง 1 ปี เช่น 251 แท่ง) จึงอาจต่างจากเดิมเล็กน้อย
+- ก่อน Stage: diff จาก Production `aed287b8` ไม่แตะ `vercel.json`, `proxy.ts`, `app/` (รวม cron) หรือ `supabase/`; `deploymentEnabled.main` ยังเป็น false
+- Staged: `dpl_2AVDapGAMMd12rLpRQM185B5vDQ7` สร้าง 2026-12-30T19:40:29Z (2026-12-31 02:40:29 +07:00) จาก worktree สะอาดที่ `e0b3f862`; READY; `meta.sourceGitSha` ตรง; ไม่มี alias; Staged functional QA not performed
+- Promoted: **2026-12-30T19:44:15Z (2026-12-31 02:44:15 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` นอกชั่วโมง cron; เจ้าของอนุมัติ merge+Stage และ Promote แยกกัน
+- Production ปัจจุบัน: `dpl_2AVDapGAMMd12rLpRQM185B5vDQ7` (`e0b3f862`); ไม่มี Staged รอ Promote
+- หลัง Promote: ทั้งสองโดเมนชี้ deployment ข้างต้น; `/login` 200, `/`, `/pin`, `/dashboard`, `/daily-actions`, `/transactions` แบบไม่ล็อกอินตอบ 307, `/api/portfolio` และ `/api/transactions` ตอบ 401; cron ที่ลงทะเบียน 3 รายการชี้ deployment นี้และตรงกับ `vercel.json`
+- Rollback target: `dpl_Hc6y88sHbYUhTFqwCgV9kFKBdzhY` (v1.47.3) — ยังไม่ได้ใช้; ไม่ต้องย้อนข้อมูล
+- ยังไม่ได้ตรวจ: หน้าจอหลังล็อกอินบน Production, เวลาตอบสนองของสแกนเนอร์/Discovery บน Vercel, Authenticated Browser QA ที่ `e0b3f862` และรอบ cron แรกของรุ่นนี้ (premarket ใช้ค่าเทคนิคที่เก็บไว้ จึงยังเป็น EMA200 เดิมจนกว่า daily-analyze รอบถัดไปจะเขียนค่าใหม่)
+- ต่อไป: แก้ข้อความ changelog ตามข้อสังเกต และเพิ่มเวลา Promote (`2026-12-30T19:44:15Z`) ใน `config/production-releases.ts` ในรุ่นถัดไป
+
 ## Released — v1.47.3 (Production; ไม่มี SQL; อัปเดต dependencies)
 
 - งาน: `@supabase/supabase-js` 2.120.1 → 2.121.0, `yahoo-finance2` 4.0.6 → 4.1.0, `playwright` (dev) 1.66.0 → 1.66.1; รวมแทน Dependabot #377, #378, #379; เพิ่มเวลา Promote ของ v1.47.1 และ v1.47.2
