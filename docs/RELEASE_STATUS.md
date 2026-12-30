@@ -122,6 +122,7 @@
 - หลัง Promote: ทั้งสองโดเมนชี้ deployment ข้างต้น; `/login` 200, `/`, `/pin`, `/dashboard`, `/daily-actions`, `/transactions` แบบไม่ล็อกอินตอบ 307, `/api/portfolio` และ `/api/transactions` ตอบ 401; cron ที่ลงทะเบียน 3 รายการชี้ deployment นี้และตรงกับ `vercel.json`; runtime log ระดับ error ช่วง 15 นาทีถึง 2026-12-30T19:01Z ไม่มีรายการ
 - Rollback target: `dpl_GBKaCdp2pt41Uau4VPhUAHqCiiqk` (v1.47.2) — ยังไม่ได้ใช้; ไม่ต้องย้อนข้อมูล
 - ยังไม่ได้ตรวจ: Authenticated Browser QA ที่ `aed287b8`, หน้าจอหลังล็อกอินบน Production, Auth/PIN/DB จริงกับ supabase-js รุ่นใหม่ และรอบ cron แรกของรุ่นนี้
+- หลัง Promote บน main: มีประกาศ GHSA-p9q2-3w37-w9wr (`minimatch`, moderate, dev-only) ทำให้ full audit ไม่ผ่าน (production-only ผ่าน); แก้ด้วย PR #381 squash `15d5bc70f9c1c50003fe6c08f91475944ef35b1b` (`package-lock.json` เท่านั้น, 11.0.10 → 11.0.31); เจ้าของอนุมัติยกเว้นการ bump เวอร์ชันครั้งนี้; ไม่ได้ Stage/Promote จึงยังไม่อยู่ใน Production
 - ต่อไป: เวลา Promote (`2026-12-30T19:00:23Z`) ต้องเพิ่มใน `config/production-releases.ts` ในรุ่นถัดไป
 
 ## Released — v1.47.2 (Production; ไม่มี SQL; รวม v1.47.1: คำขอบันทึกการใช้งานจบครบ วันที่ฝาก/ถอนตามเวลาไทย และไม่ส่งคำขอหลังออกจากระบบหรือล็อก)
