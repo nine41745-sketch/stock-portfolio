@@ -109,6 +109,22 @@
   - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
 - Rollback: revert PR และ Promote deployment ก่อนหน้า
 
+## Released — v1.47.3 (Production; ไม่มี SQL; อัปเดต dependencies)
+
+- งาน: `@supabase/supabase-js` 2.120.1 → 2.121.0, `yahoo-finance2` 4.0.6 → 4.1.0, `playwright` (dev) 1.66.0 → 1.66.1; รวมแทน Dependabot #377, #378, #379; เพิ่มเวลา Promote ของ v1.47.1 และ v1.47.2
+- Merged: PR #380 squash `aed287b84af66c03e67ae992c9c0a200eb1c1d96` head `5c2e39fb12400aeaaa7dea683b4e777c85d587c9` (เนื้อไฟล์ตรงกับ head)
+- Gate: CI ของ PR ผ่าน 6/6; รีวิวอิสระแบบอ่านอย่างเดียว "APPROVE WITH NITS" ไม่มีข้อที่ต้องแก้ก่อน merge; CI บน main ผ่าน (run 52587695620)
+- ในเครื่อง (Node 24.18.0; Node 22 ใช้ผล CI): `npm ci`, `npm audit --omit=dev` (0), `npm audit signatures`, typecheck, `test:critical` และ `next build` ผ่าน; lint ไฟล์ของโปรเจกต์ 0 errors/3 warnings
+- ก่อน Stage: diff จาก Production `d4e8c814` ไม่แตะ `vercel.json`, `app/`, cron หรือ `supabase/`; `deploymentEnabled.main` ยังเป็น false
+- Staged: `dpl_Hc6y88sHbYUhTFqwCgV9kFKBdzhY` สร้าง 2026-12-29T18:41:30Z (2026-12-30 01:41:30 +07:00) จาก worktree สะอาดที่ `aed287b8`; READY; `meta.sourceGitSha` ตรง; ไม่มี alias; Staged functional QA not performed
+- Promoted: **2026-12-30T19:00:23Z (2026-12-31 02:00:23 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` นอกชั่วโมง cron; เจ้าของอนุมัติ merge+Stage และ Promote แยกกัน
+- Production ปัจจุบัน: `dpl_Hc6y88sHbYUhTFqwCgV9kFKBdzhY` (`aed287b8`); ไม่มี Staged รอ Promote
+- หลัง Promote: ทั้งสองโดเมนชี้ deployment ข้างต้น; `/login` 200, `/`, `/pin`, `/dashboard`, `/daily-actions`, `/transactions` แบบไม่ล็อกอินตอบ 307, `/api/portfolio` และ `/api/transactions` ตอบ 401; cron ที่ลงทะเบียน 3 รายการชี้ deployment นี้และตรงกับ `vercel.json`; runtime log ระดับ error ช่วง 15 นาทีถึง 2026-12-30T19:01Z ไม่มีรายการ
+- Rollback target: `dpl_GBKaCdp2pt41Uau4VPhUAHqCiiqk` (v1.47.2) — ยังไม่ได้ใช้; ไม่ต้องย้อนข้อมูล
+- ยังไม่ได้ตรวจ: Authenticated Browser QA ที่ `aed287b8`, หน้าจอหลังล็อกอินบน Production, Auth/PIN/DB จริงกับ supabase-js รุ่นใหม่ และรอบ cron แรกของรุ่นนี้
+- หลัง Promote บน main: มีประกาศ GHSA-p9q2-3w37-w9wr (`minimatch`, moderate, dev-only) ทำให้ full audit ไม่ผ่าน (production-only ผ่าน); แก้ด้วย PR #381 squash `15d5bc70f9c1c50003fe6c08f91475944ef35b1b` (`package-lock.json` เท่านั้น, 11.0.10 → 11.0.31); เจ้าของอนุมัติยกเว้นการ bump เวอร์ชันครั้งนี้; ไม่ได้ Stage/Promote จึงยังไม่อยู่ใน Production
+- ต่อไป: เวลา Promote (`2026-12-30T19:00:23Z`) ต้องเพิ่มใน `config/production-releases.ts` ในรุ่นถัดไป
+
 ## Released — v1.47.2 (Production; ไม่มี SQL; รวม v1.47.1: คำขอบันทึกการใช้งานจบครบ วันที่ฝาก/ถอนตามเวลาไทย และไม่ส่งคำขอหลังออกจากระบบหรือล็อก)
 
 - งาน v1.47.1: คำขอบันทึกการใช้งานอ่านคำตอบจนจบ; ผลตอบแทนพอร์ตนับวันที่ฝาก/ถอนตามเวลาไทย
