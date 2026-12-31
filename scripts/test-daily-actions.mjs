@@ -236,7 +236,7 @@ for (const id of ['daily-actions-workspace', 'daily-actions-summary', 'daily-act
 // ---------- the portfolio page has no per-holding AI button any more ----------
 const dashboard = read('components/portfolio/PortfolioDashboard.tsx')
 assert.equal(dashboard.split('{latestActionLabel(analysis)}').length - 1, 2, 'v1.41.81: both holding rows (desktop and mobile) use the shared latest-action label')
-assert.ok(dashboard.includes('if (isAwaitCashHold(analysis)) return AWAIT_CASH_LABEL') && dashboard.includes('isAwaitCashHold(analysis) ? AWAIT_CASH_LABEL : SIGNAL_LABEL[action]'), 'the portfolio badges show the await-cash label for BUY_CASH holds')
+assert.ok(workspace.includes("row.group === 'AWAIT_CASH' ? 'BUY' : row.group") && dashboard.includes('BUY: `🟢 ${PLAN_GROUP_LABEL.BUY}`') && !dashboard.includes('PLAN_GROUP_LABEL.AWAIT_CASH'), 'v1.47.5: both pages show BUY_CASH holds with the shared buy label')
 assert.ok(!dashboard.includes("fetch('/api/analyze'"), 'the portfolio page no longer starts an analysis')
 assert.ok(!dashboard.includes('handleAnalyze') && !dashboard.includes('loadingSymbol'), 'the analysis handler and its loading state are gone')
 assert.ok(!dashboard.includes('วิเคราะห์ AI') || !/>\s*[^<]*วิเคราะห์ AI/.test(dashboard.replace(/\/\/.*$/gm, '')), 'no button is labelled วิเคราะห์ AI')

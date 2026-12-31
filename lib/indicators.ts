@@ -20,8 +20,9 @@ import { createRangeCache, week52FromBars, WEEK52_BARS_TIMEOUT_MS, WEEK52_CACHE_
 
 const yahooFinance = new YahooFinance()
 
-// EMA200 starts from the average of the first 200 bars, so it needs a long run after that to settle. With one year
-// (252 bars) it stayed about 2% away from the settled value on real symbols; three years is within 0.05%.
+// EMA200 starts from the average of the first 200 bars, so it needs a long run after that to settle. One year
+// (252 bars) leaves about 60% of that starting error: 39 real symbols were off by -8.1% to +14.5% (median 2%).
+// Three years leaves under 1% of it.
 // Shorter windows (52-week range, support/resistance, important support, returns) slice what they need themselves.
 const DAILY_HISTORY_YEARS = 3
 const DAILY_HISTORY_MAX_BARS = DAILY_HISTORY_YEARS * 252
