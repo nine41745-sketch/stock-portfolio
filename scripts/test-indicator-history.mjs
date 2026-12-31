@@ -1,5 +1,5 @@
 // v1.47.4: EMA200 needs more than one year of daily bars. With 252 bars the average is seeded from the first
-// 200 and updated only 52 times, so it stayed about 2% away from the settled value (measured on real symbols).
+// 200 and updated only 52 times, so it stayed -8.1% to +14.5% away from the settled value (39 real symbols, median 2%).
 // The indicator module is loaded as it is; only the two price providers are replaced.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'

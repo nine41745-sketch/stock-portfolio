@@ -51,10 +51,12 @@ const SIGNAL_STYLE: Record<string, string> = {
   SELL_ALL:     'bg-red-500/15 text-red-400 border-red-500/30',
 }
 const SIGNAL_LABEL: Record<string, string> = {
-  BUY: '🟢 ซื้อเพิ่ม', HOLD: '🟡 ถือต่อ', SELL_PARTIAL: '🟠 ขายบางส่วน', SELL_ALL: '🔴 ขายทั้งหมด',
+  BUY: `🟢 ${PLAN_GROUP_LABEL.BUY}`, HOLD: '🟡 ถือต่อ', SELL_PARTIAL: '🟠 ขายบางส่วน', SELL_ALL: '🔴 ขายทั้งหมด',
 }
-// v1.41.81: ป้ายล่าสุดของหุ้น — HOLD ที่เกิดจากด่านเงินสด (BUY_CASH) ขึ้นเป็น "รอเงินเพื่อช้อน" ให้ตรงกับหน้าคำแนะนำวันนี้ (คำสั่งสุทธิยังเป็น HOLD)
-const AWAIT_CASH_LABEL = `💵 ${PLAN_GROUP_LABEL.AWAIT_CASH}`
+// v1.47.5: HOLD ที่เกิดจากด่านเงินสด (BUY_CASH) ขึ้นป้าย "ช้อนเพิ่ม" เหมือนหน้าคำแนะนำวันนี้ (คำสั่งสุทธิยังเป็น HOLD และแผงผลยังบอกว่าเงินไม่พอ)
+function displayAction(analysis: DetailedAnalysisResult): string {
+  return isAwaitCashHold(analysis) ? 'BUY' : analysis.recommendation?.action
+}
 // v1.45.3: ผลวิเคราะห์อาจค้างข้ามวันจนเข้าช่วงงดซื้อก่อนงบ จึงนับวันใหม่ทุกครั้งที่แสดง (เดิมใช้จำนวนวันที่บันทึกไว้ตอนวิเคราะห์)
 const EARNINGS_PAUSE_LABEL = '🟡 งดซื้อก่อนงบ'
 function earningsWithinBlock(analysis: DetailedAnalysisResult, now = new Date()): number | null {
@@ -68,8 +70,7 @@ function isBuyPausedForEarnings(analysis: DetailedAnalysisResult, now = new Date
 function latestActionLabel(analysis: DetailedAnalysisResult): string {
   if (analysis.error) return '⚠️ วิเคราะห์ไม่สำเร็จ'
   if (isBuyPausedForEarnings(analysis)) return EARNINGS_PAUSE_LABEL
-  if (isAwaitCashHold(analysis)) return AWAIT_CASH_LABEL
-  return SIGNAL_LABEL[analysis.recommendation?.action] ?? 'ผลล่าสุด'
+  return SIGNAL_LABEL[displayAction(analysis)] ?? 'ผลล่าสุด'
 }
 // v1.41.48 (decision trace): ป้ายบอกว่า guard ตัวไหนเปลี่ยนคำแนะนำของ AI
 const DECISION_GUARD_LABEL: Record<string, string> = {
@@ -847,8 +848,8 @@ export default function PortfolioDashboard({ holdings: initialHoldings }: Props)
       <div className="rounded-xl border border-gray-800 bg-gray-950/80 p-4 text-gray-200">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <span className={`inline-flex items-center whitespace-nowrap rounded-md border px-2.5 py-1 text-xs font-semibold ${SIGNAL_STYLE[buyPaused ? 'HOLD' : action]}`} data-testid="analysis-action">
-              {buyPaused ? EARNINGS_PAUSE_LABEL : isAwaitCashHold(analysis) ? AWAIT_CASH_LABEL : SIGNAL_LABEL[action]}
+            <span className={`inline-flex items-center whitespace-nowrap rounded-md border px-2.5 py-1 text-xs font-semibold ${SIGNAL_STYLE[buyPaused ? 'HOLD' : displayAction(analysis)]}`} data-testid="analysis-action">
+              {buyPaused ? EARNINGS_PAUSE_LABEL : SIGNAL_LABEL[displayAction(analysis)]}
             </span>
             {action === 'BUY' && !buyPaused && analysis.sizing?.action === 'BUY' && typeof analysis.sizing.topUpUsd === 'number' && analysis.sizing.topUpUsd > 0 && (
               <span className="inline-flex items-center whitespace-nowrap rounded-md border border-teal-500/30 bg-teal-500/10 px-2 py-0.5 text-[11px] font-semibold text-teal-200" data-testid="analysis-topup-badge">

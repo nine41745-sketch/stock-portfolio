@@ -124,7 +124,7 @@ for (const [date, days] of [['2027-01-20', 0], ['2027-01-27', 7], ['2027-01-28',
 }
 const todayText = new Date().toISOString().slice(0, 10)
 assert.deepEqual([bought, waiting, analysis('HOLD')].map(result => page.latestActionLabel(saved(result, todayText))), ['🟡 งดซื้อก่อนงบ', '🟡 งดซื้อก่อนงบ', '🟡 ถือต่อ'])
-assert.deepEqual([bought, waiting].map(result => page.latestActionLabel(saved(result, null))), ['🟢 ซื้อเพิ่ม', '💵 รอเงินเพื่อช้อน'])
+assert.deepEqual([bought, waiting].map(result => page.latestActionLabel(saved(result, null))), ['🟢 ช้อนเพิ่ม', '🟢 ช้อนเพิ่ม'], 'v1.47.5: the same word as the daily actions page, with or without enough cash')
 
 // the opened panel itself
 const inDays = days => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10)
@@ -147,7 +147,7 @@ for (const [days, warning] of [[0, 'ประกาศงบวันนี้']
     assert.ok(has(warning) && has('งดซื้อก่อน รอคำแนะนำรอบใหม่') && has('แผนขายตัวอย่าง'), 'the warning and the sell plan are shown')
     // the line that tells what the AI proposed before the system changed it is history, so it may name the buy
     const shown = html.replace(/<p[^>]*data-testid="analysis-decision-trace".*?<\/p>/s, '')
-    assert.ok(!has('แผนซื้อตัวอย่าง') && !has('analysis-topup-badge') && !has('💰 เงินสด Dime') && !shown.includes('🟢 ซื้อเพิ่ม'), 'nothing invites a buy')
+    assert.ok(!has('แผนซื้อตัวอย่าง') && !has('analysis-topup-badge') && !has('💰 เงินสด Dime') && !shown.includes('🟢 ช้อนเพิ่ม'), 'nothing invites a buy')
   }
   const sell = panel({ ...analysis('SELL_PARTIAL'), recommendation: { ...plans, action: 'SELL_PARTIAL' } }, at(days))
   assert.ok(sell.badge.endsWith('🟠 ขายบางส่วน') && sell.has(warning) && !sell.has('งดซื้อก่อน'), 'a sale keeps its label and still warns')
@@ -156,8 +156,14 @@ const onlyBuyPlan = panel({ ...topped, recommendation: { ...plans, sellCondition
 assert.ok(!onlyBuyPlan.has('📌 แผนการเทรด'), 'no empty plan box')
 for (const earnings of [at(20).earnings, at(-2).earnings, null, { daysUntil: 2 }, { date: null, daysUntil: 2 }, { date: 'abc', daysUntil: 2 }]) {
   const { badge, has } = panel(topped, { earnings })
-  assert.ok(badge.endsWith('🟢 ซื้อเพิ่ม') && badge.includes('green') && has('แผนซื้อตัวอย่าง') && has('analysis-topup-badge') && has('💰 เงินสด Dime') && !has('ประกาศงบในอีก'), `a buy outside the window: ${JSON.stringify(earnings)}`)
+  assert.ok(badge.endsWith('🟢 ช้อนเพิ่ม') && badge.includes('green') && has('แผนซื้อตัวอย่าง') && has('analysis-topup-badge') && has('💰 เงินสด Dime') && !has('ประกาศงบในอีก'), `a buy outside the window: ${JSON.stringify(earnings)}`)
 }
+// v1.47.5: a buy the cash guard turned into HOLD reads like the daily actions page, and the panel still tells why
+const short = panel({ ...waiting, recommendation: { ...plans, action: 'HOLD' } }, at(20))
+assert.ok(short.badge.endsWith('🟢 ช้อนเพิ่ม') && short.badge.includes('green') && !short.badge.includes('yellow'), short.badge)
+assert.ok(short.has('data-testid="analysis-decision-trace"') && short.has('เงินที่พร้อมใช้ไม่พอไม้ขั้นต่ำ') && !short.has('รอเงินเพื่อช้อน'), 'the cash reason stays visible')
+const plainHold = panel(analysis('HOLD'), at(20))
+assert.ok(plainHold.badge.endsWith('🟡 ถือต่อ') && plainHold.badge.includes('yellow'), 'a plain HOLD does not change')
 const failed = panel({ ...bought, error: 'โหลดไม่สำเร็จ' }, at(3))
 assert.ok(failed.has('⚠️ วิเคราะห์ไม่สำเร็จ') && !failed.has('งดซื้อก่อน'), 'a failed analysis is not a pause')
 
