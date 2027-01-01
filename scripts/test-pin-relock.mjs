@@ -139,7 +139,8 @@ const activityRoute = signedIn => load('app/api/pin/activity/route.ts', {
         rpc: async (name, args) => { attempts.push([name, args.p_success]); return { data: [{ failed_attempts: 1, locked_until: null }], error: null } },
       }),
     },
-    '@/lib/pin': { isValidPinFormat: pin => /^\d{6}$/.test(pin), verifyPin: async pin => pin === '111111' },
+    '@/lib/pin': { isValidPinFormat: pin => /^\d{6}$/.test(pin), verifyPin: async pin => { attempts.push(['check', pin]); return pin === '111111' } },
+    '@/lib/pin-attempt': load('lib/pin-attempt.ts'),
     '@/lib/pin-session': pinSession,
   })
   const send = pin => verify.POST(new NextRequest('http://localhost/api/pin/verify', { method: 'POST', body: JSON.stringify({ pin }) }))
@@ -150,7 +151,10 @@ const activityRoute = signedIn => load('app/api/pin/activity/route.ts', {
   const right = await send('111111')
   assert.equal(right.status, 200)
   assert.ok(right.cookies.get(SESSION)?.value && right.cookies.get(ACTIVITY)?.value, 'a right PIN issues both cookies')
-  assert.deepEqual(attempts, [['record_pin_attempt', false], ['record_pin_attempt', true]], 'attempt counting is unchanged')
+  assert.deepEqual(attempts, [
+    ['record_pin_attempt', false], ['check', '222222'],
+    ['record_pin_attempt', false], ['check', '111111'], ['record_pin_attempt', true],
+  ], 'v1.47.7: every try is counted before the PIN is checked, and a right PIN clears the count')
   const setup = load('app/api/pin/setup/route.ts', {
     '@/lib/supabase/server': {
       createClient: async () => ({ auth: auth(user) }),

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { verifyPin, isValidPinFormat } from '@/lib/pin'
+import { attemptPin } from '@/lib/pin-attempt'
 import { setPinUnlockCookies, getSupabaseSessionId } from '@/lib/pin-session'
 
 // POST /api/pin/verify — เช็ค PIN 6 หลัก + จัดการ lockout (ผิดครบ 5 ครั้ง ล็อก 5 นาที)
@@ -46,28 +47,21 @@ export async function POST(request: NextRequest) {
     }, { status: 429 })
   }
 
-  const isValid = await verifyPin(pin, row.pin_hash, row.pin_salt)
+  // นับครั้งใน DB ก่อนตรวจเสมอ กันคำขอที่ส่งพร้อมกันลองเกินจำนวน (ดู lib/pin-attempt.ts)
+  const attempt = await attemptPin(
+    success => serviceClient.rpc('record_pin_attempt', { p_user_id: user.id, p_success: success }),
+    () => verifyPin(pin, row.pin_hash, row.pin_salt),
+  )
 
-  // record_pin_attempt: atomic UPDATE ฝั่ง DB (ดู migration_pin_security.sql) กัน race condition เวลามี
-  // หลาย verify request พร้อมกัน แทนการทำ read-then-write increment ใน JS ตรงๆ
-  const { data: attemptResult, error: attemptError } = await serviceClient.rpc('record_pin_attempt', {
-    p_user_id: user.id,
-    p_success: isValid,
-  })
-
-  if (attemptError) return NextResponse.json({ error: attemptError.message }, { status: 500 })
-
-  if (!isValid) {
-    const updated = attemptResult?.[0] as { failed_attempts: number; locked_until: string | null } | undefined
-    if (updated?.locked_until && new Date(updated.locked_until).getTime() > Date.now()) {
-      return NextResponse.json({
-        error: `ใส่ PIN ผิดครบ 5 ครั้ง กรุณาลองใหม่อีกครั้งใน ${formatRemaining(updated.locked_until)}`,
-        lockedUntil: updated.locked_until,
-      }, { status: 429 })
-    }
-    // ไม่บอกจำนวนครั้งที่เหลือแบบเจาะจงเกินไป (enumeration/info leak เล็กน้อย) แค่บอกว่าผิด
-    return NextResponse.json({ error: 'PIN ไม่ถูกต้อง' }, { status: 401 })
+  if (attempt.outcome === 'error') return NextResponse.json({ error: attempt.message }, { status: 500 })
+  if (attempt.outcome === 'locked') {
+    return NextResponse.json({
+      error: `ใส่ PIN ผิดครบ 5 ครั้ง กรุณาลองใหม่อีกครั้งใน ${formatRemaining(attempt.lockedUntil)}`,
+      lockedUntil: attempt.lockedUntil,
+    }, { status: 429 })
   }
+  // ไม่บอกจำนวนครั้งที่เหลือแบบเจาะจงเกินไป (enumeration/info leak เล็กน้อย) แค่บอกว่าผิด
+  if (attempt.outcome === 'wrong') return NextResponse.json({ error: 'PIN ไม่ถูกต้อง' }, { status: 401 })
 
   // v1.10.10 hotfix (session binding): ผูก PIN session เข้ากับ Supabase session_id ปัจจุบัน (ดูเหตุผล
   // เต็มใน lib/pin-session.ts) — getSession() อ่านจาก cookie ที่ getUser() ด้านบนยืนยันไปแล้ว ไม่ยิง

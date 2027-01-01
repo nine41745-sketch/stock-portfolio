@@ -3,6 +3,7 @@
 // Only versions with a recorded Promote are listed; never estimate a missing time.
 // The newest version is added in the release after it, once its Promote is recorded.
 export const PRODUCTION_RELEASED_AT: Readonly<Record<string, string>> = {
+  'v1.47.6': '2027-01-01T11:24:29Z',
   'v1.47.5': '2027-01-01T10:05:33Z',
   'v1.47.4': '2026-12-30T19:44:15Z',
   'v1.47.3': '2026-12-30T19:00:23Z',
