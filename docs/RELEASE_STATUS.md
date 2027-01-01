@@ -109,6 +109,21 @@
   - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
 - Rollback: revert PR และ Promote deployment ก่อนหน้า
 
+## Released — v1.47.5 (Production; ไม่มี SQL; ป้ายซื้อหน้าพอร์ตตรงกับหน้าคำแนะนำวันนี้)
+
+- งาน: `PortfolioDashboard` ใช้ป้าย "ช้อนเพิ่ม" จาก `PLAN_GROUP_LABEL.BUY` เหมือนหน้าคำแนะนำวันนี้ และหุ้นที่ AI เสนอซื้อแต่เงินไม่พอ (`isAwaitCashHold`) แสดงป้ายเดียวกันทั้งสองหน้า (แสดงผลอย่างเดียว; action สุทธิยังเป็น HOLD); แก้ข้อความ EMA200 ใน changelog ของ v1.47.4; เพิ่มเวลา Promote ของ v1.47.4; รวม `js-yaml` 4.3.2 → 4.3.3 (dev-only, GHSA-2xrw-5p2q-h55j)
+- Merged: PR #385 squash `4e9500a19aaca3b555dbc68b64c06f82bf557870` head `118b4d8169a00b666293d19fa55cb50ae962ea7a` (เนื้อไฟล์ตรงกับ head)
+- Gate: head แรก `c56c31a4` ไม่ผ่าน `security-audit` เพราะ `js-yaml`; หลังอัปเดตแล้ว CI ของ PR ผ่านครบ; งาน UI/ข้อความทั่วไปใช้การตรวจเอง ไม่มีรีวิวอิสระ; CI บน main ผ่าน (run 52923806421)
+- ในเครื่อง (Node 24; Node 22 ใช้ผล CI): typecheck, `test:critical` และ `npm audit` (0) ผ่าน; lint 0 errors/3 warnings; `next build` ผ่านที่ head แรก
+- ก่อน Stage: diff จาก Production `e0b3f862` ไม่แตะ `vercel.json`, cron, `proxy.ts` หรือ `supabase/`; `deploymentEnabled.main` ยังเป็น false
+- Staged: `dpl_9xwVbYtd65dxyarR1wQZ5UNwYesU` สร้าง 2026-12-31T08:02:33Z (2026-12-31 15:02:33 +07:00) จาก worktree สะอาดที่ `4e9500a1`; READY; `meta.sourceGitSha` ตรง; ไม่มี alias; Staged functional QA not performed
+- Promoted: **2027-01-01T10:05:33Z (2027-01-01 17:05:33 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` นอกชั่วโมง cron; เจ้าของอนุมัติ merge+Stage และ Promote แยกกัน
+- Production ปัจจุบัน: `dpl_9xwVbYtd65dxyarR1wQZ5UNwYesU` (`4e9500a1`); ไม่มี Staged รอ Promote
+- หลัง Promote: ทั้งสองโดเมนชี้ deployment ข้างต้น; `/login` 200, `/`, `/pin`, `/dashboard`, `/daily-actions`, `/transactions` แบบไม่ล็อกอินตอบ 307, `/api/portfolio` และ `/api/transactions` ตอบ 401; cron ที่ลงทะเบียน 3 รายการชี้ deployment นี้และตรงกับ `vercel.json`
+- Rollback target: `dpl_2AVDapGAMMd12rLpRQM185B5vDQ7` (v1.47.4) — ยังไม่ได้ใช้; ไม่ต้องย้อนข้อมูล
+- ยังไม่ได้ตรวจ: หน้าจอหลังล็อกอินบน Production (รวมป้ายที่แก้), Authenticated Browser QA ที่ `4e9500a1` และรอบ cron แรกของรุ่นนี้
+- ต่อไป: เวลา Promote (`2027-01-01T10:05:33Z`) ต้องเพิ่มใน `config/production-releases.ts` ในรุ่นถัดไป
+
 ## Released — v1.47.4 (Production; ไม่มี SQL; EMA200 ใช้ราคาย้อนหลัง 3 ปี)
 
 - งาน: `lib/indicators.ts` ดึงราคารายวันจาก Yahoo 3 ปี (เดิม 1 ปี) และแหล่งสำรอง Stooq เก็บ 756 แท่ง (เดิม 260) เพราะ EMA200 จากข้อมูล 1 ปียังไม่นิ่ง; รวม `minimatch` 11.0.31 (#381, dev-only)
