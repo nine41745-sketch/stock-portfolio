@@ -398,6 +398,16 @@ function HoldRow({ row, supportBreak }: { row: ActionPlanRow; supportBreak: Supp
   )
 }
 
+// v1.47.6: ทำไมวิเคราะห์ตัวนี้ไม่สำเร็จ ตามที่ระบบตอบมา (คำตอบที่อ่านไม่ได้ เช่น หมดเวลา บอกแค่รหัส)
+async function failureReason(response: Response, symbol: string): Promise<string> {
+  try {
+    const { error } = await response.json() as { error?: unknown }
+    // บางข้อความขึ้นต้นด้วยชื่อหุ้นอยู่แล้ว
+    if (typeof error === 'string' && error.trim()) return error.startsWith(`${symbol} `) ? error.slice(symbol.length + 1) : error
+  } catch { /* ไม่ใช่ JSON */ }
+  return `ระบบตอบผิดพลาด (${response.status}) กรุณาลองใหม่อีกครั้ง`
+}
+
 export default function DailyActionsWorkspace() {
   const amount = useMoneyFormatter(fmtUsd)
   const [data, setData] = useState<DailyAnalysesPayload | null>(null)
@@ -405,6 +415,7 @@ export default function DailyActionsWorkspace() {
   const [loadFailed, setLoadFailed] = useState(false)
   const [running, setRunning] = useState<{ index: number; total: number; symbol: string } | null>(null)
   const [runMessage, setRunMessage] = useState<string | null>(null)
+  const [runFailures, setRunFailures] = useState<Array<{ symbol: string; reason: string }>>([])
   // v1.41.53: ยืนยันในหน้าแทน window.confirm (เบราว์เซอร์ฝังในแอปปิดกล่อง confirm เงียบๆ และถือว่ากดยกเลิก ทำให้ปุ่มดูเหมือนไม่ทำงาน)
   const [confirming, setConfirming] = useState(false)
   const reanalyzeButtonRef = useRef<HTMLButtonElement>(null)
@@ -520,8 +531,9 @@ export default function DailyActionsWorkspace() {
     if (symbols.length === 0 || runningRef.current) return
     runningRef.current = true
     setRunMessage(null)
-    let failed = 0
-    let stoppedForQuota = false
+    setRunFailures([])
+    const failures: Array<{ symbol: string; reason: string }> = []
+    let quotaMessage: string | null = null
     let sessionExpired = false
     try {
       for (let i = 0; i < symbols.length; i++) {
@@ -536,25 +548,26 @@ export default function DailyActionsWorkspace() {
             body: JSON.stringify({ symbol }),
           })
           if (!response.ok) {
-            failed++
             // 401/403 = ล็อกอิน/PIN หมดอายุ ยิงต่อก็ล้มทุกตัว
             if (response.status === 401 || response.status === 403) { sessionExpired = true; break }
+            failures.push({ symbol, reason: await failureReason(response, symbol) })
             continue
           }
           const result = await response.json() as DetailedAnalysisResult
-          if (result.error === 'RATE_LIMIT') { stoppedForQuota = true; break }
-          if (result.error) failed++
+          if (result.error === 'RATE_LIMIT') { quotaMessage = result.summary || 'ลองใหม่ภายหลัง'; break }
+          if (result.error) failures.push({ symbol, reason: result.summary || 'AI วิเคราะห์ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง' })
         } catch {
-          failed++
+          failures.push({ symbol, reason: 'ไม่ได้รับคำตอบจากระบบ ตรวจอินเทอร์เน็ตแล้วลองใหม่' })
         }
       }
       if (!mounted.current) return
       setRunning(null)
       setRunMessage(sessionExpired
         ? 'เซสชันหมดอายุหรือยังไม่ได้ปลดล็อก PIN หยุดวิเคราะห์ กรุณาเข้าสู่ระบบ/ปลดล็อกแล้วลองใหม่'
-        : stoppedForQuota
-          ? 'โควตา AI เต็ม หยุดวิเคราะห์ ตัวที่เหลือยังเป็นผลเดิม ลองใหม่ภายหลัง'
-          : failed > 0 ? `วิเคราะห์ไม่สำเร็จ ${failed} ตัว ตัวนั้นยังเป็นผลเดิม` : 'วิเคราะห์ใหม่เสร็จแล้ว')
+        : quotaMessage !== null
+          ? `โควตา AI เต็ม หยุดวิเคราะห์ ตัวที่เหลือยังเป็นผลเดิม · ${quotaMessage}`
+          : failures.length > 0 ? `วิเคราะห์ไม่สำเร็จ ${failures.length} ตัว ตัวนั้นยังเป็นผลเดิม` : 'วิเคราะห์ใหม่เสร็จแล้ว')
+      setRunFailures(failures)
       setReloadKey(key => key + 1)
     } finally {
       runningRef.current = false
@@ -601,6 +614,13 @@ export default function DailyActionsWorkspace() {
         </p>
       )}
       {runMessage && <p className="rounded-lg border border-gray-700 bg-gray-900/50 px-3 py-2 text-sm text-gray-300" data-testid="daily-actions-run-message">{runMessage}</p>}
+      {runFailures.length > 0 && (
+        <ul className="space-y-1 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-300">
+          {runFailures.map(({ symbol, reason }) => (
+            <li key={symbol} data-testid="daily-actions-run-failure"><span className="font-semibold">{symbol}:</span> {reason}</li>
+          ))}
+        </ul>
+      )}
       {cronRun && ['failed', 'partial', 'rate_limited'].includes(cronRun.status) && (
         <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-300" data-testid="daily-actions-cron-banner">
           ⚠️ รอบวิเคราะห์รายวัน {cronRun.run_date} วิเคราะห์ไม่สำเร็จ {Number(cronRun.failed) + Number(cronRun.rate_limited)} ตัว (สำเร็จ {Number(cronRun.processed)} ตัว) ตัวที่ไม่สำเร็จยังเป็นผลของรอบก่อน

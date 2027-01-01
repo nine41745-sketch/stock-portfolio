@@ -19,10 +19,11 @@ function formatCountdown(msRemaining: number): string {
 // ที่เหมาะสม server (locked_until, failed_attempts) เป็น source of truth เสมอ — countdown ฝั่งนี้ใช้เพื่อ
 // UX เท่านั้น ไม่ใช่ตัวตัดสินว่า verify ได้หรือยัง (refresh หน้าแล้ว countdown รีเซ็ตไม่ได้ เพราะทุกครั้งที่
 // verify ระบบเช็ค locked_until จาก DB ตรงๆ อยู่ดี ต่อให้ client countdown บอกว่าหมดเวลาแล้วก็ตาม)
-export default function PinGate({ userEmail }: { userEmail: string }) {
+export default function PinGate({ userEmail, logoutFailed: sentByFailedLogout = false }: { userEmail: string; logoutFailed?: boolean }) {
   const [screen, setScreen] = useState<Screen>('loading')
   const [lockedUntil, setLockedUntil] = useState<string | null>(null)
   const [now, setNow] = useState(() => Date.now())
+  const [logoutFailed, setLogoutFailed] = useState(sentByFailedLogout)
   const router = useRouter()
 
   useEffect(() => {
@@ -76,6 +77,7 @@ export default function PinGate({ userEmail }: { userEmail: string }) {
   }
 
   async function handleLogout() {
+    setLogoutFailed(false)
     // ลบ PIN cookie ก่อนทุก logout path เพื่อ fail-closed แม้ browser/session restore หรือ sid fallback
     // การ signOut ยังเป็น source of truth ของ Supabase session; PIN lock เป็น cleanup เพิ่มอีกชั้น
     try {
@@ -83,49 +85,67 @@ export default function PinGate({ userEmail }: { userEmail: string }) {
     } catch {
       // best-effort: session binding + Supabase signOut ยังทำให้ cookie เก่าใช้ต่อกับ login session ใหม่ไม่ได้
     }
-    const supabase = createClient()
-    await supabase.auth.signOut()
-    router.push('/login')
-    router.refresh()
+    // v1.47.6: ออกไม่สำเร็จต้องบอกในหน้านี้ ไม่พาไป /login ซึ่งจะเด้งกลับมาเงียบๆ เพราะบัญชียังเข้าสู่ระบบอยู่
+    try {
+      const { error } = await createClient().auth.signOut()
+      if (error) throw error
+      router.push('/login')
+      router.refresh()
+    } catch {
+      setLogoutFailed(true)
+    }
   }
 
-  if (screen === 'loading') {
-    return (
-      <div className="flex items-center justify-center gap-2 py-10 text-sm text-slate-500"><Spinner /> กำลังโหลด...</div>
-    )
-  }
+  return (
+    <>
+      {logoutFailed && (
+        <p role="alert" className="mb-4 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-center text-xs text-rose-300">
+          ออกจากระบบไม่สำเร็จ บัญชียังเข้าสู่ระบบอยู่ กรุณาลองออกจากระบบอีกครั้ง
+        </p>
+      )}
+      {renderScreen()}
+    </>
+  )
 
-  if (screen === 'locked' && lockedUntil) {
-    const remaining = new Date(lockedUntil).getTime() - now
-    return (
-      <PinCard tone="danger" footer={<AccountFooter userEmail={userEmail} onLogout={handleLogout} />}>
-        <div className="space-y-2 text-center" data-testid="pin-locked">
-          <p className="text-sm font-medium text-rose-300">ใส่ PIN ผิดครบ 5 ครั้ง</p>
-          <p className="text-xs text-slate-400">ลองใหม่ได้ในอีก</p>
-          <p className="text-3xl font-semibold tabular-nums text-slate-50">{formatCountdown(remaining)}</p>
-        </div>
-      </PinCard>
-    )
-  }
+  function renderScreen() {
+    if (screen === 'loading') {
+      return (
+        <div className="flex items-center justify-center gap-2 py-10 text-sm text-slate-500"><Spinner /> กำลังโหลด...</div>
+      )
+    }
 
-  if (screen === 'setup') {
+    if (screen === 'locked' && lockedUntil) {
+      const remaining = new Date(lockedUntil).getTime() - now
+      return (
+        <PinCard tone="danger" footer={<AccountFooter userEmail={userEmail} onLogout={handleLogout} />}>
+          <div className="space-y-2 text-center" data-testid="pin-locked">
+            <p className="text-sm font-medium text-rose-300">ใส่ PIN ผิดครบ 5 ครั้ง</p>
+            <p className="text-xs text-slate-400">ลองใหม่ได้ในอีก</p>
+            <p className="text-3xl font-semibold tabular-nums text-slate-50">{formatCountdown(remaining)}</p>
+          </div>
+        </PinCard>
+      )
+    }
+
+    if (screen === 'setup') {
+      return (
+        <SetPinForm
+          userEmail={userEmail}
+          onSuccess={handleUnlocked}
+          onLogout={handleLogout}
+        />
+      )
+    }
+
     return (
-      <SetPinForm
+      <EnterPinForm
         userEmail={userEmail}
         onSuccess={handleUnlocked}
+        onLocked={(lu) => { setLockedUntil(lu); setScreen('locked'); setNow(Date.now()) }}
         onLogout={handleLogout}
       />
     )
   }
-
-  return (
-    <EnterPinForm
-      userEmail={userEmail}
-      onSuccess={handleUnlocked}
-      onLocked={(lu) => { setLockedUntil(lu); setScreen('locked'); setNow(Date.now()) }}
-      onLogout={handleLogout}
-    />
-  )
 }
 
 // v1.43.5: หน้า PIN ใช้สีโทน slate ที่ธีมสว่างไม่ remap (globals.css remap เฉพาะ gray/white/red/blue บางตัว)

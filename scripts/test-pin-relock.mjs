@@ -477,7 +477,7 @@ async function topBar({ lockStatus = 200, signOut = async () => ({ error: null }
   assert.deepEqual(await (await topBar()).press('🔒 ล็อก'), ['/api/pin/lock', 'tab locked', 'push /pin'])
   assert.deepEqual(await (await topBar({ lockStatus: 500 })).press('🔒 ล็อก'), ['/api/pin/lock'], 'a failed lock leaves the tab as it was')
 }
-assert.match(read('app/pin/page.tsx'), /logout === 'failed'[\s\S]*ออกจากระบบไม่สำเร็จ/, 'the PIN page says that log out failed')
+assert.match(read('app/pin/page.tsx'), /<PinGate [^>]*logoutFailed=\{logout === 'failed'\}/, 'the PIN page is told that log out failed; test-failure-messages.mjs checks that it says so')
 
 Date.now = realNow
 console.log('PASS pin relock: 15-minute server idle limit, lock after all tabs close')

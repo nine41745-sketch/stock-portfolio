@@ -29,12 +29,7 @@ export default async function PinPage({ searchParams }: { searchParams: Promise<
           <h1 className="text-2xl font-semibold tracking-tight text-slate-50">ระบบจัดการหุ้น</h1>
           <p className="mt-1.5 text-sm text-slate-400">ยืนยันตัวตนด้วย PIN เพื่อเข้าพอร์ต</p>
         </div>
-        {logout === 'failed' && (
-          <p role="alert" className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-center text-xs text-red-300">
-            ออกจากระบบไม่สำเร็จ บัญชียังเข้าสู่ระบบอยู่ กรุณาลองออกจากระบบอีกครั้ง
-          </p>
-        )}
-        <PinGate userEmail={user.email ?? ''} />
+        <PinGate userEmail={user.email ?? ''} logoutFailed={logout === 'failed'} />
       </div>
     </div>
   )

@@ -37,6 +37,7 @@ type StockCheckResult = {
   relativeStrength60: number | null
   pe: number | null
   earnings: { date: string; daysUntil: number; hour: string | null } | null
+  earningsStatus?: 'found' | 'none' | 'unknown'
   plan: {
     decision: Decision
     decisionLabel: string
@@ -79,6 +80,13 @@ function decisionStyle(decision: Decision): string {
   if (decision === 'WAIT_FOR_BREAKOUT') return 'border-yellow-500/40 bg-yellow-500/15 text-yellow-400'
   if (decision === 'AVOID') return 'border-red-500/40 bg-red-500/15 text-red-400'
   return 'border-gray-600 bg-gray-800 text-gray-300'
+}
+
+// v1.47.6: 'none' means the calendar answered without a date; anything else without a date means the lookup failed
+function earningsRisk({ earnings, earningsStatus }: Pick<StockCheckResult, 'earnings' | 'earningsStatus'>): { style: string; title: string; detail: string } {
+  if (earnings) return { style: earnings.daysUntil <= 7 ? 'text-orange-400' : 'text-white', title: `${earnings.daysUntil} วัน`, detail: earnings.date }
+  if (earningsStatus === 'none') return { style: 'text-white', title: 'ไม่พบใน 60 วัน', detail: '—' }
+  return { style: 'text-yellow-400', title: 'โหลดไม่สำเร็จ', detail: 'อาจมีงบใกล้ประกาศ ตรวจวันงบเองก่อน' }
 }
 
 async function errorMessage(response: Response, fallback: string): Promise<string> {
@@ -271,7 +279,7 @@ export default function StockCheckPanel({
             <div className="rounded-xl border border-gray-800 bg-gray-900/40 p-3"><p className="text-xs font-semibold text-gray-400">แนวรับ / แนวต้าน</p><p className="mt-1 font-bold text-white">แนวรับ {fmtPrice(result.support)}</p><p className="text-xs text-gray-500">แนวต้าน {fmtPrice(result.resistance)}</p></div>
             <div className="rounded-xl border border-gray-800 bg-gray-900/40 p-3"><p className="text-xs font-semibold text-gray-400">52 สัปดาห์</p><p className="mt-1 font-bold text-white">สูงสุด {fmtPrice(result.week52High)}</p><p className="text-xs text-gray-500">ต่ำสุด {fmtPrice(result.week52Low)}</p></div>
             <div className="rounded-xl border border-gray-800 bg-gray-900/40 p-3"><p className="text-xs font-semibold text-gray-400">มูลค่าเชิงพื้นฐาน</p><p className="mt-1 font-bold text-white">P/E {result.pe === null ? '—' : result.pe.toFixed(1)}</p><p className="text-xs text-gray-500">ค่าจาก Finnhub (ชนิดอาจเป็นรายปีปรับค่าหรือ TTM ตามข้อมูลที่มี) ใช้เป็นบริบท ไม่ใช้ฟันธงลำพัง</p></div>
-            <div className="rounded-xl border border-gray-800 bg-gray-900/40 p-3"><p className="text-xs font-semibold text-gray-400">ความเสี่ยงงบ</p><p className={`mt-1 font-bold ${result.earnings && result.earnings.daysUntil <= 7 ? 'text-orange-400' : 'text-white'}`}>{result.earnings ? `${result.earnings.daysUntil} วัน` : 'ไม่พบใน 60 วัน'}</p><p className="text-xs text-gray-500">{result.earnings?.date ?? '—'}</p></div>
+            <div className="rounded-xl border border-gray-800 bg-gray-900/40 p-3"><p className="text-xs font-semibold text-gray-400">ความเสี่ยงงบ</p><p className={`mt-1 font-bold ${earningsRisk(result).style}`}>{earningsRisk(result).title}</p><p className="text-xs text-gray-500">{earningsRisk(result).detail}</p></div>
           </div>
 
           <div className="grid gap-3 lg:grid-cols-3">
