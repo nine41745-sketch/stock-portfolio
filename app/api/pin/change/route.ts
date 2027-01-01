@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { hashPin, verifyPin, isValidPinFormat } from '@/lib/pin'
+import { attemptPin } from '@/lib/pin-attempt'
 
 // POST /api/pin/change — เปลี่ยน PIN จาก Settings (ต้อง unlock อยู่แล้วถึงจะเรียกถึง route นี้ได้ — ไม่
 // ยกเว้นจาก PIN-gate ใน middleware ต่างจาก setup/verify/lock/status)
@@ -35,24 +36,16 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'บัญชีถูกล็อกชั่วคราวจากการใส่ PIN ผิดหลายครั้ง กรุณาลองใหม่ภายหลัง' }, { status: 429 })
   }
 
-  const isCurrentValid = await verifyPin(currentPin, row.pin_hash, row.pin_salt)
+  // ใช้ตัวนับเดียวกับหน้า verify ปกติ — ใส่ PIN ปัจจุบันผิดตรงนี้ก็ต้องนับเป็นความพยายามผิดด้วย กันไม่ให้หน้า
+  // เปลี่ยน PIN กลายเป็นช่องทางเดา PIN ปัจจุบันแบบไม่จำกัดครั้ง; นับก่อนตรวจเสมอ (ดู lib/pin-attempt.ts)
+  const attempt = await attemptPin(
+    success => serviceClient.rpc('record_pin_attempt', { p_user_id: user.id, p_success: success }),
+    () => verifyPin(currentPin, row.pin_hash, row.pin_salt),
+  )
 
-  // ใช้ record_pin_attempt เดียวกับหน้า verify ปกติ — ใส่ PIN ปัจจุบันผิดตรงนี้ก็ต้องนับเป็นความพยายามผิด
-  // ด้วย กันไม่ให้หน้าเปลี่ยน PIN กลายเป็นช่องทางเดา PIN ปัจจุบันแบบไม่จำกัดครั้ง (bypass lockout counter
-  // ของหน้า verify ปกติ)
-  const { data: attemptResult, error: attemptError } = await serviceClient.rpc('record_pin_attempt', {
-    p_user_id: user.id,
-    p_success: isCurrentValid,
-  })
-  if (attemptError) return NextResponse.json({ error: attemptError.message }, { status: 500 })
-
-  if (!isCurrentValid) {
-    const updated = attemptResult?.[0] as { failed_attempts: number; locked_until: string | null } | undefined
-    if (updated?.locked_until && new Date(updated.locked_until).getTime() > Date.now()) {
-      return NextResponse.json({ error: 'ใส่ PIN ปัจจุบันผิดครบ 5 ครั้ง กรุณาลองใหม่ภายหลัง' }, { status: 429 })
-    }
-    return NextResponse.json({ error: 'PIN ปัจจุบันไม่ถูกต้อง' }, { status: 401 })
-  }
+  if (attempt.outcome === 'error') return NextResponse.json({ error: attempt.message }, { status: 500 })
+  if (attempt.outcome === 'locked') return NextResponse.json({ error: 'ใส่ PIN ปัจจุบันผิดครบ 5 ครั้ง กรุณาลองใหม่ภายหลัง' }, { status: 429 })
+  if (attempt.outcome === 'wrong') return NextResponse.json({ error: 'PIN ปัจจุบันไม่ถูกต้อง' }, { status: 401 })
 
   const { hash, salt } = await hashPin(newPin)
 
@@ -63,7 +56,6 @@ export async function POST(request: NextRequest) {
 
   if (updateError) return NextResponse.json({ error: updateError.message }, { status: 500 })
 
-  // record_pin_attempt(p_success=true) ที่เรียกไปแล้วด้านบน (ตอนยืนยัน currentPin ถูก) reset
-  // failed_attempts/locked_until ให้แล้วในตัว ไม่ต้องเรียกซ้ำ
+  // attemptPin ล้าง failed_attempts/locked_until ให้แล้วตอนยืนยัน currentPin ถูก ไม่ต้องเรียกซ้ำ
   return NextResponse.json({ ok: true })
 }
