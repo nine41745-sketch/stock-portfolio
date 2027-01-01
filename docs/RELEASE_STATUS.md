@@ -109,6 +109,22 @@
   - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
 - Rollback: revert PR และ Promote deployment ก่อนหน้า
 
+## Released — v1.47.6 (Production; ไม่มี SQL; บอกสาเหตุเมื่อระบบทำงานไม่สำเร็จ 3 จุด)
+
+- งาน: หน้าเช็กหุ้นขึ้น "โหลดไม่สำเร็จ" เมื่อดึงวันประกาศงบไม่ได้ (เดิมขึ้น "ไม่พบใน 60 วัน"); ปุ่มวิเคราะห์ใหม่ในหน้าคำแนะนำวันนี้แสดงสาเหตุรายหุ้นและข้อความโควตา AI ของระบบ; หน้า PIN แจ้งเมื่อออกจากระบบไม่สำเร็จ (ข้อความเดิมย้ายจาก `app/pin/page.tsx` มาไว้ใน `PinGate`); เพิ่มเวลา Promote ของ v1.47.5
+- Merged: PR #387 squash `8c9ed4f83a419523085ccc0aaa3658ee72e13635` head `c8f48c7cbdc25708b5c60bed8f20f3a47f5a4631` (เนื้อไฟล์ตรงกับ head)
+- Gate: CI ของ PR ผ่านครบ; งานข้อความที่แสดงใช้การตรวจเอง ไม่มีรีวิวอิสระ; CI บน main ผ่าน (run 53130950402)
+- ในเครื่อง (Node 24; Node 22 ใช้ผล CI): lint 0 errors, typecheck, `test:critical`, `next build` และ `npm audit` (0) ผ่าน; เทสต์ใหม่ `scripts/test-failure-messages.mjs` ล้มก่อนแก้และผ่านหลังแก้
+- ก่อน Stage: diff จาก Production `4e9500a1` ไม่แตะ `vercel.json`, `app/api` (รวม cron), `proxy.ts` หรือ `supabase/`; `deploymentEnabled.main` ยังเป็น false
+- Staged: `dpl_7Pu3atmVrah3ieSEx1tdxpqv7nuy` สร้าง 2027-01-01T11:21:16Z (2027-01-01 18:21:16 +07:00) จาก worktree สะอาดที่ `8c9ed4f8`; READY; `meta.sourceGitSha` ตรง; ไม่มี alias; Staged functional QA not performed
+- Promoted: **2027-01-01T11:24:29Z (2027-01-01 18:24:29 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` นอกชั่วโมง cron; เจ้าของอนุมัติ merge+Stage และ Promote แยกกัน
+- Production ปัจจุบัน: `dpl_7Pu3atmVrah3ieSEx1tdxpqv7nuy` (`8c9ed4f8`); ไม่มี Staged รอ Promote
+- หลัง Promote: ทั้งสองโดเมนชี้ deployment ข้างต้น; `/login` 200, `/`, `/pin`, `/dashboard`, `/daily-actions`, `/transactions` แบบไม่ล็อกอินตอบ 307, `/api/portfolio` และ `/api/transactions` ตอบ 401; cron ที่ลงทะเบียน 3 รายการชี้ deployment นี้และตรงกับ `vercel.json`
+- Rollback target: `dpl_9xwVbYtd65dxyarR1wQZ5UNwYesU` (v1.47.5) — ยังไม่ได้ใช้; ไม่ต้องย้อนข้อมูล
+- ยังไม่ได้ตรวจ: หน้าจอหลังล็อกอินบน Production, Authenticated Browser QA ที่ `8c9ed4f8` และรอบ cron แรกของรุ่นนี้ (ตลาดสหรัฐปิด 2027-01-01 รอบแรกที่วิเคราะห์จริงคือ premarket วันจันทร์ 2027-01-04)
+- v1.47.5 หลังปล่อย: เปิดหน้าจริงหลังล็อกอิน ป้ายของหุ้นทุกตัวในหน้าพอร์ตตรงกับหน้าคำแนะนำวันนี้ แต่ยังไม่มีตัวไหนเข้าเงื่อนไขป้าย "ช้อนเพิ่ม"
+- ต่อไป: เวลา Promote (`2027-01-01T11:24:29Z`) ต้องเพิ่มใน `config/production-releases.ts` ในรุ่นถัดไป
+
 ## Released — v1.47.5 (Production; ไม่มี SQL; ป้ายซื้อหน้าพอร์ตตรงกับหน้าคำแนะนำวันนี้)
 
 - งาน: `PortfolioDashboard` ใช้ป้าย "ช้อนเพิ่ม" จาก `PLAN_GROUP_LABEL.BUY` เหมือนหน้าคำแนะนำวันนี้ และหุ้นที่ AI เสนอซื้อแต่เงินไม่พอ (`isAwaitCashHold`) แสดงป้ายเดียวกันทั้งสองหน้า (แสดงผลอย่างเดียว; action สุทธิยังเป็น HOLD); แก้ข้อความ EMA200 ใน changelog ของ v1.47.4; เพิ่มเวลา Promote ของ v1.47.4; รวม `js-yaml` 4.3.2 → 4.3.3 (dev-only, GHSA-2xrw-5p2q-h55j)
