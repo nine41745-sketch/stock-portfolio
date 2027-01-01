@@ -109,6 +109,22 @@
   - แสดงผลอย่างเดียว: action สุทธิยังเป็น HOLD; `BUY_CAPACITY` ยังขึ้นเป็นถือต่อ; ไม่แตะ API/prompt/cron
 - Rollback: revert PR และ Promote deployment ก่อนหน้า
 
+## Released — v1.47.7 (Production; ไม่มี SQL; การล็อก PIN นับครบเมื่อมีหลายคำขอพร้อมกัน)
+
+- งาน: `/api/pin/verify` และ `/api/pin/change` นับครั้งใน DB ก่อนแล้วค่อยตรวจ PIN (`lib/pin-attempt.ts`) ตรวจจริงเฉพาะครั้งที่ 1–5 และล้างตัวนับเมื่อถูก; เดิมตรวจก่อนนับ คำขอที่ส่งพร้อมกันจึงลองได้เกิน 5 ครั้ง; จำนวน 5 ครั้ง เวลาล็อก 5 นาที และข้อความเหมือนเดิม; เพิ่มเวลา Promote ของ v1.47.6
+- Merged: PR #389 squash `32c2746ee2173a32109a76947976428bde797901` head `1c1a25494e706be5849253b34aa8356b1ecb866b` (เนื้อไฟล์ตรงกับ head)
+- Gate: CI ของ PR ผ่านครบ; ผู้ตรวจอิสระ (subagent แยกบริบท อ่านอย่างเดียว) ให้ APPROVE WITH NITS ที่ head `1c1a2549` ไม่พบ Blocker/High/Medium; CI บน main ผ่าน (run 53136065153)
+- ในเครื่อง (Node 24; Node 22 ใช้ผล CI): lint 0 errors, typecheck, `test:critical`, `next build` และ `npm audit` (0) ผ่าน; เทสต์ใหม่ `scripts/test-pin-attempts.mjs` ล้มก่อนแก้และผ่านหลังแก้; PostgreSQL 17.11 ชั่วคราวกับ migration จริง ยิง 20 คำขอพร้อมกัน ก่อนแก้ตรวจ PIN 20 ครั้ง หลังแก้ 5 ครั้ง
+- ฟังก์ชันบน Production: เจ้าของอนุมัติให้อ่านนิยาม `record_pin_attempt` แบบอ่านอย่างเดียว (system catalog ไม่อ่านข้อมูลผู้ใช้); เนื้อฟังก์ชันตรงกับ `supabase/migration_pin_security.sql` (ต่างเฉพาะตัวขึ้นบรรทัด) และ EXECUTE มีเฉพาะ owner กับ `service_role`
+- ก่อน Stage: diff จาก Production `8c9ed4f8` ใน `app/api` มีเฉพาะสอง route ข้างต้น; ไม่แตะ `vercel.json`, cron, `proxy.ts` หรือ `supabase/`; `deploymentEnabled.main` ยังเป็น false
+- Staged: `dpl_8JaJwHRBc36yug1BZ2ZxTMceyRzH` สร้าง 2027-01-01T14:32:28Z (2027-01-01 21:32:28 +07:00) จาก worktree สะอาดที่ `32c2746e`; READY; `meta.sourceGitSha` ตรง; ไม่มี alias; Staged functional QA not performed
+- Promoted: **2027-01-01T14:35:55Z (2027-01-01 21:35:55 +07:00)** (จาก `updatedAt` ของ `/v4/aliases`) ไปที่ `stock-portfolio-nine41745.vercel.app` และ `stock-portfolio-seven-inky.vercel.app` นอกชั่วโมง cron; เจ้าของอนุมัติ merge+Stage และ Promote แยกกัน
+- Production ปัจจุบัน: `dpl_8JaJwHRBc36yug1BZ2ZxTMceyRzH` (`32c2746e`); ไม่มี Staged รอ Promote
+- หลัง Promote: ทั้งสองโดเมนชี้ deployment ข้างต้น; `/login` 200, `/`, `/dashboard`, `/pin` แบบไม่ล็อกอินตอบ 307, `/api/pin/verify`, `/api/pin/change` และ `/api/pin/status` ตอบ 401; cron ที่ลงทะเบียน 3 รายการชี้ deployment นี้และตรงกับ `vercel.json`
+- Rollback target: `dpl_7Pu3atmVrah3ieSEx1tdxpqv7nuy` (v1.47.6) — ยังไม่ได้ใช้; ไม่ต้องย้อนข้อมูล
+- ข้อจำกัดที่รับไว้ (Low จากผู้ตรวจ): ใส่ PIN ถูกพร้อมกันสองแท็บหลังผิด 4 ครั้ง แท็บหนึ่งอาจขึ้นล็อกจนกว่าจะรีเฟรช; ระบบล่มระหว่างนับกับล้างในครั้งที่ 5 หรือนาฬิกาแอปเร็วกว่า DB อาจทำให้ล็อกอีก 5 นาที; ถ้าปลดล็อกด้วยมือต้องตั้ง `failed_attempts = 0` ด้วย ไม่ใช่ล้างแค่ `locked_until`
+- ยังไม่ได้ตรวจ: การใส่ PIN จริงบน Production หลัง Promote, Authenticated Browser QA ที่ `32c2746e` และรอบ cron แรกของรุ่นนี้
+
 ## Released — v1.47.6 (Production; ไม่มี SQL; บอกสาเหตุเมื่อระบบทำงานไม่สำเร็จ 3 จุด)
 
 - งาน: หน้าเช็กหุ้นขึ้น "โหลดไม่สำเร็จ" เมื่อดึงวันประกาศงบไม่ได้ (เดิมขึ้น "ไม่พบใน 60 วัน"); ปุ่มวิเคราะห์ใหม่ในหน้าคำแนะนำวันนี้แสดงสาเหตุรายหุ้นและข้อความโควตา AI ของระบบ; หน้า PIN แจ้งเมื่อออกจากระบบไม่สำเร็จ (ข้อความเดิมย้ายจาก `app/pin/page.tsx` มาไว้ใน `PinGate`); เพิ่มเวลา Promote ของ v1.47.5
